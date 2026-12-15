@@ -123,16 +123,15 @@ export default function SearchResultsView({
   const activeFilters: ActiveFilterItem[] = useMemo(() => {
     const list: ActiveFilterItem[] = [];
     if (filters.category) {
-      list.push({ id: 'category', label: `Category: ${filters.category}`, type: 'category' });
+      list.push({ id: 'category', label: `Category: ${filters.category}` });
     }
     if (filters.maxPrice) {
-      list.push({ id: 'price', label: `Under ₹${filters.maxPrice}`, type: 'price' });
+      list.push({ id: 'price', label: `Under ₹${filters.maxPrice}` });
     }
     if (filters.rating && filters.rating !== 'any') {
       list.push({
         id: 'rating',
         label: filters.rating === '4plus' ? '4★ & above' : '3★ & above',
-        type: 'rating',
       });
     }
     return list;

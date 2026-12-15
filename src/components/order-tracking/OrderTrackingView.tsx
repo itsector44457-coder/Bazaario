@@ -72,10 +72,10 @@ function OrderTrackingContent({ className = '' }: OrderTrackingViewProps) {
 
           <TrackingItemCard
             itemName={selectedItem?.name || 'Local Store Order'}
-            variant={`Qty ${selectedItem?.quantity ?? 1}`}
-            price={selectedItem ? Number(selectedItem.price) : Number(order?.subtotal ?? 0)}
-            totalPaid={order ? Number(order.total) : 0}
-            image={
+            itemVariant={`Qty ${selectedItem?.quantity ?? 1}`}
+            itemPrice={selectedItem ? Number(selectedItem.price) : Number(order?.subtotal ?? 0)}
+            paidTotal={order ? Number(order.total) : 0}
+            itemImage={
               selectedItem?.image_url ||
               'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80'
             }

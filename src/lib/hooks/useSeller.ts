@@ -41,7 +41,7 @@ export function useBulkUpdateSellerStock() {
   });
 }
 
-export function useSellerOrders(params?: { status?: string; page?: number }) {
+export function useSellerOrders(params?: { status?: string; page?: number; limit?: number }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: ['seller', 'orders', params],

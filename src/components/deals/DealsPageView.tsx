@@ -40,7 +40,7 @@ interface Deal {
   rating: number;
   reviewsCount: number;
   image: string;
-  tag?: 'Flash Sale' | 'Best Seller' | 'Almost Gone' | 'New';
+  tag?: 'Flash Sale' | 'Hot Deal' | 'Best Seller' | 'Almost Gone' | 'New';
   expiresInMinutes: number; // countdown is calculated from this
   inStock: boolean;
   stockLeft?: number;

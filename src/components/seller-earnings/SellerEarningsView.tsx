@@ -33,7 +33,7 @@ interface TransactionItem {
   commission: number;
   gst: number;
   net: number;
-  status: 'Pending' | 'In next payout' | 'Paid' | 'Refunded';
+  status: 'Pending' | 'In next payout' | 'Paid' | 'Refunded' | 'Cancelled';
 }
 
 interface PayoutHistoryItem {

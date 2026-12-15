@@ -100,7 +100,7 @@ function ProductDetailContent() {
         />
       </main>
 
-      <ProductDetailFooter onOpenSellerModal={() => setIsSellerOpen(true)} />
+      <ProductDetailFooter />
 
       <CartDrawer
         isOpen={isCartOpen}

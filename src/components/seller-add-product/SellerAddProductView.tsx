@@ -18,7 +18,6 @@ function mapProductCategorySlug(label: string): string {
 import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
 import {
   Send,
   UploadCloud,
@@ -132,7 +131,6 @@ export default function SellerAddProductView() {
     }, 1500);
   };
 
-  const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const createProductMutation = useCreateProduct();
   const [submitError, setSubmitError] = React.useState<string | null>(null);

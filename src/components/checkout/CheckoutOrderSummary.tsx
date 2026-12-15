@@ -21,7 +21,7 @@ interface CheckoutOrderSummaryProps {
   coupon: number;
   platformFee: number;
   total: number;
-  onPay: () => void;
+  onPay?: () => void;
   onEditCart: () => void;
   className?: string;
 }
@@ -129,7 +129,8 @@ export default function CheckoutOrderSummary({
       <button
         type="button"
         onClick={onPay}
-        className="w-full bg-[#059669] hover:bg-[#047857] active:scale-98 text-white font-bold py-3.5 px-4 rounded-xl shadow-xs transition cursor-pointer flex items-center justify-center gap-2 text-sm"
+        disabled={!onPay}
+        className="w-full bg-[#059669] hover:bg-[#047857] active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl shadow-xs transition cursor-pointer flex items-center justify-center gap-2 text-sm"
       >
         <Lock className="w-4 h-4 stroke-[2.5]" />
         <span>Pay ₹{total.toLocaleString('en-IN')}</span>

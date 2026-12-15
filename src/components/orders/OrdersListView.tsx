@@ -132,8 +132,8 @@ export default function OrdersListView({ className = '' }: OrdersListViewProps) 
       />
 
       <OrdersFilterBar
-        activeTab={filter}
-        onTabChange={setFilter}
+        currentFilter={filter}
+        onFilterChange={setFilter}
         searchQuery={search}
         onSearchChange={setSearch}
       />

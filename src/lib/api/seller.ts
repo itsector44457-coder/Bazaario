@@ -51,6 +51,7 @@ export async function bulkUpdateSellerStock(
 export async function getSellerOrders(params?: {
   status?: string;
   page?: number;
+  limit?: number;
 }): Promise<{ orders: Order[]; meta: PaginationMeta }> {
   const { data, meta } = await apiFetchWithMeta<Order[]>('/seller/orders', {
     params: params as QueryParams,
