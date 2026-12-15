@@ -258,13 +258,13 @@ export default function TrendingProductsGrid({
 
       {/* PRODUCTS GRID */}
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] sm:gap-5">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-72 rounded-[24px] border border-slate-200 bg-white animate-pulse p-4" />
           ))}
         </div>
       ) : sortedProducts.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] sm:gap-5">
           {sortedProducts.map((product) => (
             <TrendingProductCard
               key={product.id}
