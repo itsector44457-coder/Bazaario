@@ -8,6 +8,7 @@ import ChatMessageItem, { ChatMessageData } from './ChatMessageItem';
 import ChatQuickReplies from './ChatQuickReplies';
 import ChatMessageInput from './ChatMessageInput';
 import ChatShopDetailsSidebar from './ChatShopDetailsSidebar';
+import UpcomingFeatureOverlay from '@/components/shared/UpcomingFeatureOverlay';
 
 const CONVERSATIONS: ConversationItem[] = [
   {
@@ -138,7 +139,7 @@ export default function MessagesView({ className = '' }: MessagesViewProps) {
   );
 
   return (
-    <div className={`w-full ${className}`}>
+    <UpcomingFeatureOverlay className={`w-full ${className}`}>
       {/* ── Desktop & Tablet: 3-column layout ── */}
       <div className="hidden sm:flex max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 2xl:px-12 py-6">
         <div className="bg-white rounded-3xl border border-gray-100 shadow-xs overflow-hidden flex flex-row w-full h-[750px] 2xl:h-[860px]">
@@ -277,6 +278,6 @@ export default function MessagesView({ className = '' }: MessagesViewProps) {
           </div>
         )}
       </div>
-    </div>
+    </UpcomingFeatureOverlay>
   );
 }

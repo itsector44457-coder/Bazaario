@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import SellerChatInboxSidebar, { SellerConversation } from './SellerChatInboxSidebar';
 import SellerChatCustomerSidebar from './SellerChatCustomerSidebar';
+import UpcomingFeatureOverlay from '@/components/shared/UpcomingFeatureOverlay';
 
 export interface ChatMessage {
   id: string;
@@ -403,7 +404,10 @@ export default function SellerMessagesView({ className = '' }: SellerMessagesVie
   });
 
   return (
-    <div className={`w-full h-full flex flex-col min-h-0 select-none ${className}`}>
+    <UpcomingFeatureOverlay
+      className={`w-full h-full min-h-0 ${className}`}
+      contentClassName={`w-full h-full flex flex-col min-h-0 select-none ${className}`}
+    >
       {/* ── Desktop & Tablet View (>= 768px `md:`) ── */}
       <div className="hidden md:flex flex-1 min-h-0 bg-white rounded-3xl border border-gray-200/80 shadow-sm overflow-hidden relative">
         {/* 1. Left: Inbox Conversation List (Collapsible) */}
@@ -1040,6 +1044,6 @@ export default function SellerMessagesView({ className = '' }: SellerMessagesVie
           </div>
         </div>
       )}
-    </div>
+    </UpcomingFeatureOverlay>
   );
 }
