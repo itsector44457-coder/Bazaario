@@ -94,14 +94,14 @@ export default function SellerModal({ isOpen, onClose, onProductCreated }: Selle
             </div>
             <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
               <Link
-                href="/seller-registration"
+                href="/seller/register"
                 onClick={onClose}
                 className="inline-flex items-center justify-center gap-2 bg-[#059669] text-white px-5 py-2.5 rounded-xl text-xs font-bold hover:bg-[#047857]"
               >
                 Register Your Shop <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <Link
-                href="/login?role=seller"
+                href="/seller/login"
                 onClick={onClose}
                 className="inline-flex items-center justify-center gap-2 border border-gray-200 text-gray-700 px-5 py-2.5 rounded-xl text-xs font-bold hover:bg-gray-50"
               >
@@ -203,7 +203,7 @@ export default function SellerModal({ isOpen, onClose, onProductCreated }: Selle
 
             <div className="flex items-center justify-between pt-2">
               <Link
-                href="/seller-add-product"
+                href="/seller/add-product"
                 onClick={onClose}
                 className="text-xs font-bold text-[#059669] hover:underline"
               >

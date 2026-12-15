@@ -316,7 +316,6 @@ export interface RazorpayOrder {
   amount: number;
   currency: string;
   key: string;
-  demo_mode?: boolean;
 }
 
 export interface Address {

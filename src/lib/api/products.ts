@@ -68,6 +68,15 @@ export async function createProduct(data: Partial<Product> & { category?: string
   });
 }
 
+export async function uploadProductImage(file: File): Promise<{ url: string }> {
+  const form = new FormData();
+  form.append('file', file);
+  return apiFetch<{ url: string }>('/products/images/upload', {
+    method: 'POST',
+    body: form,
+  });
+}
+
 export async function updateProduct(id: string, data: Partial<Product>): Promise<Product> {
   return apiFetch<Product>(`/products/${id}`, {
     method: 'PATCH',

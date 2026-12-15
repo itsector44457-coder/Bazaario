@@ -20,19 +20,6 @@ const CATEGORY_MAP: Record<string, string> = {
   'Bakery & Sweets': 'food',
 };
 
-function to24HourTime(value: string, fallback: string): string {
-  const trimmed = value.trim();
-  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return trimmed.padStart(5, '0');
-  const match = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
-  if (!match) return fallback;
-  let hours = parseInt(match[1], 10);
-  const mins = match[2];
-  const meridiem = match[3].toUpperCase();
-  if (meridiem === 'PM' && hours < 12) hours += 12;
-  if (meridiem === 'AM' && hours === 12) hours = 0;
-  return `${String(hours).padStart(2, '0')}:${mins}`;
-}
-
 const STEPS = [
   { id: 1, label: '1. Shop details' },
   { id: 2, label: '2. Owner & KYC' },
@@ -52,39 +39,39 @@ export default function SellerRegistrationView() {
 
   // Form State across all 4 steps
   const [shopData, setShopData] = useState<ShopDetailsFormData>({
-    shopName: 'Sharma Electronics',
-    category: 'Electronics & Mobiles',
-    phone: '+91 98330 21045',
-    address: 'Shop 14, Lokhandwala Market, Andheri West',
-    city: 'Mumbai',
-    pincode: '400053',
-    openTime: '10:00 AM',
-    closeTime: '9:30 PM',
-    hasDelivery: true,
-    hasPickup: true,
-    photoUrl: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=400&q=80',
+    shopName: '',
+    category: '',
+    phone: '',
+    address: '',
+    city: '',
+    pincode: '',
+    openTime: '',
+    closeTime: '',
+    hasDelivery: false,
+    hasPickup: false,
   });
 
   const [kycData, setKycData] = useState<OwnerKYCFormData>({
-    ownerName: 'Rajesh Sharma',
-    email: 'rajesh.sharma@sharmaelectronics.in',
-    phone: '+91 98330 21045',
-    panNumber: 'ABCPS1234F',
-    panFileUploaded: true,
-    aadhaarNumber: 'XXXX-XXXX-4821',
-    aadhaarFileUploaded: true,
-    gstin: '27ABCPS1234F1Z5',
+    ownerName: authUser?.name ?? '',
+    email: authUser?.email ?? '',
+    phone: authUser?.phone ?? '',
+    panNumber: '',
+    aadhaarNumber: '',
+    gstin: '',
   });
 
   const [bankData, setBankData] = useState<BankDetailsFormData>({
-    accountHolderName: 'SHARMA ELECTRONICS',
-    bankName: 'HDFC Bank',
-    accountType: 'current',
-    accountNumber: '50200012345678',
-    confirmAccountNumber: '50200012345678',
-    ifscCode: 'HDFC0000240',
-    chequeFileUploaded: true,
+    accountNumber: '',
+    confirmAccountNumber: '',
+    ifscCode: '',
   });
+
+  const ownerKycData: OwnerKYCFormData = {
+    ...kycData,
+    ownerName: authUser?.name ?? kycData.ownerName,
+    email: authUser?.email ?? kycData.email,
+    phone: authUser?.phone ?? kycData.phone,
+  };
 
   const handleUpdateShop = (updates: Partial<ShopDetailsFormData>) => {
     setShopData((prev) => ({ ...prev, ...updates }));
@@ -101,7 +88,7 @@ export default function SellerRegistrationView() {
   const handleSubmitAll = async () => {
     setSubmitError(null);
     if (!isAuthenticated) {
-      router.push('/login?redirect=/seller-registration');
+      router.push('/seller/register?next=/seller-registration');
       return;
     }
 
@@ -111,13 +98,12 @@ export default function SellerRegistrationView() {
         category: CATEGORY_MAP[shopData.category] ?? shopData.category,
         phone: shopData.phone || kycData.phone,
         address: shopData.address,
-        city: shopData.city || 'Mumbai',
+        city: shopData.city,
         pincode: shopData.pincode,
-        open_time: to24HourTime(shopData.openTime, '10:00'),
-        close_time: to24HourTime(shopData.closeTime, '21:30'),
+        open_time: shopData.openTime,
+        close_time: shopData.closeTime,
         has_delivery: shopData.hasDelivery,
         has_pickup: shopData.hasPickup,
-        photo_url: shopData.photoUrl,
         pan_number: kycData.panNumber,
         aadhaar_number: kycData.aadhaarNumber,
         gstin: kycData.gstin || undefined,
@@ -185,7 +171,7 @@ export default function SellerRegistrationView() {
 
       {currentStep === 2 && (
         <Step2OwnerKYC
-          data={kycData}
+          data={ownerKycData}
           onChange={handleUpdateKyc}
           onNext={() => setCurrentStep(3)}
           onBack={() => setCurrentStep(1)}
@@ -204,7 +190,7 @@ export default function SellerRegistrationView() {
       {currentStep === 4 && (
         <Step4Review
           shopData={shopData}
-          kycData={kycData}
+          kycData={ownerKycData}
           bankData={bankData}
           onEditStep={(step) => setCurrentStep(step)}
           onSubmit={handleSubmitAll}

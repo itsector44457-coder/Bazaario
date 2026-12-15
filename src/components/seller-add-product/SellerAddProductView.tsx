@@ -1,6 +1,8 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCreateProduct } from '@/lib/hooks/useProducts';
+import { uploadProductImage } from '@/lib/api/products';
+import { useSellerSettings } from '@/lib/hooks/useSeller';
 import { useAuthStore } from '@/lib/store/authStore';
 
 function mapProductCategorySlug(label: string): string {
@@ -42,40 +44,35 @@ interface ColorVariant {
 
 export default function SellerAddProductView() {
   const router = useRouter();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: sellerShop } = useSellerSettings();
+  const imageInputRef = React.useRef<HTMLInputElement>(null);
 
   // Form State
-  const [productName, setProductName] = useState('Wireless ANC Headphones – 40h Battery');
+  const [productName, setProductName] = useState('');
   const [category, setCategory] = useState('Electronics > Headphones');
-  const [brand, setBrand] = useState('boAt');
-  const [description, setDescription] = useState(
-    'Immerse yourself in rich, balanced sound with hybrid active noise cancellation. 40 hours playback, fast charge, Bluetooth 5.3 dual pairing.'
-  );
+  const [brand, setBrand] = useState('');
+  const [description, setDescription] = useState('');
 
   // Pricing State
-  const [mrp, setMrp] = useState<number>(3199);
-  const [sellingPrice, setSellingPrice] = useState<number>(2499);
+  const [mrp, setMrp] = useState<number>(0);
+  const [sellingPrice, setSellingPrice] = useState<number>(0);
   const [gstRate, setGstRate] = useState<number>(18);
 
   // Inventory State
-  const [sku, setSku] = useState('SE-HP-0142');
-  const [stockQty, setStockQty] = useState<number>(8);
+  const [sku, setSku] = useState('');
+  const [stockQty, setStockQty] = useState<number>(0);
   const [alertBelow, setAlertBelow] = useState<number>(3);
 
   // Variants State
-  const [colors, setColors] = useState<ColorVariant[]>([
-    { id: 'black', name: 'Black', dotColor: '#171717' },
-    { id: 'white', name: 'White', dotColor: '#e5e7eb' },
-    { id: 'green', name: 'Green', dotColor: '#059669' },
-  ]);
+  const [colors, setColors] = useState<ColorVariant[]>([]);
   const [newColorInput, setNewColorInput] = useState('');
   const [showAddColor, setShowAddColor] = useState(false);
 
   // Images State
-  const [images, setImages] = useState<string[]>([
-    'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=600&q=80',
-  ]);
+  const [images, setImages] = useState<string[]>([]);
+  const [isUploadingImages, setIsUploadingImages] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
   // Fulfilment Policies State
   const [policies, setPolicies] = useState({
@@ -85,20 +82,14 @@ export default function SellerAddProductView() {
     returns: true,
   });
 
-  // Visibility & Toast State
+  // Visibility state
   const [visibility, setVisibility] = useState<'publish' | 'draft'>('publish');
-  const [toastMessage, setToastMessage] = useState('');
 
   // Calculations
   const discountPercent = mrp > sellingPrice ? Math.round(((mrp - sellingPrice) / mrp) * 100) : 0;
-  const commissionRate = 0.08; // 8% for Electronics
+  const commissionRate = Number(sellerShop?.commission_rate ?? 0);
   const commissionAmount = Number((sellingPrice * commissionRate).toFixed(2));
   const sellerEarning = Number((sellingPrice - commissionAmount).toFixed(2));
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(''), 3000);
-  };
 
   const handleAddColor = () => {
     if (!newColorInput.trim()) return;
@@ -120,28 +111,37 @@ export default function SellerAddProductView() {
     setImages((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handleSaveDraft = () => {
-    showToast('Product draft saved successfully!');
-  };
-
-  const handlePublish = () => {
-    showToast('Product submitted for review! It will be live within 2 hours.');
-    setTimeout(() => {
-      router.push('/seller-products');
-    }, 1500);
-  };
-
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const createProductMutation = useCreateProduct();
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = React.useState<string | null>(null);
+  const handleUploadImages = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const selectedFiles = Array.from(input.files ?? []);
+    input.value = '';
+    setImageUploadError(null);
+    if (images.length + selectedFiles.length > 8) {
+      setImageUploadError('You can upload up to 8 product images.');
+      return;
+    }
+
+    setIsUploadingImages(true);
+    try {
+      for (const file of selectedFiles) {
+        const uploaded = await uploadProductImage(file);
+        setImages((current) => [...current, uploaded.url]);
+      }
+    } catch (err) {
+      setImageUploadError(err instanceof Error ? err.message : 'Image upload failed.');
+    } finally {
+      setIsUploadingImages(false);
+    }
+  };
 
   const handleApiSubmitProduct = async (status: 'draft' | 'active') => {
     setSubmitError(null);
     setSubmitSuccess(null);
     if (!isAuthenticated) {
-      if (status === 'draft') handleSaveDraft();
-      else handlePublish();
+      router.push('/seller/login');
       return;
     }
     if (!productName.trim()) {
@@ -150,6 +150,10 @@ export default function SellerAddProductView() {
     }
     if (sellingPrice <= 0) {
       setSubmitError('Selling price must be greater than ₹0.');
+      return;
+    }
+    if (isUploadingImages) {
+      setSubmitError('Wait for product images to finish uploading.');
       return;
     }
     try {
@@ -171,17 +175,17 @@ export default function SellerAddProductView() {
           ...(brand ? { Brand: brand } : {}),
         },
         fulfillment: {
-          homeDelivery: true,
-          storePickup: true,
-          cod: true,
-          returns: true,
+          homeDelivery: policies.homeDelivery,
+          storePickup: policies.storePickup,
+          cod: policies.cod,
+          returns: policies.returns,
         },
       });
       setSubmitSuccess(
         status === 'draft' ? 'Draft saved to your catalogue.' : 'Product published to your store!'
       );
       if (status === 'active') {
-        setTimeout(() => router.push('/seller-products'), 900);
+        setTimeout(() => router.push('/seller/products'), 900);
       }
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to save product');
@@ -191,16 +195,16 @@ export default function SellerAddProductView() {
   return (
     <div className="space-y-6 select-none relative">
       {/* Toast Alert */}
-      {(toastMessage || submitSuccess) && (
+      {submitSuccess && (
         <div className="fixed top-6 right-6 z-50 bg-[#064e3b] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <Check className="w-4 h-4 text-emerald-400 stroke-[3]" />
-          <span>{submitSuccess || toastMessage}</span>
+          <span>{submitSuccess}</span>
         </div>
       )}
 
-      {submitError && (
+      {(submitError || imageUploadError) && (
         <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-3 rounded-2xl">
-          {submitError}
+          {submitError || imageUploadError}
         </div>
       )}
 
@@ -209,7 +213,7 @@ export default function SellerAddProductView() {
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-sm">
           <Link
-            href="/seller-products"
+            href="/seller/products"
             className="text-gray-400 hover:text-gray-700 transition"
           >
             Products
@@ -399,25 +403,32 @@ export default function SellerAddProductView() {
 
               {/* Upload Dropzone */}
               {images.length < 8 && (
-                <div
-                  onClick={() =>
-                    setImages((prev) => [
-                      ...prev,
-                      'https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=600&q=80',
-                    ])
-                  }
-                  className="aspect-square rounded-2xl border-2 border-dashed border-emerald-300 hover:border-[#10b981] bg-[#f0fdf4]/50 hover:bg-[#f0fdf4] flex flex-col items-center justify-center p-3 text-center cursor-pointer transition group"
-                >
-                  <div className="w-8 h-8 rounded-full bg-emerald-100 text-[#059669] flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
-                    <UploadCloud className="w-4 h-4 stroke-[2.2]" />
-                  </div>
-                  <span className="text-[11px] font-bold text-gray-800">
-                    Drop images or browse
-                  </span>
-                  <span className="text-[9px] text-gray-400 mt-0.5">
-                    JPG/PNG, min 800×800
-                  </span>
-                </div>
+                <>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={handleUploadImages}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    disabled={isUploadingImages}
+                    className="aspect-square rounded-2xl border-2 border-dashed border-emerald-300 hover:border-[#10b981] bg-[#f0fdf4]/50 hover:bg-[#f0fdf4] flex flex-col items-center justify-center p-3 text-center cursor-pointer transition group disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <div className="w-8 h-8 rounded-full bg-emerald-100 text-[#059669] flex items-center justify-center mb-1 group-hover:scale-110 transition-transform">
+                      <UploadCloud className="w-4 h-4 stroke-[2.2]" />
+                    </div>
+                    <span className="text-[11px] font-bold text-gray-800">
+                      {isUploadingImages ? 'Uploading...' : 'Upload images'}
+                    </span>
+                    <span className="text-[9px] text-gray-400 mt-0.5">
+                      JPEG, PNG or WebP · up to 5 MB each
+                    </span>
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -503,7 +514,7 @@ export default function SellerAddProductView() {
               {/* Box 2: Commission */}
               <div className="bg-[#f8faf9] rounded-2xl p-3 border border-gray-100">
                 <span className="block text-[11px] text-gray-400 font-medium">
-                  Bazaario commission (8%)
+                  Bazaario commission ({(commissionRate * 100).toFixed(1)}%)
                 </span>
                 <span className="block text-sm font-bold text-gray-700 mt-0.5">
                   -₹{commissionAmount.toFixed(2)}
@@ -756,9 +767,9 @@ export default function SellerAddProductView() {
             productName={productName}
             price={sellingPrice}
             originalPrice={mrp}
-            image={images[0] || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80'}
-            storeName="Sharma Electronics"
-            storeDistance="1.2 km"
+            image={images[0]}
+            storeName={sellerShop?.name}
+            storeDistance={sellerShop?.city}
             visibility={visibility}
             onVisibilityChange={setVisibility}
           />

@@ -5,7 +5,7 @@ import { verifyToken } from '../../middleware/auth';
 const router = Router();
 router.get('/', shopsController.list);
 router.get('/:id', shopsController.getOne);
-router.post('/', verifyToken(), shopsController.create);
+router.post('/', verifyToken('shopper', 'seller'), shopsController.create);
 router.patch('/:id', verifyToken('seller'), shopsController.update);
 router.get('/:id/products', shopsController.getProducts);
 router.get('/:id/reviews', shopsController.getReviews);

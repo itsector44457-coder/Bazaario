@@ -1,13 +1,12 @@
 'use client';
 
 import React, { useState } from 'react';
-import TrendingProductsGrid, { DEFAULT_TRENDING_PRODUCTS } from '@/components/products/TrendingProductsGrid';
+import TrendingProductsGrid from '@/components/products/TrendingProductsGrid';
 import Link from 'next/link';
 import { ArrowLeft, Code2, Copy, Check, Sparkles } from 'lucide-react';
 
 export default function TrendingProductsPage() {
   const [copied, setCopied] = useState(false);
-  const [lastAction, setLastAction] = useState('');
 
   const usageCode = `import TrendingProductsGrid from '@/components/products/TrendingProductsGrid';
 
@@ -61,16 +60,8 @@ export default function MyPage() {
           <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
             Live Preview (Interactive)
           </div>
-          <TrendingProductsGrid
-            onAddToCart={(p) => setLastAction(`Added "${p.name}" to cart (₹${p.price})`)}
-            onToggleWishlist={(id) => setLastAction(`Toggled wishlist for item ${id}`)}
-          />
+          <TrendingProductsGrid />
 
-          {lastAction && (
-            <div className="p-3 bg-emerald-50 rounded-xl text-xs text-emerald-900 font-medium">
-              Event Triggered: <strong>{lastAction}</strong>
-            </div>
-          )}
         </div>
 
         {/* Code Snippet */}

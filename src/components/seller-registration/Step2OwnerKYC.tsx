@@ -1,16 +1,14 @@
 'use client';
 
 import React from 'react';
-import { Upload, CheckCircle2, Lock, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 export interface OwnerKYCFormData {
   ownerName: string;
   email: string;
   phone: string;
   panNumber: string;
-  panFileUploaded: boolean;
   aadhaarNumber: string;
-  aadhaarFileUploaded: boolean;
   gstin: string;
 }
 
@@ -42,7 +40,7 @@ export default function Step2OwnerKYC({
           Owner details & KYC verification
         </h2>
         <p className="text-xs sm:text-sm text-gray-500 mt-1">
-          Required by RBI guidelines and government regulations for business onboarding.
+          Enter accurate owner details. Identity documents can be uploaded after shop creation.
         </p>
       </div>
 
@@ -56,9 +54,9 @@ export default function Step2OwnerKYC({
           <input
             type="text"
             required
+            readOnly
             value={data.ownerName}
-            onChange={(e) => onChange({ ownerName: e.target.value })}
-            placeholder="e.g. Rajesh Sharma"
+            placeholder="Name on your account"
             className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
           />
         </div>
@@ -72,9 +70,9 @@ export default function Step2OwnerKYC({
             <input
               type="email"
               required
+              readOnly
               value={data.email}
-              onChange={(e) => onChange({ email: e.target.value })}
-              placeholder="rajesh.sharma@gmail.com"
+              placeholder="Account email"
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
             />
           </div>
@@ -83,19 +81,14 @@ export default function Step2OwnerKYC({
             <label className="block text-xs font-bold text-gray-800 mb-1.5">
               Mobile number *
             </label>
-            <div className="relative">
-              <input
-                type="tel"
-                required
-                value={data.phone}
-                onChange={(e) => onChange({ phone: e.target.value })}
-                placeholder="+91 98330 21045"
-                className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 pr-20 outline-none focus:border-[#059669] transition bg-white"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-[#059669] bg-emerald-50 px-2 py-0.5 rounded">
-                Verified ✔
-              </span>
-            </div>
+            <input
+              type="tel"
+              required
+              readOnly
+              value={data.phone}
+              placeholder="Phone on your account"
+              className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] transition bg-white"
+            />
           </div>
         </div>
 
@@ -109,36 +102,16 @@ export default function Step2OwnerKYC({
               type="text"
               required
               maxLength={10}
+              pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]"
               value={data.panNumber}
               onChange={(e) => onChange({ panNumber: e.target.value.toUpperCase() })}
-              placeholder="ABCPS1234F"
+              placeholder="Enter 10-character PAN"
               className="w-full text-xs sm:text-sm font-mono uppercase text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] transition bg-white"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-gray-800 mb-1.5">
-              Upload PAN card photo/PDF *
-            </label>
-            <button
-              type="button"
-              onClick={() => onChange({ panFileUploaded: true })}
-              className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-between cursor-pointer ${
-                data.panFileUploaded
-                  ? 'border-emerald-300 bg-emerald-50/60 text-[#064e3b]'
-                  : 'border-dashed border-gray-300 hover:border-[#059669] bg-white text-gray-600'
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate">
-                <Upload className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {data.panFileUploaded ? 'pan_card_rajesh.pdf (240 KB)' : 'Choose file...'}
-                </span>
-              </div>
-              {data.panFileUploaded && (
-                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
-              )}
-            </button>
+          <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">
+            PAN and Aadhaar documents are not uploaded yet. Upload them from Seller Verification after this application is submitted.
           </div>
         </div>
 
@@ -151,38 +124,16 @@ export default function Step2OwnerKYC({
             <input
               type="text"
               required
-              maxLength={14}
+              inputMode="numeric"
+              maxLength={12}
+              pattern="[0-9]{12}"
               value={data.aadhaarNumber}
               onChange={(e) => onChange({ aadhaarNumber: e.target.value })}
-              placeholder="XXXX XXXX 4821"
+              placeholder="Enter 12-digit Aadhaar"
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] transition bg-white"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-gray-800 mb-1.5">
-              Upload Aadhaar (front & back) *
-            </label>
-            <button
-              type="button"
-              onClick={() => onChange({ aadhaarFileUploaded: true })}
-              className={`w-full py-2.5 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-between cursor-pointer ${
-                data.aadhaarFileUploaded
-                  ? 'border-emerald-300 bg-emerald-50/60 text-[#064e3b]'
-                  : 'border-dashed border-gray-300 hover:border-[#059669] bg-white text-gray-600'
-              }`}
-            >
-              <div className="flex items-center gap-2 truncate">
-                <Upload className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  {data.aadhaarFileUploaded ? 'aadhaar_doc.pdf (480 KB)' : 'Choose file...'}
-                </span>
-              </div>
-              {data.aadhaarFileUploaded && (
-                <CheckCircle2 className="w-4 h-4 text-[#059669] shrink-0" />
-              )}
-            </button>
-          </div>
         </div>
 
         {/* GSTIN (Optional) */}
@@ -191,13 +142,15 @@ export default function Step2OwnerKYC({
             <label className="block text-xs font-bold text-gray-800">
               GSTIN (Goods and Services Tax ID)
             </label>
-            <span className="text-[11px] text-gray-400 font-medium">Optional for under ₹40 Lakhs</span>
+            <span className="text-[11px] text-gray-400 font-medium">Optional</span>
           </div>
           <input
             type="text"
+            maxLength={15}
+            pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]"
             value={data.gstin}
             onChange={(e) => onChange({ gstin: e.target.value.toUpperCase() })}
-            placeholder="27ABCPS1234F1Z5"
+            placeholder="Enter GSTIN if registered"
             className="w-full text-xs sm:text-sm font-mono uppercase text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] transition bg-white"
           />
         </div>

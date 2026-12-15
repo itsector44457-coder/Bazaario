@@ -12,7 +12,7 @@ export interface RegisterInput {
 export interface LoginInput {
   identifier: string;
   password: string;
-  role?: 'shopper' | 'seller' | 'admin';
+  role: 'shopper' | 'seller' | 'admin';
 }
 
 export async function register(input: RegisterInput): Promise<AuthTokens> {
@@ -43,7 +43,7 @@ export async function sendOtp(phone: string): Promise<{ message: string; devOtp?
 export async function verifyOtp(
   phone: string,
   otp: string,
-  role?: 'shopper' | 'seller' | 'admin'
+  role: 'shopper' | 'seller' | 'admin'
 ): Promise<AuthTokens> {
   const data = await apiFetch<AuthTokens>('/auth/login/otp/verify', {
     method: 'POST',

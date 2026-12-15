@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   TrendingUp,
   SlidersHorizontal,
@@ -13,51 +14,7 @@ import TrendingProductCard, { TrendingProductItem } from './TrendingProductCard'
 import { useProducts } from '@/lib/hooks/useProducts';
 import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
-
-export const DEFAULT_TRENDING_PRODUCTS: TrendingProductItem[] = [
-  {
-    id: 'tp-1',
-    name: 'Wireless ANC Headphones – 40h Battery',
-    category: 'electronics',
-    storeName: 'Sharma Electronics',
-    storeDistance: '1.2 km',
-    price: 2499,
-    originalPrice: 3199,
-    discountPercentage: '-22%',
-    rating: 4.6,
-    reviewsCount: 214,
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-    isWishlisted: false,
-  },
-  {
-    id: 'tp-2',
-    name: 'Hand-Block Printed Pure Cotton Kurta',
-    category: 'fashion',
-    storeName: 'Libas Boutique',
-    storeDistance: '0.8 km',
-    price: 899,
-    originalPrice: 1299,
-    discountPercentage: '-31%',
-    rating: 4.8,
-    reviewsCount: 96,
-    image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=600&q=80',
-    isWishlisted: false,
-  },
-  {
-    id: 'tp-3',
-    name: 'Aged Royal Basmati Rice 5 kg',
-    category: 'grocery',
-    storeName: 'Gupta Kirana Store',
-    storeDistance: '0.4 km',
-    price: 549,
-    originalPrice: 640,
-    deliveryTag: '25 min',
-    rating: 4.7,
-    reviewsCount: 402,
-    image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=600&q=80',
-    isWishlisted: false,
-  },
-];
+import { useMarketplaceCart } from '@/lib/hooks/useCart';
 
 interface TrendingProductsGridProps {
   products?: TrendingProductItem[];
@@ -95,9 +52,12 @@ export default function TrendingProductsGrid({
   className = '',
 }: TrendingProductsGridProps) {
   const [sortOption, setSortOption] = useState<SortOption>('popular');
+  const [cartFeedback, setCartFeedback] = useState<string | null>(null);
+  const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data: wishlistData } = useWishlist();
   const toggleWishlistMutation = useToggleWishlist();
+  const cart = useMarketplaceCart();
 
   const sortToBackend: Record<SortOption, 'rating' | 'price_asc' | 'price_desc' | 'discount'> = {
     popular: 'rating',
@@ -107,7 +67,7 @@ export default function TrendingProductsGrid({
     discount: 'discount',
   };
 
-  const { data: apiResult, isLoading } = useProducts({
+  const { data: apiResult, isLoading, isError, error, refetch } = useProducts({
     category: activeCategoryId && activeCategoryId !== 'all' ? activeCategoryId : undefined,
     q: searchQuery.trim() || undefined,
     max_price: maxPrice,
@@ -137,26 +97,22 @@ export default function TrendingProductsGrid({
           id: p.id,
           name: p.name,
           category: p.category_slug || p.category_name?.toLowerCase() || 'general',
-          storeName: p.shop_name || 'Local Bazaario Store',
-          storeDistance: p.store_distance || '1.2 km',
+          shopId: p.shop_id,
+          storeName: p.shop_name || '',
+          storeDistance: p.store_distance || '',
           price: Number(p.price),
           originalPrice: p.original_price ? Number(p.original_price) : undefined,
           discountPercentage: pct > 0 ? `-${pct}%` : undefined,
           deliveryTag: p.delivery_eta || undefined,
-          rating: Number(p.rating) || 4.5,
+          rating: Number(p.rating),
           reviewsCount: Number(p.reviews_count) || 0,
-          image:
-            p.images?.[0] ||
-            'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+          image: p.images?.[0] || '',
           isWishlisted: wishlistedIds.has(p.id),
         };
       });
     }
-    if (!isLoading && apiResult && apiResult.products.length === 0) {
-      return [];
-    }
-    return DEFAULT_TRENDING_PRODUCTS;
-  }, [propProducts, apiResult, isLoading, wishlistedIds]);
+    return [];
+  }, [propProducts, apiResult, wishlistedIds]);
 
   const sortedProducts = useMemo(() => {
     if (apiResult?.products) return liveProducts;
@@ -178,10 +134,30 @@ export default function TrendingProductsGrid({
   }, [apiResult?.products, liveProducts, activeCategoryId, searchQuery]);
 
   const handleToggleWishlist = (id: string) => {
-    if (isAuthenticated && !id.startsWith('tp-')) {
-      toggleWishlistMutation.mutate(id);
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
     }
+    toggleWishlistMutation.mutate(id);
     onToggleWishlist?.(id);
+  };
+
+  const handleAddToCart = async (product: TrendingProductItem) => {
+    setCartFeedback(null);
+    try {
+      await cart.addItem({
+        product_id: product.id,
+        name: product.name,
+        price: product.price,
+        original_price: product.originalPrice,
+        image: product.image,
+        shop_name: product.storeName,
+        shop_id: product.shopId,
+      });
+      setCartFeedback(`${product.name} added to cart.`);
+    } catch (err) {
+      setCartFeedback(err instanceof Error ? err.message : 'Could not add this product to your cart.');
+    }
   };
 
   const hasFilters = Boolean((activeCategoryId && activeCategoryId !== 'all') || searchQuery.trim());
@@ -242,7 +218,11 @@ export default function TrendingProductsGrid({
           </div>
           <div>
             <p className="text-sm font-bold text-slate-900">
-              {isLoading ? 'Loading products...' : `${sortedProducts.length} Products`}
+              {isLoading && !propProducts
+                ? 'Loading products...'
+                : isError && !propProducts
+                  ? 'Products unavailable'
+                  : `${sortedProducts.length} Products`}
             </p>
             <p className="text-[11px] text-slate-400">Available in your local area</p>
           </div>
@@ -256,8 +236,28 @@ export default function TrendingProductsGrid({
         )}
       </div>
 
+      {cartFeedback && (
+        <p className="text-sm font-medium text-emerald-700" role="status" aria-live="polite">
+          {cartFeedback}
+        </p>
+      )}
+
       {/* PRODUCTS GRID */}
-      {isLoading ? (
+      {!propProducts && isError ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center rounded-3xl border border-red-100 bg-red-50/60 px-5 py-10 text-center" role="alert">
+          <h3 className="text-lg font-bold text-slate-900">Could not load products</h3>
+          <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
+            {error instanceof Error ? error.message : 'Please try again in a moment.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="mt-4 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-emerald-800"
+          >
+            Try again
+          </button>
+        </div>
+      ) : !propProducts && isLoading ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] sm:gap-5">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-72 rounded-[24px] border border-slate-200 bg-white animate-pulse p-4" />
@@ -269,7 +269,7 @@ export default function TrendingProductsGrid({
             <TrendingProductCard
               key={product.id}
               product={product}
-              onAddToCart={onAddToCart}
+              onAddToCart={onAddToCart ?? handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
             />
           ))}

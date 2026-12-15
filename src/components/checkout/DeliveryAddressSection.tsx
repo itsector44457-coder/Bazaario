@@ -23,19 +23,6 @@ interface DeliveryAddressSectionProps {
   onInstructionsChange: (val: string) => void;
 }
 
-const FALLBACK_ADDRESSES: DisplayAddress[] = [
-  {
-    id: 'home',
-    label: 'HOME',
-    name: 'Rahul Sharma',
-    addressLines: [
-      'Flat 402, Sea Breeze Apartments, Lokhandwala Complex,',
-      'Andheri West, Mumbai 400053',
-    ],
-    phone: '+91 98201 44518',
-  },
-];
-
 export default function DeliveryAddressSection({
   addresses,
   selectedAddressId,
@@ -48,8 +35,9 @@ export default function DeliveryAddressSection({
   const [showAddForm, setShowAddForm] = useState(false);
   const [label, setLabel] = useState('Home');
   const [addressLine, setAddressLine] = useState('');
-  const [city, setCity] = useState('Mumbai');
-  const [pincode, setPincode] = useState('400053');
+  const [city, setCity] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const displayAddresses: DisplayAddress[] =
     addresses && addresses.length > 0
@@ -58,24 +46,29 @@ export default function DeliveryAddressSection({
           label: (a.label || 'HOME').toUpperCase(),
           name: user?.name || 'Customer',
           addressLines: [a.address_line, `${a.city} ${a.pincode}`],
-          phone: user?.phone ? `+91 ${user.phone}` : '+91 98201 44518',
+          phone: user?.phone ? `+91 ${user.phone}` : 'Phone not provided',
           raw: a,
         }))
-      : FALLBACK_ADDRESSES;
+      : [];
 
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addressLine.trim() || !isAuthenticated) return;
-    const created = await addAddressMutation.mutateAsync({
-      label,
-      address_line: addressLine.trim(),
-      city: city.trim(),
-      pincode: pincode.trim(),
-      is_default: displayAddresses.length === 0,
-    });
-    onSelectAddress(created.id);
-    setAddressLine('');
-    setShowAddForm(false);
+    setSaveError(null);
+    try {
+      const created = await addAddressMutation.mutateAsync({
+        label,
+        address_line: addressLine.trim(),
+        city: city.trim(),
+        pincode: pincode.trim(),
+        is_default: displayAddresses.length === 0,
+      });
+      onSelectAddress(created.id);
+      setAddressLine('');
+      setShowAddForm(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Address could not be saved.');
+    }
   };
 
   return (
@@ -101,6 +94,7 @@ export default function DeliveryAddressSection({
 
       {showAddForm && (
         <form onSubmit={handleSaveAddress} className="mb-5 p-4 rounded-xl bg-emerald-50/40 border border-emerald-200 space-y-3">
+          {saveError && <p className="text-xs font-medium text-rose-700" role="alert">{saveError}</p>}
           <div className="grid grid-cols-3 gap-2">
             {['Home', 'Work', 'Other'].map((l) => (
               <button
@@ -151,6 +145,11 @@ export default function DeliveryAddressSection({
         </form>
       )}
 
+      {displayAddresses.length === 0 && !showAddForm && (
+        <p className="mb-4 rounded-xl border border-dashed border-gray-200 px-4 py-6 text-center text-sm text-gray-500">
+          No saved delivery address. Add an address to continue.
+        </p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
         {displayAddresses.map((addr) => {
           const isSelected = addr.id === selectedAddressId || (selectedAddressId === 'home' && displayAddresses[0]?.id === addr.id);

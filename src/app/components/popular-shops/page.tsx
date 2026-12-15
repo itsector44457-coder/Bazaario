@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import PopularShops, { DEFAULT_POPULAR_SHOPS } from '@/components/shops/PopularShops';
+import PopularShops from '@/components/shops/PopularShops';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, Code2, Copy, Check, Sparkles } from 'lucide-react';
 
 export default function PopularShopsPage() {
   const [copied, setCopied] = useState(false);
-  const [selectedShop, setSelectedShop] = useState<string>('');
+  const router = useRouter();
 
   const usageCode = `import PopularShops from '@/components/shops/PopularShops';
 
@@ -62,15 +63,8 @@ export default function MyPage() {
             Live Preview (Interactive)
           </div>
           <PopularShops
-            onSelectShop={(shop) => setSelectedShop(shop.name)}
-            onViewAllShops={() => alert('View All 1,200+ local shops opened')}
+            onSelectShop={(shop) => router.push(`/shop?id=${encodeURIComponent(shop.id)}`)}
           />
-
-          {selectedShop && (
-            <div className="p-3 bg-emerald-50 rounded-xl text-xs text-emerald-900 font-medium">
-              Selected Shop: <strong>{selectedShop}</strong>
-            </div>
-          )}
         </div>
 
         {/* Code Snippet */}

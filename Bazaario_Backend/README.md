@@ -36,12 +36,14 @@ docker compose up -d postgres redis
 npm run migrate:up
 ```
 
-### 5. Seed dev data
+### 5. Seed reference data
 
 ```bash
-# Connect to postgres and run seed
-docker compose exec postgres psql -U bazaario_user -d bazaario -f /dev/stdin < db/seeds/dev.sql
+# Add canonical product categories. This does not create demo users, shops, or orders.
+npm run db:seed
 ```
+
+To provision the first administrator, set `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, and a unique `BOOTSTRAP_ADMIN_PASSWORD` (12-72 UTF-8 bytes) in a secure environment, then run `npm run admin:bootstrap`. The command refuses to run once any admin exists; do not keep bootstrap credentials in deployment environments after provisioning.
 
 ### 6. Start dev server
 
@@ -146,11 +148,3 @@ Key ones:
 | `CORS_ORIGIN` | Comma-separated allowed origins |
 
 ---
-
-## Default Dev Credentials (after seeding)
-
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | admin@bazaario.com | Admin@1234 |
-| Shopper | rahul@example.com | Test@1234 |
-| Seller | rajesh@sharmaelectronics.in | Test@1234 |

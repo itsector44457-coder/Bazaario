@@ -1,25 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
-  Users,
   Search,
-  Filter,
-  Download,
   CheckCircle2,
   Ban,
   RotateCcw,
   Eye,
-  Shield,
-  ShoppingBag,
-  Store,
-  Phone,
-  Mail,
-  MapPin,
   X,
 } from 'lucide-react';
 import AdminSidebar from './AdminSidebar';
 import AdminHeaderNav from './AdminHeaderNav';
+import { useAdminUsers, useToggleBanUser } from '@/lib/hooks/useAdmin';
+import type { User } from '@/lib/api/types';
 
 interface UserRecord {
   id: string;
@@ -28,134 +21,70 @@ interface UserRecord {
   avatarBg: string;
   phone: string;
   email: string;
-  role: 'Shopper' | 'Seller';
-  area: string;
-  ordersCount: number;
+  role: 'Shopper' | 'Seller' | 'Admin';
   joinedDate: string;
   status: 'Active' | 'Blocked';
 }
 
-const mockUsers: UserRecord[] = [
-  {
-    id: 'usr-1',
-    name: 'Ananya Iyer',
-    initials: 'AI',
-    avatarBg: 'bg-emerald-600',
-    phone: '+91 98765 43210',
-    email: 'ananya.iyer@gmail.com',
-    role: 'Shopper',
-    area: 'Andheri W',
-    ordersCount: 6,
-    joinedDate: 'Mar 2024',
-    status: 'Active',
-  },
-  {
-    id: 'usr-2',
-    name: 'Rajesh Sharma',
-    initials: 'RS',
-    avatarBg: 'bg-blue-600',
-    phone: '+91 98330 21045',
-    email: 'sharma.elec@gmail.com',
-    role: 'Seller',
-    area: 'Andheri W',
-    ordersCount: 412,
-    joinedDate: 'Jan 2023',
-    status: 'Active',
-  },
-  {
-    id: 'usr-3',
-    name: 'Rohan Mehta',
-    initials: 'RM',
-    avatarBg: 'bg-purple-600',
-    phone: '+91 91234 56789',
-    email: 'rohan.mehta@yahoo.com',
-    role: 'Shopper',
-    area: 'Bandra',
-    ordersCount: 14,
-    joinedDate: 'Aug 2023',
-    status: 'Active',
-  },
-  {
-    id: 'usr-4',
-    name: 'Sunita Gupta',
-    initials: 'SG',
-    avatarBg: 'bg-amber-600',
-    phone: '+91 99887 76655',
-    email: 'gupta.kirana@gmail.com',
-    role: 'Seller',
-    area: 'Andheri W',
-    ordersCount: 1842,
-    joinedDate: 'Feb 2022',
-    status: 'Active',
-  },
-  {
-    id: 'usr-5',
-    name: 'Fake Review Bot',
-    initials: 'FB',
-    avatarBg: 'bg-rose-600',
-    phone: '+91 00000 00001',
-    email: 'bot492@spammail.com',
-    role: 'Shopper',
-    area: 'Unknown',
-    ordersCount: 0,
-    joinedDate: 'Oct 2024',
-    status: 'Blocked',
-  },
-  {
-    id: 'usr-6',
-    name: 'Priya Shah',
-    initials: 'PS',
-    avatarBg: 'bg-teal-600',
-    phone: '+91 87654 32109',
-    email: 'priya.shah@outlook.com',
-    role: 'Shopper',
-    area: 'Juhu',
-    ordersCount: 3,
-    joinedDate: 'Jun 2024',
-    status: 'Active',
-  },
-];
-
 export default function AdminUsersView() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [users, setUsers] = useState<UserRecord[]>(mockUsers);
   const [activeTab, setActiveTab] = useState<'all' | 'sellers' | 'blocked'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState<UserRecord | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const query = useDeferredValue(searchQuery.trim());
+  const params = {
+    role: activeTab === 'sellers' ? 'seller' : undefined,
+    status: activeTab === 'blocked' ? 'blocked' as const : undefined,
+    q: query || undefined,
+    page: currentPage,
+    limit: 20,
+  };
+  const { data: userPage, isLoading, isError, error, refetch } = useAdminUsers(params);
+  const { data: allUsersCount } = useAdminUsers({ page: 1, limit: 1 });
+  const { data: sellerCount } = useAdminUsers({ role: 'seller', page: 1, limit: 1 });
+  const { data: blockedCount } = useAdminUsers({ status: 'blocked', page: 1, limit: 1 });
+  const toggleBanMutation = useToggleBanUser();
+  const users: UserRecord[] = useMemo(
+    () =>
+      (userPage?.users ?? []).map((user: User) => ({
+        id: user.id,
+        name: user.name,
+        initials: user.name
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0].toUpperCase())
+          .join(''),
+        avatarBg: 'bg-emerald-600',
+        phone: user.phone || '—',
+        email: user.email || '—',
+        role: user.role === 'seller' ? 'Seller' : user.role === 'admin' ? 'Admin' : 'Shopper',
+        joinedDate: new Date(user.created_at).toLocaleDateString('en-IN', {
+          month: 'short',
+          year: 'numeric',
+        }),
+        status: user.is_active ? 'Active' : 'Blocked',
+      })),
+    [userPage]
+  );
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleToggleBlock = (id: string) => {
-    setUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === id) {
-          const newStatus = u.status === 'Active' ? 'Blocked' : 'Active';
-          showToast(`User ${u.name} is now ${newStatus}`);
-          return { ...u, status: newStatus };
-        }
-        return u;
-      })
-    );
+  const handleToggleBlock = async (user: UserRecord) => {
+    try {
+      const result = await toggleBanMutation.mutateAsync(user.id);
+      showToast(`${user.name} is now ${result.is_active ? 'active' : 'blocked'}.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not update user access.');
+    }
   };
 
-  const filteredUsers = users.filter((u) => {
-    if (activeTab === 'sellers' && u.role !== 'Seller') return false;
-    if (activeTab === 'blocked' && u.status !== 'Blocked') return false;
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      return (
-        u.name.toLowerCase().includes(q) ||
-        u.phone.includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.area.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const totalPages = userPage?.meta.totalPages ?? 1;
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex antialiased">
@@ -183,39 +112,21 @@ export default function AdminUsersView() {
             </div>
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-slate-600 bg-white border border-gray-200/80 px-3 py-1.5 rounded-xl shadow-2xs">
-                85,420 shoppers
+                {allUsersCount?.meta.total ?? '—'} users
               </span>
               <span className="text-xs font-bold text-slate-600 bg-white border border-gray-200/80 px-3 py-1.5 rounded-xl shadow-2xs">
-                1,214 sellers
+                {sellerCount?.meta.total ?? '—'} sellers
               </span>
-              <button
-                onClick={() => showToast('Exporting user directory...')}
-                className="bg-[#10b981] hover:bg-[#059669] text-white px-3 py-1.5 rounded-xl text-xs font-black shadow-xs transition"
-              >
-                Export
-              </button>
             </div>
           </div>
 
-          {/* Metric Cards Top Row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-400 block mb-1">
                 Total Users
               </span>
               <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-black text-slate-900">86,634</span>
-                <span className="text-[11px] font-bold text-emerald-600">+8,458</span>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-2xs">
-              <span className="text-[11px] font-bold text-slate-400 block mb-1">
-                Active today
-              </span>
-              <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-black text-slate-900">12,847</span>
-                <span className="text-[11px] font-semibold text-slate-400">14.8%</span>
+                <span className="text-2xl font-black text-slate-900">{allUsersCount?.meta.total ?? '—'}</span>
               </div>
             </div>
 
@@ -224,8 +135,7 @@ export default function AdminUsersView() {
                 Sellers
               </span>
               <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-black text-slate-900">1,214</span>
-                <span className="text-[11px] font-bold text-amber-600">38 pending</span>
+                <span className="text-2xl font-black text-slate-900">{sellerCount?.meta.total ?? '—'}</span>
               </div>
             </div>
 
@@ -234,8 +144,7 @@ export default function AdminUsersView() {
                 Blocked
               </span>
               <div className="flex items-baseline justify-between">
-                <span className="text-2xl font-black text-rose-500">23</span>
-                <span className="text-[11px] font-semibold text-rose-400">2 this week</span>
+                <span className="text-2xl font-black text-rose-500">{blockedCount?.meta.total ?? '—'}</span>
               </div>
             </div>
           </div>
@@ -244,34 +153,43 @@ export default function AdminUsersView() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <button
-                onClick={() => setActiveTab('all')}
+                onClick={() => {
+                  setActiveTab('all');
+                  setCurrentPage(1);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                   activeTab === 'all'
                     ? 'bg-[#064e3b] text-white shadow-xs'
                     : 'bg-white text-slate-600 border border-gray-200/80 hover:bg-slate-50'
                 }`}
               >
-                All users (86,634)
+                All users ({allUsersCount?.meta.total ?? '—'})
               </button>
               <button
-                onClick={() => setActiveTab('sellers')}
+                onClick={() => {
+                  setActiveTab('sellers');
+                  setCurrentPage(1);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                   activeTab === 'sellers'
                     ? 'bg-[#064e3b] text-white shadow-xs'
                     : 'bg-white text-slate-600 border border-gray-200/80 hover:bg-slate-50'
                 }`}
               >
-                Sellers (1,214)
+                Sellers ({sellerCount?.meta.total ?? '—'})
               </button>
               <button
-                onClick={() => setActiveTab('blocked')}
+                onClick={() => {
+                  setActiveTab('blocked');
+                  setCurrentPage(1);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
                   activeTab === 'blocked'
                     ? 'bg-rose-600 text-white shadow-xs'
                     : 'bg-white text-rose-600 border border-rose-200 hover:bg-rose-50'
                 }`}
               >
-                Blocked (23)
+                Blocked ({blockedCount?.meta.total ?? '—'})
               </button>
             </div>
 
@@ -280,7 +198,10 @@ export default function AdminUsersView() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
                 placeholder="Search by name, phone..."
                 className="w-full bg-white border border-gray-200/80 rounded-xl pl-9 pr-3 py-1.5 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#10b981]/20"
               />
@@ -296,15 +217,24 @@ export default function AdminUsersView() {
                     <th className="py-3 px-4">USER</th>
                     <th className="py-3 px-4">PHONE</th>
                     <th className="py-3 px-4">ROLE</th>
-                    <th className="py-3 px-4">AREA</th>
-                    <th className="py-3 px-4">ORDERS</th>
                     <th className="py-3 px-4">JOINED</th>
                     <th className="py-3 px-4">STATUS</th>
                     <th className="py-3 px-4 text-right">ACTION</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-slate-800">
-                  {filteredUsers.map((user) => (
+                  {isLoading ? (
+                    <tr><td colSpan={6} className="py-8 text-center text-slate-500">Loading users...</td></tr>
+                  ) : isError ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-rose-700">
+                        {error instanceof Error ? error.message : 'Could not load users.'}{' '}
+                        <button type="button" onClick={() => refetch()} className="font-bold underline">Try again</button>
+                      </td>
+                    </tr>
+                  ) : users.length === 0 ? (
+                    <tr><td colSpan={6} className="py-8 text-center text-slate-500">No users match these filters.</td></tr>
+                  ) : users.map((user) => (
                     <tr key={user.id} className="hover:bg-slate-50/60 transition">
                       {/* User */}
                       <td className="py-3 px-4">
@@ -343,16 +273,6 @@ export default function AdminUsersView() {
                         </span>
                       </td>
 
-                      {/* Area */}
-                      <td className="py-3 px-4 font-medium text-slate-600">
-                        {user.area}
-                      </td>
-
-                      {/* Orders */}
-                      <td className="py-3 px-4 font-black text-slate-900">
-                        {user.ordersCount > 0 ? user.ordersCount : '—'}
-                      </td>
-
                       {/* Joined */}
                       <td className="py-3 px-4 text-slate-500 font-medium">
                         {user.joinedDate}
@@ -381,27 +301,51 @@ export default function AdminUsersView() {
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleToggleBlock(user.id)}
-                            className={`p-1.5 rounded-lg transition ${
-                              user.status === 'Active'
-                                ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
-                                : 'text-rose-500 hover:text-emerald-600 hover:bg-emerald-50'
-                            }`}
-                            title={user.status === 'Active' ? 'Block user' : 'Unblock user'}
-                          >
-                            {user.status === 'Active' ? (
-                              <Ban className="w-3.5 h-3.5" />
-                            ) : (
-                              <RotateCcw className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          {user.role !== 'Admin' && (
+                            <button
+                              onClick={() => void handleToggleBlock(user)}
+                              disabled={toggleBanMutation.isPending}
+                              className={`p-1.5 rounded-lg transition disabled:opacity-50 ${
+                                user.status === 'Active'
+                                  ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                                  : 'text-rose-500 hover:text-emerald-600 hover:bg-emerald-50'
+                              }`}
+                              title={user.status === 'Active' ? 'Block user' : 'Unblock user'}
+                            >
+                              {user.status === 'Active' ? (
+                                <Ban className="w-3.5 h-3.5" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="flex items-center justify-between border-t border-gray-100 px-4 py-3 text-xs text-slate-500">
+              <span>Page {userPage?.meta.page ?? currentPage} of {totalPages}</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1 || isLoading}
+                  onClick={() => setCurrentPage((page) => page - 1)}
+                  className="rounded-lg border border-gray-200 px-3 py-1.5 font-bold disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages || isLoading}
+                  onClick={() => setCurrentPage((page) => page + 1)}
+                  className="rounded-lg border border-gray-200 px-3 py-1.5 font-bold disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
         </main>
@@ -444,32 +388,33 @@ export default function AdminUsersView() {
                 <span className="font-bold text-slate-900">{selectedUser.phone}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Area:</span>
-                <span className="font-bold text-slate-900">{selectedUser.area}</span>
-              </div>
-              <div className="flex justify-between">
                 <span className="text-slate-500">Joined:</span>
                 <span className="font-bold text-slate-900">{selectedUser.joinedDate}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Total orders:</span>
-                <span className="font-black text-emerald-600">{selectedUser.ordersCount}</span>
+                <span className="text-slate-500">Status:</span>
+                <span className="font-bold text-slate-900">{selectedUser.status}</span>
               </div>
             </div>
 
             <div className="space-y-2 pt-4">
               <button
                 onClick={() => {
-                  handleToggleBlock(selectedUser.id);
-                  setSelectedUser(null);
+                  void handleToggleBlock(selectedUser);
+                  if (selectedUser.role !== 'Admin') setSelectedUser(null);
                 }}
+                disabled={selectedUser.role === 'Admin' || toggleBanMutation.isPending}
                 className={`w-full py-2.5 rounded-xl text-xs font-black transition ${
                   selectedUser.status === 'Active'
                     ? 'bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200'
                     : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                }`}
+                } disabled:opacity-50`}
               >
-                {selectedUser.status === 'Active' ? 'Block this user' : 'Restore active access'}
+                {selectedUser.role === 'Admin'
+                  ? 'Admin accounts cannot be changed here'
+                  : selectedUser.status === 'Active'
+                    ? 'Block this user'
+                    : 'Restore active access'}
               </button>
             </div>
           </div>

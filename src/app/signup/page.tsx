@@ -6,8 +6,8 @@ import SignUpForm from '@/components/auth/SignUpForm';
 
 export default function SignUpPage() {
   return (
-    <AuthLayout activeTab="signup">
-      <SignUpForm />
+    <AuthLayout activeTab="signup" role="shopper">
+      <SignUpForm initialRole="shopper" />
     </AuthLayout>
   );
 }

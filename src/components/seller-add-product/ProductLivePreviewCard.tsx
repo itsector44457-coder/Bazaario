@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Store, ShoppingCart, Info } from 'lucide-react';
+import { Package, Store, Info } from 'lucide-react';
 
 interface ProductLivePreviewCardProps {
   productName?: string;
@@ -17,12 +17,12 @@ interface ProductLivePreviewCardProps {
 }
 
 export default function ProductLivePreviewCard({
-  productName = 'Wireless ANC Headphones – 40h Battery',
-  price = 2499,
-  originalPrice = 3199,
-  image = 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-  storeName = 'Sharma Electronics',
-  storeDistance = '1.2 km',
+  productName = '',
+  price = 0,
+  originalPrice = 0,
+  image,
+  storeName,
+  storeDistance,
   visibility = 'publish',
   onVisibilityChange,
   className = '',
@@ -48,25 +48,31 @@ export default function ProductLivePreviewCard({
                 -{discountPercent}%
               </span>
             )}
-            <Image
-              src={image}
-              alt={productName || 'Product Preview'}
-              fill
-              className="object-contain p-4 transition-transform hover:scale-105 duration-300"
-            />
+            {image ? (
+              <Image
+                src={image}
+                alt={productName || 'Product Preview'}
+                fill
+                className="object-contain p-4 transition-transform hover:scale-105 duration-300"
+              />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center text-emerald-200">
+                <Package className="h-12 w-12" aria-hidden="true" />
+              </div>
+            )}
           </div>
 
           {/* Store Info */}
-          <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-            <Store className="w-3.5 h-3.5 text-[#059669] stroke-[2.2]" />
-            <span className="truncate">
-              {storeName} · {storeDistance}
-            </span>
-          </div>
+          {(storeName || storeDistance) && (
+            <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
+              <Store className="w-3.5 h-3.5 text-[#059669] stroke-[2.2]" />
+              <span className="truncate">{[storeName, storeDistance].filter(Boolean).join(' · ')}</span>
+            </div>
+          )}
 
           {/* Title */}
           <h4 className="text-sm font-extrabold text-gray-950 truncate leading-snug">
-            {productName || 'Product Name'}
+            {productName || 'Your product name'}
           </h4>
 
           {/* Price & Cart CTA */}
@@ -82,13 +88,6 @@ export default function ProductLivePreviewCard({
               )}
             </div>
 
-            <button
-              type="button"
-              className="w-8 h-8 rounded-xl bg-[#059669] text-white flex items-center justify-center hover:bg-[#047857] shadow-xs transition"
-              aria-label="Add to cart"
-            >
-              <ShoppingCart className="w-4 h-4 stroke-[2.2]" />
-            </button>
           </div>
         </div>
       </div>

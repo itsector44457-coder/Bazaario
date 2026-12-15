@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
   Package,
@@ -13,10 +14,12 @@ import {
   Settings,
   ExternalLink,
   LogOut,
-  CheckCircle2,
   X,
 } from 'lucide-react';
 import Logo from '@/components/navbar/Logo';
+import { useSellerSettings } from '@/lib/hooks/useSeller';
+import { useAuthStore } from '@/lib/store/authStore';
+import { logout } from '@/lib/api/auth';
 
 interface SellerSidebarProps {
   activeTab?: string;
@@ -45,20 +48,31 @@ export default function SellerSidebar({
   onCloseMobile,
   className = '',
 }: SellerSidebarProps) {
+  const router = useRouter();
+  const shopQuery = useSellerSettings();
+  const shop = shopQuery.data;
+  const clearAuth = useAuthStore((state) => state.clearAuth);
+
+  const handleLogout = async () => {
+    await logout();
+    clearAuth();
+    router.push('/seller/login');
+  };
+
   const navItems: SellerNavItem[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/seller-products' },
-    { id: 'orders', label: 'Orders', icon: Package, href: '/seller-orders', badge: 4, badgeColor: 'bg-[#f59e0b]' },
-    { id: 'products', label: 'Products', icon: Boxes, href: '/seller-products' },
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, href: '/seller/products' },
+    { id: 'orders', label: 'Orders', icon: Package, href: '/seller/orders' },
+    { id: 'products', label: 'Products', icon: Boxes, href: '/seller/products' },
     {
       id: 'add-product',
       label: 'Add Product',
       icon: PlusCircle,
-      href: '/seller-add-product',
+      href: '/seller/add-product',
       onClick: onAddProductClick,
     },
-    { id: 'messages', label: 'Messages', icon: MessageSquare, href: '/seller-messages', badge: 3, badgeColor: 'bg-[#10b981]' },
-    { id: 'payouts', label: 'Earnings & Payouts', icon: Wallet, href: '/seller-earnings' },
-    { id: 'settings', label: 'Shop Settings', icon: Settings, href: '/seller-settings' },
+    { id: 'messages', label: 'Messages', icon: MessageSquare, href: '/seller/messages' },
+    { id: 'payouts', label: 'Earnings & Payouts', icon: Wallet, href: '/seller/earnings' },
+    { id: 'settings', label: 'Shop Settings', icon: Settings, href: '/seller/settings' },
   ];
 
   const sidebarContent = (
@@ -67,7 +81,7 @@ export default function SellerSidebar({
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Logo variant="dark" size="sm" href="/seller-products" />
+            <Logo variant="dark" size="sm" href="/seller/products" />
             <span className="bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 text-[10px] font-black uppercase px-2 py-0.5 rounded-md tracking-wider shadow-xs">
               SELLER
             </span>
@@ -85,21 +99,19 @@ export default function SellerSidebar({
 
         {/* Shop Info Card */}
         <div className="bg-[#03241b]/90 rounded-2xl p-3 border border-emerald-500/20 flex items-center gap-3 shadow-inner">
-          <div className="w-10 h-10 rounded-xl overflow-hidden relative shrink-0 border border-emerald-500/30 ring-2 ring-emerald-500/20">
-            <Image
-              src="https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=150&q=80"
-              alt="Sharma Electronics"
-              fill
-              className="object-cover"
-            />
+          <div className="w-10 h-10 rounded-xl overflow-hidden relative shrink-0 border border-emerald-500/30 ring-2 ring-emerald-500/20 bg-emerald-900 flex items-center justify-center">
+            {shop?.photo_url ? (
+              <Image src={shop.photo_url} alt={shop.name} width={40} height={40} className="h-full w-full object-cover" />
+            ) : (
+              <span className="font-bold text-emerald-100">{shop?.name?.slice(0, 1) || 'S'}</span>
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <h3 className="text-xs font-black text-white truncate">
-              Sharma Electronics
+              {shopQuery.isPending ? 'Loading shop…' : shop?.name || 'Shop profile unavailable'}
             </h3>
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-semibold mt-0.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#10b981]" />
-              <span>Verified · Live</span>
+              <span>{shop?.status ? shop.status.replace(/_/g, ' ') : 'Status unavailable'}</span>
             </div>
           </div>
         </div>
@@ -170,13 +182,14 @@ export default function SellerSidebar({
           <ExternalLink className="w-4 h-4 text-emerald-400 stroke-[2]" />
           <span>View storefront</span>
         </Link>
-        <Link
-          href="/login"
+        <button
+          type="button"
+          onClick={handleLogout}
           className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-emerald-200 hover:text-rose-300 hover:bg-rose-950/30 rounded-xl transition"
         >
           <LogOut className="w-4 h-4 text-emerald-400 stroke-[2]" />
           <span>Log out</span>
-        </Link>
+        </button>
       </div>
     </div>
   );

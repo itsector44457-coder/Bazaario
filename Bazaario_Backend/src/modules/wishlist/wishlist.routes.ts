@@ -3,7 +3,7 @@ import * as wishlistController from './wishlist.controller';
 import { verifyToken } from '../../middleware/auth';
 
 const router = Router();
-router.use(verifyToken());
+router.use(verifyToken('shopper'));
 
 router.get('/', wishlistController.list);
 router.post('/:productId', wishlistController.toggle);

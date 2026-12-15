@@ -38,7 +38,7 @@ export async function sendOtp(req: Request, res: Response, next: NextFunction): 
 
 export async function verifyOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { phone, otp, role } = req.body as { phone: string; otp: string; role?: 'shopper' | 'seller' | 'admin' };
+    const { phone, otp, role } = req.body as { phone: string; otp: string; role: 'shopper' | 'seller' | 'admin' };
     const result = await authService.verifyLoginOtp(phone, otp, role);
     res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
     success(res, { user: result.user, accessToken: result.accessToken });

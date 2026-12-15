@@ -11,7 +11,7 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   identifier: z.string().min(1), // email or phone
   password: z.string().min(1),
-  role: z.enum(['shopper', 'seller', 'admin']).optional(),
+  role: z.enum(['shopper', 'seller', 'admin']),
 });
 
 export const otpSendSchema = z.object({
@@ -21,7 +21,7 @@ export const otpSendSchema = z.object({
 export const otpVerifySchema = z.object({
   phone: z.string().regex(/^\d{10}$/),
   otp: z.string().length(6),
-  role: z.enum(['shopper', 'seller', 'admin']).optional(),
+  role: z.enum(['shopper', 'seller', 'admin']).default('shopper'),
 });
 
 export const googleLoginSchema = z.object({

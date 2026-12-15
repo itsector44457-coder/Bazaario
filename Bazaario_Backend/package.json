@@ -10,7 +10,8 @@
     "migrate:up": "ts-node db/migrate.ts up",
     "migrate:down": "ts-node db/migrate.ts down",
     "db:seed": "ts-node db/seed.ts",
-    "db:setup": "ts-node db/migrate.ts up && ts-node db/seed.ts"
+    "db:setup": "ts-node db/migrate.ts up && ts-node db/seed.ts",
+    "admin:bootstrap": "ts-node db/provision-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.490.0",

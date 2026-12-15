@@ -1,7 +1,6 @@
 import multer from 'multer';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { Request, Response, NextFunction } from 'express';
-import path from 'path';
 import crypto from 'crypto';
 import { env, isConfiguredSecret } from '../config/env';
 import { AppError } from './errorHandler';
@@ -42,16 +41,27 @@ if (
 
 export async function uploadToR2(
   buffer: Buffer,
-  originalName: string,
+  _originalName: string,
   mimetype: string
 ): Promise<string> {
-  const ext = path.extname(originalName);
-  const key = `uploads/${Date.now()}-${crypto.randomBytes(8).toString('hex')}${ext}`;
-
   if (!s3) {
-    // Dev fallback — return placeholder URL
-    return `${env.R2_PUBLIC_URL}/${key}`;
+    throw new AppError(503, 'STORAGE_NOT_CONFIGURED', 'Image storage is not configured');
   }
+  if (!isConfiguredSecret(env.R2_PUBLIC_URL)) {
+    throw new AppError(503, 'STORAGE_PUBLIC_URL_NOT_CONFIGURED', 'Image storage public URL is not configured');
+  }
+
+  const extensionByMimeType: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  };
+  const extension = extensionByMimeType[mimetype];
+  if (!extension) {
+    throw new AppError(400, 'INVALID_FILE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
+  }
+
+  const key = `uploads/${crypto.randomUUID()}.${extension}`;
 
   await s3.send(
     new PutObjectCommand({
@@ -62,7 +72,7 @@ export async function uploadToR2(
     })
   );
 
-  return `${env.R2_PUBLIC_URL}/${key}`;
+  return `${env.R2_PUBLIC_URL.replace(/\/+$/, '')}/${key}`;
 }
 
 // Middleware: upload single file to R2, attach URL to req.fileUrl
@@ -80,8 +90,8 @@ export function handleFileUpload(req: Request, res: Response, next: NextFunction
       try {
         const url = await uploadToR2(req.file.buffer, req.file.originalname, req.file.mimetype);
         (req as Request & { fileUrl: string }).fileUrl = url;
-      } catch {
-        next(new AppError(500, 'UPLOAD_FAILED', 'File upload failed'));
+      } catch (uploadError) {
+        next(uploadError);
         return;
       }
     }

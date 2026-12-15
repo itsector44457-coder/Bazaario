@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Store } from 'lucide-react';
 import Logo from '@/components/navbar/Logo';
 
 interface FooterProps {
@@ -152,7 +151,7 @@ export default function Footer({
                     Register shop
                   </button>
                 ) : (
-                  <Link href="/seller-registration" className="hover:text-white transition">Register shop</Link>
+                  <Link href="/seller/register" className="hover:text-white transition">Register shop</Link>
                 )}
               </li>
               <li>
@@ -161,11 +160,11 @@ export default function Footer({
                     Seller dashboard
                   </button>
                 ) : (
-                  <Link href="/seller-products" className="hover:text-white transition">Seller dashboard</Link>
+                  <Link href="/seller/products" className="hover:text-white transition">Seller dashboard</Link>
                 )}
               </li>
               <li>
-                <Link href="/seller-earnings" className="hover:text-white transition">
+                <Link href="/seller/earnings" className="hover:text-white transition">
                   Commission & payouts
                 </Link>
               </li>
@@ -179,8 +178,8 @@ export default function Footer({
             </h4>
             <ul className="space-y-2 text-xs sm:text-sm text-emerald-100/70">
               <li><Link href="/login" className="hover:text-white transition">About</Link></li>
-              <li><Link href="/login?role=shopper" className="hover:text-white transition">Help center</Link></li>
-              <li><Link href="/login?role=admin" className="hover:text-white transition">Admin login</Link></li>
+              <li><Link href="/login" className="hover:text-white transition">Help center</Link></li>
+              <li><Link href="/admin/login" className="hover:text-white transition">Admin login</Link></li>
             </ul>
           </div>
         </div>

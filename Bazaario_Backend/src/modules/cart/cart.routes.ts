@@ -3,7 +3,7 @@ import * as cartController from './cart.controller';
 import { verifyToken } from '../../middleware/auth';
 
 const router = Router();
-router.use(verifyToken());
+router.use(verifyToken('shopper'));
 
 router.get('/', cartController.getCart);
 router.post('/items', cartController.addItem);

@@ -31,7 +31,7 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().optional(),
   R2_SECRET_ACCESS_KEY: z.string().optional(),
   R2_BUCKET_NAME: z.string().default('bazaario-uploads'),
-  R2_PUBLIC_URL: z.string().default('https://cdn.bazaario.com'),
+  R2_PUBLIC_URL: z.string().optional(),
 
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
 });

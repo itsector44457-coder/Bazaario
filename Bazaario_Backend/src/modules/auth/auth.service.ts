@@ -80,7 +80,7 @@ export async function login(input: LoginInput) {
   }
 
   const valid = await bcrypt.compare(password, user.password_hash);
-  if (!valid) {
+  if (!valid || user.role !== input.role) {
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
   }
 
@@ -99,14 +99,25 @@ export async function verifyLoginOtp(phone: string, otp: string, role: 'shopper'
     throw new AppError(400, 'INVALID_OTP', 'OTP is invalid or expired');
   }
 
-  const safeRole = role === 'admin' ? 'shopper' : role;
-  const result = await db.query(
-    `INSERT INTO users (phone, role, name)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (phone) DO UPDATE SET phone = EXCLUDED.phone
-     RETURNING id, name, email, phone, role, avatar_url, is_active, created_at`,
-    [phone, safeRole, `User${phone.slice(-4)}`]
+  let result = await db.query(
+    `SELECT id, name, email, phone, role, avatar_url, is_active, created_at
+     FROM users WHERE phone = $1`,
+    [phone]
   );
+
+  if ((!result.rowCount || result.rowCount === 0) && role === 'shopper') {
+    result = await db.query(
+      `INSERT INTO users (phone, role, name)
+       VALUES ($1, 'shopper', $2)
+       ON CONFLICT (phone) DO UPDATE SET phone = EXCLUDED.phone
+       RETURNING id, name, email, phone, role, avatar_url, is_active, created_at`,
+      [phone, `User${phone.slice(-4)}`]
+    );
+  }
+
+  if (!result.rowCount || result.rowCount === 0 || result.rows[0].role !== role) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'This account cannot sign in through this portal');
+  }
 
   const row = result.rows[0] as {
     id: string; name: string; email?: string; phone: string;
@@ -136,15 +147,23 @@ export async function googleLogin(idToken: string, role: 'shopper' | 'seller') {
      ON CONFLICT (email) DO UPDATE
        SET google_id = EXCLUDED.google_id,
            avatar_url = COALESCE(users.avatar_url, EXCLUDED.avatar_url)
+       WHERE users.role = EXCLUDED.role
      RETURNING id, name, email, phone, role, avatar_url, is_active, created_at`,
     [email, name, googleId, picture, role]
   );
+
+  if (!result.rowCount || result.rowCount === 0) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'This account cannot sign in through this portal');
+  }
 
   const row = result.rows[0] as {
     id: string; name: string; email: string; phone?: string;
     role: 'shopper' | 'seller' | 'admin'; avatar_url?: string; is_active: boolean; created_at: string;
   };
   if (!row.is_active) throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
+  if (row.role !== role) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'This account cannot sign in through this portal');
+  }
 
   const { is_active: _, ...user } = row;
   const tokens = await generateTokenPair({ id: user.id, role: user.role });

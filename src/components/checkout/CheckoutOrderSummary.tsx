@@ -10,7 +10,7 @@ export interface CheckoutItem {
   store: string;
   quantity: number;
   price: number;
-  image: string;
+  image?: string;
   bgColor?: string;
 }
 
@@ -62,12 +62,14 @@ export default function CheckoutOrderSummary({
                 className="w-12 h-12 rounded-xl overflow-hidden shrink-0 relative border border-gray-100"
                 style={{ backgroundColor: item.bgColor || '#f3f4f6' }}
               >
-                <Image
-                  src={item.image}
-                  alt={item.name}
-                  fill
-                  className="object-cover"
-                />
+                {item.image && (
+                  <Image
+                    src={item.image}
+                    alt={item.name}
+                    fill
+                    className="object-cover"
+                  />
+                )}
               </div>
               <div className="min-w-0">
                 <h4 className="text-xs font-bold text-gray-900 truncate">

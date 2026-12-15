@@ -13,19 +13,21 @@ interface SignUpFormProps {
   initialRole?: UserRole;
   onSuccess?: (role: UserRole) => void;
   className?: string;
+  allowRoleSelection?: boolean;
 }
 
 export default function SignUpForm({
   initialRole = 'shopper',
   onSuccess,
   className = '',
+  allowRoleSelection = false,
 }: SignUpFormProps) {
   const [role, setRole] = useState<UserRole>(initialRole);
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [email, setEmail] = useState('');
   const [shopName, setShopName] = useState('');
-  const [area, setArea] = useState('Andheri West, Mumbai');
+  const [area, setArea] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
@@ -70,7 +72,7 @@ export default function SignUpForm({
       });
 
       setAuth(auth.user, auth.accessToken);
-      await syncGuestCartToServer();
+      if (role === 'shopper') await syncGuestCartToServer();
 
       if (onSuccess) {
         onSuccess(role);
@@ -95,11 +97,13 @@ export default function SignUpForm({
           Create your account
         </h2>
         <p className="text-xs sm:text-sm text-gray-500 font-medium">
-          Choose your account type to get started
+          Create your {roleLabels[role]} account
         </p>
       </div>
 
-      <RoleSelector selectedRole={role} onSelectRole={setRole} />
+      {allowRoleSelection && (
+        <RoleSelector selectedRole={role} onSelectRole={setRole} />
+      )}
 
       {errorMsg && (
         <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
@@ -176,6 +180,7 @@ export default function SignUpForm({
               <input
                 id="signup-area"
                 type="text"
+                required
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-emerald-600"
@@ -238,7 +243,10 @@ export default function SignUpForm({
       <div className="text-center">
         <p className="text-xs text-gray-500 font-medium">
           Already have an account?{' '}
-          <Link href="/login" className="font-bold text-[#059669] hover:underline">
+          <Link
+            href={role === 'seller' ? '/seller/login' : '/login'}
+            className="font-bold text-[#059669] hover:underline"
+          >
             Log in →
           </Link>
         </p>

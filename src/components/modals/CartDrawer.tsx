@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { X, Trash2, Plus, Minus, ArrowRight, ShoppingBag, ShieldCheck } from 'lucide-react';
+import { X, Trash2, Plus, Minus, ArrowRight, Package, ShoppingBag, ShieldCheck } from 'lucide-react';
 import Image from 'next/image';
 
 export interface CartDrawerItem {
@@ -10,7 +10,7 @@ export interface CartDrawerItem {
   price: number;
   originalPrice?: number;
   quantity: number;
-  image: string;
+  image?: string;
   seller?: string;
 }
 
@@ -87,12 +87,18 @@ export default function CartDrawer({
                   className="flex gap-3 p-3 rounded-2xl border border-gray-100 bg-white hover:border-gray-200 transition"
                 >
                   <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-gray-100 shrink-0">
-                    <Image
-                      src={item.image}
-                      alt={item.name}
-                      fill
-                      className="object-cover"
-                    />
+                    {item.image ? (
+                      <Image
+                        src={item.image}
+                        alt={item.name}
+                        fill
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="absolute inset-0 flex items-center justify-center text-gray-300">
+                        <Package className="h-7 w-7" aria-hidden="true" />
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex-1 flex flex-col justify-between min-w-0">

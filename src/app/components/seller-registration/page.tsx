@@ -122,20 +122,19 @@ export default function MySellerRegistrationPage() {
             <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8">
               <Step1ShopDetails
                 data={{
-                  shopName: 'Sharma Electronics',
-                  category: 'Electronics & Mobiles',
-                  phone: '+91 98330 21045',
-                  address: 'Shop 14, Lokhandwala Market, Andheri West',
-                  city: 'Mumbai',
-                  pincode: '400053',
-                  openTime: '10:00 AM',
-                  closeTime: '9:30 PM',
-                  hasDelivery: true,
-                  hasPickup: true,
-                  photoUrl: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=400&q=80',
+                  shopName: '',
+                  category: '',
+                  phone: '',
+                  address: '',
+                  city: '',
+                  pincode: '',
+                  openTime: '',
+                  closeTime: '',
+                  hasDelivery: false,
+                  hasPickup: false,
                 }}
                 onChange={() => {}}
-                onNext={() => alert('Proceed to Step 2')}
+                onNext={() => {}}
               />
             </div>
           </div>
@@ -147,18 +146,16 @@ export default function MySellerRegistrationPage() {
             <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8">
               <Step2OwnerKYC
                 data={{
-                  ownerName: 'Rajesh Sharma',
-                  email: 'rajesh.sharma@sharmaelectronics.in',
-                  phone: '+91 98330 21045',
-                  panNumber: 'ABCPS1234F',
-                  panFileUploaded: true,
-                  aadhaarNumber: 'XXXX-XXXX-4821',
-                  aadhaarFileUploaded: true,
-                  gstin: '27ABCPS1234F1Z5',
+                  ownerName: '',
+                  email: '',
+                  phone: '',
+                  panNumber: '',
+                  aadhaarNumber: '',
+                  gstin: '',
                 }}
                 onChange={() => {}}
-                onNext={() => alert('Proceed to Step 3')}
-                onBack={() => alert('Back to Step 1')}
+                onNext={() => {}}
+                onBack={() => {}}
               />
             </div>
           </div>
@@ -166,21 +163,17 @@ export default function MySellerRegistrationPage() {
 
         {activeTab === 'step3' && (
           <div className="space-y-4 max-w-2xl">
-            <h2 className="text-base font-bold text-gray-900">Step 3: Bank Details for Weekly Payouts</h2>
+            <h2 className="text-base font-bold text-gray-900">Step 3: Payout Account Details</h2>
             <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8">
               <Step3BankDetails
                 data={{
-                  accountHolderName: 'SHARMA ELECTRONICS',
-                  bankName: 'HDFC Bank',
-                  accountType: 'current',
-                  accountNumber: '50200012345678',
-                  confirmAccountNumber: '50200012345678',
-                  ifscCode: 'HDFC0000240',
-                  chequeFileUploaded: true,
+                  accountNumber: '',
+                  confirmAccountNumber: '',
+                  ifscCode: '',
                 }}
                 onChange={() => {}}
-                onNext={() => alert('Proceed to Step 4')}
-                onBack={() => alert('Back to Step 2')}
+                onNext={() => {}}
+                onBack={() => {}}
               />
             </div>
           </div>
@@ -192,40 +185,33 @@ export default function MySellerRegistrationPage() {
             <div className="bg-white border border-gray-200 rounded-3xl p-6 sm:p-8">
               <Step4Review
                 shopData={{
-                  shopName: 'Sharma Electronics',
-                  category: 'Electronics & Mobiles',
-                  phone: '+91 98330 21045',
-                  address: 'Shop 14, Lokhandwala Market, Andheri West',
-                  city: 'Mumbai',
-                  pincode: '400053',
-                  openTime: '10:00 AM',
-                  closeTime: '9:30 PM',
-                  hasDelivery: true,
-                  hasPickup: true,
-                  photoUrl: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=400&q=80',
+                  shopName: '',
+                  category: '',
+                  phone: '',
+                  address: '',
+                  city: '',
+                  pincode: '',
+                  openTime: '',
+                  closeTime: '',
+                  hasDelivery: false,
+                  hasPickup: false,
                 }}
                 kycData={{
-                  ownerName: 'Rajesh Sharma',
-                  email: 'rajesh.sharma@sharmaelectronics.in',
-                  phone: '+91 98330 21045',
-                  panNumber: 'ABCPS1234F',
-                  panFileUploaded: true,
-                  aadhaarNumber: 'XXXX-XXXX-4821',
-                  aadhaarFileUploaded: true,
-                  gstin: '27ABCPS1234F1Z5',
+                  ownerName: '',
+                  email: '',
+                  phone: '',
+                  panNumber: '',
+                  aadhaarNumber: '',
+                  gstin: '',
                 }}
                 bankData={{
-                  accountHolderName: 'SHARMA ELECTRONICS',
-                  bankName: 'HDFC Bank',
-                  accountType: 'current',
-                  accountNumber: '50200012345678',
-                  confirmAccountNumber: '50200012345678',
-                  ifscCode: 'HDFC0000240',
-                  chequeFileUploaded: true,
+                  accountNumber: '',
+                  confirmAccountNumber: '',
+                  ifscCode: '',
                 }}
-                onEditStep={(s) => alert(`Edit step ${s}`)}
-                onSubmit={() => alert('Submitted! Navigating to /seller-verification')}
-                onBack={() => alert('Back to Step 3')}
+                onEditStep={() => {}}
+                onSubmit={() => {}}
+                onBack={() => {}}
               />
             </div>
           </div>

@@ -1,33 +1,32 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { Check } from 'lucide-react';
 
 interface CouponApplyCardProps {
-  initialCode?: string;
-  isApplied?: boolean;
+  couponCode: string;
+  isApplied: boolean;
+  disabled?: boolean;
+  onCouponCodeChange: (code: string) => void;
   onApplyCoupon?: (code: string) => void;
   onRemoveCoupon?: () => void;
   className?: string;
 }
 
 export default function CouponApplyCard({
-  initialCode = 'LOCAL150',
-  isApplied = true,
+  couponCode,
+  isApplied,
+  disabled = false,
+  onCouponCodeChange,
   onApplyCoupon,
   onRemoveCoupon,
   className = '',
 }: CouponApplyCardProps) {
-  const [couponCode, setCouponCode] = useState(initialCode);
-  const [applied, setApplied] = useState(isApplied);
-
   const handleToggle = () => {
-    if (applied) {
-      setApplied(false);
+    if (isApplied) {
       onRemoveCoupon?.();
     } else {
       if (!couponCode.trim()) return;
-      setApplied(true);
       onApplyCoupon?.(couponCode.trim());
     }
   };
@@ -43,23 +42,24 @@ export default function CouponApplyCard({
           type="text"
           value={couponCode}
           onChange={(e) => {
-            setCouponCode(e.target.value.toUpperCase());
-            if (applied) setApplied(false);
+            onCouponCodeChange(e.target.value.toUpperCase());
           }}
           placeholder="Enter coupon code"
+          disabled={disabled}
           className="flex-1 bg-white border border-gray-200 rounded-xl px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-gray-900 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-500 shadow-2xs"
         />
 
         <button
           type="button"
           onClick={handleToggle}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer flex items-center gap-1 ${
-            applied
+          disabled={disabled || (!isApplied && !couponCode.trim())}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition active:scale-95 cursor-pointer flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-50 ${
+            isApplied
               ? 'bg-[#e6f4ea] text-[#059669] border border-emerald-200/60'
               : 'bg-[#059669] text-white hover:bg-[#047857]'
           }`}
         >
-          {applied ? (
+          {isApplied ? (
             <>
               <span>Applied</span>
               <Check className="w-3.5 h-3.5 stroke-[3]" />

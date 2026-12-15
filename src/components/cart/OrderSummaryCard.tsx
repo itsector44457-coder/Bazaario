@@ -4,29 +4,29 @@ import React from 'react';
 import { ArrowRight } from 'lucide-react';
 
 interface OrderSummaryCardProps {
-  totalItemsCount?: number;
-  subtotal?: number;
-  deliveryFee?: number;
-  shopsCount?: number;
-  couponCode?: string;
-  couponDiscount?: number;
-  platformFee?: number;
-  total?: number;
-  totalSavings?: number;
+  totalItemsCount: number;
+  subtotal: number;
+  deliveryFee: number;
+  shopsCount: number;
+  couponCode: string;
+  couponDiscount: number;
+  platformFee: number;
+  total: number;
+  totalSavings: number;
   onProceedToCheckout?: () => void;
   className?: string;
 }
 
 export default function OrderSummaryCard({
-  totalItemsCount = 3,
-  subtotal = 3947,
-  deliveryFee = 90,
-  shopsCount = 3,
-  couponCode = 'LOCAL150',
-  couponDiscount = 150,
-  platformFee = 9,
-  total = 3896,
-  totalSavings = 921,
+  totalItemsCount,
+  subtotal,
+  deliveryFee,
+  shopsCount,
+  couponCode,
+  couponDiscount,
+  platformFee,
+  total,
+  totalSavings,
   onProceedToCheckout,
   className = '',
 }: OrderSummaryCardProps) {
@@ -93,21 +93,6 @@ export default function OrderSummaryCard({
         <ArrowRight className="w-4 h-4 stroke-[2.5]" />
       </button>
 
-      {/* Payment Trust Badges */}
-      <div className="pt-1 flex items-center justify-center gap-3 text-gray-400 text-[11px] font-bold">
-        <span className="bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded text-gray-600 font-serif italic text-xs">
-          VISA
-        </span>
-        <span className="bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded text-gray-600 font-sans text-xs">
-          Mastercard
-        </span>
-        <span className="bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded text-gray-600 font-sans text-xs">
-          G Pay
-        </span>
-        <span className="bg-gray-50 border border-gray-200/80 px-2 py-0.5 rounded text-gray-600 font-mono text-xs">
-          UPI
-        </span>
-      </div>
     </div>
   );
 }

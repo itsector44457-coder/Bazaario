@@ -19,85 +19,12 @@ function mapCategoryToSlug(cat: string): string {
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  FileSpreadsheet,
   Plus,
   Search,
   ChevronDown,
   X,
-  Upload,
 } from 'lucide-react';
 import SellerProductsTable, { SellerProductItem, ProductStatusType } from './SellerProductsTable';
-
-const INITIAL_PRODUCTS: SellerProductItem[] = [
-  {
-    id: 'prod-1',
-    name: 'Wireless ANC Headphones',
-    sku: 'SKU SE-HP-0142',
-    category: 'Headphones',
-    price: 2499,
-    originalPrice: 3199,
-    stock: 8,
-    isVisible: true,
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'prod-2',
-    name: 'Fit Pro Smartwatch',
-    sku: 'SKU SE-SW-0088',
-    category: 'Smartwatches',
-    price: 3499,
-    originalPrice: 4999,
-    stock: 15,
-    isVisible: true,
-    status: 'active',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'prod-3',
-    name: 'Classic Wired Monitor',
-    sku: 'SKU SE-HP-0097',
-    category: 'Headphones',
-    price: 4290,
-    stock: 2,
-    isVisible: true,
-    status: 'low_stock',
-    image: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'prod-4',
-    name: 'Fit Pro Smartwatch LTE',
-    sku: 'SKU SE-SW-0091',
-    category: 'Smartwatches',
-    price: 4799,
-    stock: 4,
-    isVisible: false,
-    status: 'under_review',
-    image: 'https://images.unsplash.com/photo-1544117518-30df578096a4?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'prod-5',
-    name: 'Active 2 Smartwatch',
-    sku: 'SKU SE-SW-0072',
-    category: 'Smartwatches',
-    price: 2199,
-    stock: 0,
-    isVisible: false,
-    status: 'out_of_stock',
-    image: 'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    id: 'prod-6',
-    name: 'USB-C 65W Fast Charger',
-    sku: 'SKU SE-CH-0210',
-    category: 'Chargers',
-    price: 1199,
-    stock: 30,
-    isVisible: false,
-    status: 'draft',
-    image: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=300&q=80',
-  },
-];
 
 type FilterTabKey = 'all' | 'active' | 'draft' | 'out_of_stock' | 'under_review';
 
@@ -111,8 +38,7 @@ export default function SellerProductsView({
   className = '',
 }: SellerProductsViewProps) {
   const router = useRouter();
-  const [products, setProducts] = useState<SellerProductItem[]>(INITIAL_PRODUCTS);
-  const [selectedIds, setSelectedIds] = useState<string[]>(['prod-1', 'prod-2']); // initial 2 selected matching screenshot
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<FilterTabKey>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All categories');
@@ -120,7 +46,27 @@ export default function SellerProductsView({
   const [currentPage, setCurrentPage] = useState(1);
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const { data: sellerProductsData } = useSellerProducts({ limit: 100 });
+  const serverStatus = activeTab === 'all' ? undefined : activeTab;
+  const serverSort: Record<string, string> = {
+    'Recently updated': 'newest',
+    'Price low to high': 'price_asc',
+    'Price high to low': 'price_desc',
+    Stock: 'stock_asc',
+  };
+  const {
+    data: sellerProductsData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useSellerProducts({
+    limit: 20,
+    page: currentPage,
+    status: serverStatus,
+    q: searchQuery.trim() || undefined,
+    category: selectedCategory === 'All categories' ? undefined : selectedCategory,
+    sort: serverSort[sortBy],
+  });
   const createProductMutation = useCreateProduct();
   const updateProductMutation = useUpdateProduct();
   const deleteProductMutation = useDeleteProduct();
@@ -133,21 +79,19 @@ export default function SellerProductsView({
     stock: '',
   });
   const [apiFeedback, setApiFeedback] = React.useState<string | null>(null);
-  const hasSyncedRef = React.useRef(false);
-
-  React.useEffect(() => {
-    if (!isAuthenticated || !sellerProductsData?.products) return;
-    const mapped: SellerProductItem[] = sellerProductsData.products.map((p: Product) => {
+  const products: SellerProductItem[] = React.useMemo(() => {
+    if (!isAuthenticated || !sellerProductsData) return [];
+    return sellerProductsData.products.map((p: Product) => {
       const stock = Number(p.stock_count ?? 0);
-      const isActive = (p as Product & { is_active?: boolean }).is_active ?? p.status !== 'draft';
+      const isActive = p.is_active;
       const status: ProductStatusType =
         (p.status as ProductStatusType) ||
         (stock <= 0 ? 'out_of_stock' : stock <= 3 ? 'low_stock' : 'active');
       return {
         id: p.id,
         name: p.name,
-        sku: p.sku || `SKU ${p.id.slice(0, 8).toUpperCase()}`,
-        category: p.category_name || 'Electronics',
+        sku: p.sku || '',
+        category: p.category_name || p.category_slug || '',
         price: Number(p.price),
         originalPrice: p.original_price ? Number(p.original_price) : undefined,
         stock,
@@ -156,52 +100,56 @@ export default function SellerProductsView({
         image: p.images?.[0],
       };
     });
-    setProducts(mapped);
-    if (!hasSyncedRef.current) {
-      setSelectedIds([]);
-      hasSyncedRef.current = true;
-    }
   }, [isAuthenticated, sellerProductsData]);
 
   const isUuid = (id: string) =>
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
   const handleLiveToggleVisibility = async (id: string) => {
+    if (!isAuthenticated) {
+      router.push('/seller/login');
+      return;
+    }
     const target = products.find((p) => p.id === id);
-    handleToggleVisibility(id);
-    if (isAuthenticated && target && isUuid(id)) {
-      try {
-        const nextVisible = !target.isVisible;
-        await updateProductMutation.mutateAsync({
-          id,
-          data: {
-            is_active: nextVisible,
-            status: nextVisible ? (target.stock <= 0 ? 'out_of_stock' : target.stock <= 3 ? 'low_stock' : 'active') : 'draft',
-          } as Partial<Product>,
-        });
-      } catch (err) {
-        setApiFeedback(err instanceof Error ? err.message : 'Failed to update visibility');
-      }
+    if (!target || !isUuid(id)) return;
+    try {
+      const nextVisible = !target.isVisible;
+      await updateProductMutation.mutateAsync({
+        id,
+        data: {
+          is_active: nextVisible,
+          status: nextVisible ? (target.stock <= 0 ? 'out_of_stock' : target.stock <= 3 ? 'low_stock' : 'active') : 'draft',
+        },
+      });
+      setApiFeedback('Product visibility updated.');
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Failed to update visibility');
     }
   };
 
   const handleLiveDeleteProduct = async (id: string) => {
-    handleDeleteProduct(id);
-    if (isAuthenticated && isUuid(id)) {
-      try {
-        await deleteProductMutation.mutateAsync(id);
-      } catch (err) {
-        setApiFeedback(err instanceof Error ? err.message : 'Failed to delete product');
-      }
+    if (!isAuthenticated) {
+      router.push('/seller/login');
+      return;
+    }
+    if (!isUuid(id)) return;
+    try {
+      await deleteProductMutation.mutateAsync(id);
+      setSelectedIds((prev) => prev.filter((selectedId) => selectedId !== id));
+      setApiFeedback('Product deleted.');
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Failed to delete product');
     }
   };
 
   const handleLiveBulkHide = async () => {
-    const ids = [...selectedIds];
-    handleBulkHide();
-    if (isAuthenticated) {
-      const uuidIds = ids.filter(isUuid);
-      await Promise.allSettled(
+    if (!isAuthenticated) {
+      router.push('/seller/login');
+      return;
+    }
+    const uuidIds = selectedIds.filter(isUuid);
+    try {
+      await Promise.all(
         uuidIds.map((id) =>
           updateProductMutation.mutateAsync({
             id,
@@ -209,41 +157,57 @@ export default function SellerProductsView({
           })
         )
       );
+      setSelectedIds([]);
+      setApiFeedback('Selected products are hidden.');
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Failed to hide selected products');
     }
   };
 
   const handleLiveBulkDelete = async () => {
-    const ids = [...selectedIds];
-    handleBulkDelete();
-    if (isAuthenticated) {
-      const uuidIds = ids.filter(isUuid);
-      await Promise.allSettled(uuidIds.map((id) => deleteProductMutation.mutateAsync(id)));
+    if (!isAuthenticated) {
+      router.push('/seller/login');
+      return;
+    }
+    const uuidIds = selectedIds.filter(isUuid);
+    try {
+      await Promise.all(uuidIds.map((id) => deleteProductMutation.mutateAsync(id)));
+      setSelectedIds([]);
+      setApiFeedback('Selected products deleted.');
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Failed to delete selected products');
     }
   };
 
   const handleLiveApplyStock = async () => {
-    const ids = [...selectedIds];
-    const qty = newStockValue;
-    applyStockUpdate();
-    if (isAuthenticated) {
-      const uuidIds = ids.filter(isUuid);
-      if (uuidIds.length > 0) {
-        try {
-          await bulkStockMutation.mutateAsync({ productIds: uuidIds, stockCount: qty });
-        } catch (err) {
-          setApiFeedback(err instanceof Error ? err.message : 'Failed to update stock');
-        }
-      }
+    if (!isAuthenticated) {
+      router.push('/seller/login');
+      return;
+    }
+    const uuidIds = selectedIds.filter(isUuid);
+    if (uuidIds.length === 0) return;
+    try {
+      await bulkStockMutation.mutateAsync({ productIds: uuidIds, stockCount: newStockValue });
+      setSelectedIds([]);
+      setIsStockModalOpen(false);
+      setApiFeedback('Stock updated for selected products.');
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Failed to update stock');
     }
   };
 
   const handleLiveCreateProduct = async (e: React.FormEvent) => {
     if (!isAuthenticated) {
-      handleCreateProduct(e);
+      e.preventDefault();
+      router.push('/seller/login');
       return;
     }
     e.preventDefault();
     setApiFeedback(null);
+    if (!newProductForm.name.trim() || Number(newProductForm.price) <= 0) {
+      setApiFeedback('Enter a product name and a price greater than zero.');
+      return;
+    }
     try {
       const stockCount = Math.max(0, Number(newProductForm.stock || 0));
       await createProductMutation.mutateAsync({
@@ -255,9 +219,7 @@ export default function SellerProductsView({
           ? Number(newProductForm.originalPrice)
           : undefined,
         stock_count: stockCount,
-        images: [
-          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-        ],
+        images: [],
       });
       setIsAddModalOpen(false);
       setNewProductForm({
@@ -287,42 +249,29 @@ export default function SellerProductsView({
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
+    if (!isAuthenticated || !isUuid(editingProduct.id)) {
+      router.push('/seller/login');
+      return;
+    }
     const priceNum = Number(editForm.price || 0);
     const origNum = editForm.originalPrice ? Number(editForm.originalPrice) : undefined;
     const stockNum = Math.max(0, Number(editForm.stock || 0));
 
-    setProducts((prev) =>
-      prev.map((item) =>
-        item.id === editingProduct.id
-          ? {
-              ...item,
-              name: editForm.name,
-              price: priceNum,
-              originalPrice: origNum,
-              stock: stockNum,
-              status: stockNum <= 0 ? 'out_of_stock' : stockNum <= 3 ? 'low_stock' : 'active',
-            }
-          : item
-      )
-    );
-
-    if (isAuthenticated && isUuid(editingProduct.id)) {
-      try {
-        await updateProductMutation.mutateAsync({
-          id: editingProduct.id,
-          data: {
-            name: editForm.name.trim(),
-            price: priceNum,
-            original_price: origNum ?? null,
-            stock_count: stockNum,
-          },
-        });
-        setApiFeedback('Product updated.');
-      } catch (err) {
-        setApiFeedback(err instanceof Error ? err.message : 'Update failed');
-      }
+    try {
+      await updateProductMutation.mutateAsync({
+        id: editingProduct.id,
+        data: {
+          name: editForm.name.trim(),
+          price: priceNum,
+          original_price: origNum ?? null,
+          stock_count: stockNum,
+        },
+      });
+      setApiFeedback('Product updated.');
+      setEditingProduct(null);
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Update failed');
     }
-    setEditingProduct(null);
   };
 
   // Modals state
@@ -338,12 +287,13 @@ export default function SellerProductsView({
     sku: '',
   });
 
+  const counts = sellerProductsData?.counts;
   const filterTabs: { key: FilterTabKey; label: string; count: number }[] = [
-    { key: 'all', label: 'All', count: 185 },
-    { key: 'active', label: 'Active', count: 168 },
-    { key: 'draft', label: 'Drafts', count: 6 },
-    { key: 'out_of_stock', label: 'Out of stock', count: 7 },
-    { key: 'under_review', label: 'Under review', count: 4 },
+    { key: 'all', label: 'All', count: counts?.all ?? 0 },
+    { key: 'active', label: 'Active', count: (counts?.active ?? 0) + (counts?.low_stock ?? 0) },
+    { key: 'draft', label: 'Drafts', count: counts?.draft ?? 0 },
+    { key: 'out_of_stock', label: 'Out of stock', count: counts?.out_of_stock ?? 0 },
+    { key: 'under_review', label: 'Under review', count: counts?.under_review ?? 0 },
   ];
 
   // Selection handlers
@@ -361,102 +311,12 @@ export default function SellerProductsView({
     }
   };
 
-  // Visibility toggle
-  const handleToggleVisibility = (id: string) => {
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, isVisible: !p.isVisible } : p))
-    );
-  };
-
-  // Single delete
-  const handleDeleteProduct = (id: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== id));
-    setSelectedIds((prev) => prev.filter((item) => item !== id));
-  };
-
-  // Bulk actions
-  const handleBulkHide = () => {
-    setProducts((prev) =>
-      prev.map((p) => (selectedIds.includes(p.id) ? { ...p, isVisible: false } : p))
-    );
-  };
-
-  const handleBulkDelete = () => {
-    setProducts((prev) => prev.filter((p) => !selectedIds.includes(p.id)));
-    setSelectedIds([]);
-  };
-
   const handleBulkUpdateStock = () => {
     setIsStockModalOpen(true);
   };
 
-  const applyStockUpdate = () => {
-    setProducts((prev) =>
-      prev.map((p) =>
-        selectedIds.includes(p.id)
-          ? {
-              ...p,
-              stock: newStockValue,
-              status: newStockValue <= 3 && newStockValue > 0 ? 'low_stock' : newStockValue === 0 ? 'out_of_stock' : p.status === 'out_of_stock' ? 'active' : p.status,
-            }
-          : p
-      )
-    );
-    setIsStockModalOpen(false);
-  };
 
-  const handleCreateProduct = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newProductForm.name) return;
-
-    const newProd: SellerProductItem = {
-      id: `prod-${Date.now()}`,
-      name: newProductForm.name,
-      sku: newProductForm.sku || `SKU SE-${Math.floor(1000 + Math.random() * 9000)}`,
-      category: newProductForm.category,
-      price: Number(newProductForm.price) || 999,
-      originalPrice: newProductForm.originalPrice ? Number(newProductForm.originalPrice) : undefined,
-      stock: Number(newProductForm.stock) || 10,
-      isVisible: true,
-      status: 'active',
-      image: 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?auto=format&fit=crop&w=300&q=80',
-    };
-
-    setProducts((prev) => [newProd, ...prev]);
-    setIsAddModalOpen(false);
-    setNewProductForm({
-      name: '',
-      category: 'Headphones',
-      price: '',
-      originalPrice: '',
-      stock: '',
-      sku: '',
-    });
-  };
-
-  // Filter & Search Logic
-  const filteredProducts = products.filter((p) => {
-    // 1. Tab filter
-    if (activeTab === 'active' && p.status !== 'active' && p.status !== 'low_stock') return false;
-    if (activeTab === 'draft' && p.status !== 'draft') return false;
-    if (activeTab === 'out_of_stock' && p.status !== 'out_of_stock') return false;
-    if (activeTab === 'under_review' && p.status !== 'under_review') return false;
-
-    // 2. Category filter
-    if (selectedCategory !== 'All categories' && p.category !== selectedCategory) {
-      return false;
-    }
-
-    // 3. Search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchName = p.name.toLowerCase().includes(q);
-      const matchSku = p.sku.toLowerCase().includes(q);
-      return matchName || matchSku;
-    }
-
-    return true;
-  });
+  const filteredProducts = products;
 
   return (
     <div className={`space-y-6 select-none ${className}`}>
@@ -474,20 +334,11 @@ export default function SellerProductsView({
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={() => alert('Opening CSV import tool...')}
-            className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 shadow-2xs transition flex items-center gap-2 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-[#059669]" />
-            <span>Import CSV</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => {
               if (onOpenAddProduct) {
                 onOpenAddProduct();
               } else {
-                router.push('/seller-add-product');
+                router.push('/seller/add-product');
               }
             }}
             className="px-4 py-2.5 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-98 text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
@@ -506,7 +357,10 @@ export default function SellerProductsView({
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
+              onClick={() => {
+                setActiveTab(tab.key);
+                setCurrentPage(1);
+              }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-[#064e3b] text-white shadow-xs'
@@ -528,7 +382,10 @@ export default function SellerProductsView({
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search by name or SKU"
             className="w-full pl-9 pr-3 py-2 bg-[#f8faf9] border border-gray-200/90 rounded-xl text-xs text-gray-900 placeholder-gray-400 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition"
           />
@@ -540,7 +397,10 @@ export default function SellerProductsView({
           <div className="relative flex-1 sm:flex-initial">
             <select
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+              onChange={(e) => {
+                setSelectedCategory(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-3 py-2 pr-8 text-xs font-semibold text-gray-700 outline-none focus:border-[#059669] cursor-pointer"
             >
               <option value="All categories">All categories</option>
@@ -559,7 +419,10 @@ export default function SellerProductsView({
           <div className="relative flex-1 sm:flex-initial">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-3 py-2 pr-8 text-xs font-semibold text-gray-700 outline-none focus:border-[#059669] cursor-pointer"
             >
               <option value="Recently updated">Sort: Recently updated</option>
@@ -571,6 +434,15 @@ export default function SellerProductsView({
           </div>
         </div>
       </div>
+
+      {!isAuthenticated && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Sign in with your seller account to view and manage your products.{' '}
+          <button type="button" onClick={() => router.push('/seller/login')} className="font-bold underline">
+            Sign in
+          </button>
+        </div>
+      )}
 
       {apiFeedback && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center justify-between">
@@ -586,21 +458,40 @@ export default function SellerProductsView({
       )}
 
       {/* 4. Products Table */}
-      <SellerProductsTable
-        products={filteredProducts}
-        selectedIds={selectedIds}
-        onToggleSelect={handleToggleSelect}
-        onToggleSelectAll={handleToggleSelectAll}
-        onToggleVisibility={handleLiveToggleVisibility}
-        onEditProduct={openEditModal}
-        onDeleteProduct={handleLiveDeleteProduct}
-        onBulkUpdateStock={handleBulkUpdateStock}
-        onBulkHide={handleLiveBulkHide}
-        onBulkDelete={handleLiveBulkDelete}
-        currentPage={currentPage}
-        totalPages={isAuthenticated ? sellerProductsData?.meta?.totalPages ?? 1 : 3}
-        onPageChange={setCurrentPage}
-      />
+      {isError ? (
+        <div className="rounded-2xl border border-red-100 bg-red-50 px-5 py-8 text-center" role="alert">
+          <p className="font-bold text-slate-900">Could not load your products</p>
+          <p className="mt-1 text-sm text-slate-600">
+            {error instanceof Error ? error.message : 'Please try again in a moment.'}
+          </p>
+          <button type="button" onClick={() => refetch()} className="mt-3 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white">
+            Try again
+          </button>
+        </div>
+      ) : isLoading ? (
+        <div className="rounded-2xl border border-gray-100 bg-white px-5 py-12 text-center text-sm font-semibold text-gray-500" aria-live="polite">
+          Loading your products...
+        </div>
+      ) : (
+        <SellerProductsTable
+          products={filteredProducts}
+          selectedIds={selectedIds}
+          onToggleSelect={handleToggleSelect}
+          onToggleSelectAll={handleToggleSelectAll}
+          onToggleVisibility={handleLiveToggleVisibility}
+          onEditProduct={openEditModal}
+          onDeleteProduct={handleLiveDeleteProduct}
+          onBulkUpdateStock={handleBulkUpdateStock}
+          onBulkHide={handleLiveBulkHide}
+          onBulkDelete={handleLiveBulkDelete}
+          currentPage={currentPage}
+          totalPages={sellerProductsData?.meta?.totalPages ?? 1}
+          onPageChange={(page) => {
+            setSelectedIds([]);
+            setCurrentPage(page);
+          }}
+        />
+      )}
 
       {/* 5. Add Product Modal */}
       {isAddModalOpen && (

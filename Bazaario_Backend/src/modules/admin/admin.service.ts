@@ -1,6 +1,7 @@
 import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { AppError } from '../../middleware/errorHandler';
 import type { Request } from 'express';
 
 export async function getDashboard() {
@@ -110,7 +111,7 @@ export async function suspendShop(shopId: string) {
 
 export async function getAllUsers(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
-  const { role, q } = query;
+  const { role, status, q } = query;
 
   const conditions: string[] = [];
   const values: unknown[] = [];
@@ -119,6 +120,10 @@ export async function getAllUsers(query: Request['query']) {
   if (role && role !== 'all') {
     conditions.push(`role = $${idx++}`);
     values.push(role);
+  }
+  if (status === 'active' || status === 'blocked') {
+    conditions.push(`is_active = $${idx++}`);
+    values.push(status === 'active');
   }
   if (q && String(q).trim()) {
     conditions.push(`(name ILIKE $${idx} OR COALESCE(email, '') ILIKE $${idx} OR COALESCE(phone, '') ILIKE $${idx})`);
@@ -180,10 +185,21 @@ export async function moderateProduct(productId: string, action: 'approve' | 're
 
 export async function getAllOrders(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
-  const { status } = query;
+  const { status, q } = query;
 
-  const conditions = status && status !== 'all' ? ['o.status = $1'] : [];
-  const values: unknown[] = status && status !== 'all' ? [status] : [];
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+  if (status === 'live') {
+    conditions.push(`o.status::text = ANY($${values.length + 1}::text[])`);
+    values.push(['placed', 'confirmed', 'packed', 'shipped', 'out_for_delivery']);
+  } else if (status && status !== 'all') {
+    conditions.push(`o.status = $${values.length + 1}`);
+    values.push(status);
+  }
+  if (q && String(q).trim()) {
+    conditions.push(`(o.id::text ILIKE $${values.length + 1} OR u.name ILIKE $${values.length + 1} OR COALESCE(u.phone, '') ILIKE $${values.length + 1})`);
+    values.push(`%${String(q).trim()}%`);
+  }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   const idx = values.length;
 
@@ -213,6 +229,9 @@ export async function getCommission() {
 }
 
 export async function updateCommission(shopId: string, rate: number) {
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new AppError(400, 'INVALID_COMMISSION_RATE', 'Commission rate must be between 0 and 100');
+  }
   await db.query('UPDATE shops SET commission_rate = $1 WHERE id = $2', [rate, shopId]);
   await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
 }

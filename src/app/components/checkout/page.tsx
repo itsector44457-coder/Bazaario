@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Code2, Copy, Check } from 'lucide-react';
+import { ArrowLeft, Copy, Check } from 'lucide-react';
 import CheckoutStepperHeader from '@/components/checkout/CheckoutStepperHeader';
 import DeliveryAddressSection from '@/components/checkout/DeliveryAddressSection';
 import PaymentMethodSection, { PaymentMethod } from '@/components/checkout/PaymentMethodSection';
@@ -15,7 +15,7 @@ export default function CheckoutComponentPage() {
 
   const [addressId, setAddressId] = useState('home');
   const [instructions, setInstructions] = useState('');
-  const [method, setMethod] = useState<PaymentMethod>('upi');
+  const [method, setMethod] = useState<PaymentMethod>('online');
 
   const usageCode = `import CheckoutStepperHeader from '@/components/checkout/CheckoutStepperHeader';
 import CheckoutView from '@/components/checkout/CheckoutView';

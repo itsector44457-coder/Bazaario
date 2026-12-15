@@ -1,6 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 import * as productsService from './products.service';
 import { success } from '../../utils/response';
+import { AppError } from '../../middleware/errorHandler';
+
+export async function uploadImage(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const fileUrl = (req as Request & { fileUrl?: string }).fileUrl;
+    if (!fileUrl) {
+      throw new AppError(400, 'FILE_REQUIRED', 'Choose an image to upload');
+    }
+    success(res, { url: fileUrl }, undefined, 201);
+  } catch (err) { next(err); }
+}
 
 export async function list(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {

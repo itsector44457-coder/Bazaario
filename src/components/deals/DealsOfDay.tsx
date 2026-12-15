@@ -1,58 +1,22 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Clock, Flame, ShoppingCart, Star, Store } from 'lucide-react';
+import { ArrowRight, Flame, Package, ShoppingCart, Star, Store } from 'lucide-react';
 import { useDeals } from '@/lib/hooks/useProducts';
 
 export interface DealItem {
   id: string;
   name: string;
-  storeName: string;
+  storeName?: string;
   price: number;
-  originalPrice: number;
+  originalPrice?: number;
   discountPercentage: number;
-  image: string;
-  rating: number;
+  image?: string;
+  rating?: number;
   tag?: string;
 }
-
-const FALLBACK_DEALS: DealItem[] = [
-  {
-    id: 'deal-1',
-    name: 'Wireless ANC Headphones – 40h Battery',
-    storeName: 'Sharma Electronics',
-    price: 2499,
-    originalPrice: 3199,
-    discountPercentage: 22,
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-    rating: 4.6,
-    tag: 'Flash Sale',
-  },
-  {
-    id: 'deal-2',
-    name: 'Fit Pro AMOLED Smartwatch',
-    storeName: 'Sharma Electronics',
-    price: 3499,
-    originalPrice: 4999,
-    discountPercentage: 30,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=600&q=80',
-    rating: 4.5,
-    tag: 'Best Seller',
-  },
-  {
-    id: 'deal-3',
-    name: 'Vitamin C + Niacinamide Brightening Kit',
-    storeName: 'Casa Decor & Wellness',
-    price: 749,
-    originalPrice: 1149,
-    discountPercentage: 35,
-    image: 'https://images.unsplash.com/photo-1608248597359-5489f66456f9?auto=format&fit=crop&w=600&q=80',
-    rating: 4.7,
-    tag: 'Hot Deal',
-  },
-];
 
 interface DealsOfDayProps {
   deals?: DealItem[];
@@ -67,44 +31,29 @@ export default function DealsOfDay({
   onSeeAll,
   className = '',
 }: DealsOfDayProps) {
-  const { data: liveDealsData } = useDeals({ limit: 6 });
-  const [secondsLeft, setSecondsLeft] = useState(5 * 3600 + 24 * 60 + 18);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 6 * 3600));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  const hours = String(Math.floor(secondsLeft / 3600)).padStart(2, '0');
-  const minutes = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, '0');
-  const seconds = String(secondsLeft % 60).padStart(2, '0');
+  const { data: liveDealsData, isLoading, isError, error, refetch } = useDeals({ limit: 6 });
 
   const deals: DealItem[] = useMemo(() => {
     if (propDeals) return propDeals;
-    if (liveDealsData && liveDealsData.length > 0) {
-      return liveDealsData.slice(0, 6).map((p) => {
-        const orig = Number(p.original_price || p.price);
-        const pct =
-          p.discount_percentage ??
-          (orig > p.price ? Math.round(((orig - p.price) / orig) * 100) : 0);
-        return {
-          id: p.id,
-          name: p.name,
-          storeName: p.shop_name || 'Local Store',
-          price: Number(p.price),
-          originalPrice: orig,
-          discountPercentage: pct,
-          image:
-            p.images?.[0] ||
-            'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
-          rating: Number(p.rating) || 4.6,
-          tag: p.tag || 'Hot Deal',
-        };
-      });
-    }
-    return FALLBACK_DEALS;
+    return (liveDealsData ?? []).slice(0, 6).map((p) => {
+      const originalPrice = p.original_price ? Number(p.original_price) : undefined;
+      const discount =
+        Number(p.discount_percentage) ||
+        (originalPrice && originalPrice > p.price
+          ? Math.round(((originalPrice - p.price) / originalPrice) * 100)
+          : 0);
+      return {
+        id: p.id,
+        name: p.name,
+        storeName: p.shop_name || undefined,
+        price: Number(p.price),
+        originalPrice,
+        discountPercentage: discount,
+        image: p.images?.[0] || undefined,
+        rating: Number(p.rating) > 0 ? Number(p.rating) : undefined,
+        tag: p.tag || undefined,
+      };
+    });
   }, [propDeals, liveDealsData]);
 
   return (
@@ -129,10 +78,7 @@ export default function DealsOfDay({
 
         <div className="flex items-center gap-3 self-start sm:self-auto">
           <div className="flex items-center gap-2 rounded-2xl bg-black/25 px-3.5 py-2 border border-white/10">
-            <Clock className="w-4 h-4 text-amber-300" />
-            <span className="font-mono text-sm font-black tracking-wider">
-              {hours}:{minutes}:{seconds}
-            </span>
+            <span className="text-sm font-bold text-emerald-100">Live marketplace discounts</span>
           </div>
 
           {onSeeAll ? (
@@ -156,7 +102,26 @@ export default function DealsOfDay({
         </div>
       </div>
 
-      {/* Horizontal deals strip */}
+      {isError && !propDeals ? (
+        <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-8 text-center" role="alert">
+          <p className="font-bold">Deals could not be loaded</p>
+          <p className="mt-1 text-sm text-emerald-100">
+            {error instanceof Error ? error.message : 'Please try again in a moment.'}
+          </p>
+          <button type="button" onClick={() => refetch()} className="mt-3 rounded-xl bg-white px-4 py-2 text-sm font-bold text-emerald-900">
+            Try again
+          </button>
+        </div>
+      ) : isLoading && !propDeals ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-label="Loading deals">
+          {[1, 2, 3].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl bg-white/15" />)}
+        </div>
+      ) : deals.length === 0 ? (
+        <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-8 text-center">
+          <p className="font-bold">No discounted products available right now</p>
+          <p className="mt-1 text-sm text-emerald-100">Check back after local shops add offers.</p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {deals.slice(0, 3).map((deal) => (
           <div
@@ -167,12 +132,18 @@ export default function DealsOfDay({
               href={`/product?id=${encodeURIComponent(deal.id)}`}
               className="relative w-24 h-24 rounded-xl overflow-hidden bg-slate-100 shrink-0"
             >
-              <Image
-                src={deal.image}
-                alt={deal.name}
-                fill
-                className="object-cover group-hover:scale-105 transition-transform duration-300"
-              />
+              {deal.image ? (
+                <Image
+                  src={deal.image}
+                  alt={deal.name}
+                  fill
+                  className="object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center text-slate-300">
+                  <Package className="h-8 w-8" aria-hidden="true" />
+                </div>
+              )}
               {deal.discountPercentage > 0 && (
                 <span className="absolute top-1.5 left-1.5 bg-rose-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-md">
                   -{deal.discountPercentage}%
@@ -197,15 +168,17 @@ export default function DealsOfDay({
                 <span className="text-sm font-black text-slate-900">
                   ₹{deal.price.toLocaleString('en-IN')}
                 </span>
-                {deal.originalPrice > deal.price && (
+                {deal.originalPrice !== undefined && deal.originalPrice > deal.price && (
                   <span className="text-[11px] text-slate-400 line-through">
                     ₹{deal.originalPrice.toLocaleString('en-IN')}
                   </span>
                 )}
-                <span className="ml-auto inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600">
-                  <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  {deal.rating.toFixed(1)}
-                </span>
+                {deal.rating !== undefined && (
+                  <span className="ml-auto inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600">
+                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                    {deal.rating.toFixed(1)}
+                  </span>
+                )}
               </div>
 
               <button
@@ -220,6 +193,7 @@ export default function DealsOfDay({
           </div>
         ))}
       </div>
+      )}
     </section>
   );
 }

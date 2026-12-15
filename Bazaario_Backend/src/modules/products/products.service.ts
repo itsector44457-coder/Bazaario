@@ -200,7 +200,11 @@ export async function getDeals(query: Request['query'] = {}) {
        c.name as category_name,
        c.slug as category_slug,
        ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int as discount_percentage,
-       GREATEST(30, COALESCE(EXTRACT(EPOCH FROM (p.deal_expires_at - NOW()))::int / 60, 240)) as expires_in_minutes
+       CASE
+         WHEN p.deal_expires_at > NOW()
+         THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (p.deal_expires_at - NOW())) / 60)::int)
+         ELSE NULL
+       END as expires_in_minutes
      FROM products p
      LEFT JOIN shops s ON s.id = p.shop_id
      LEFT JOIN categories c ON c.id = p.category_id

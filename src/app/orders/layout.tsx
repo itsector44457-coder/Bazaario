@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import RoleGuard from "@/components/auth/RoleGuard";
 
 export const metadata: Metadata = {
   title: "My Orders",
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 };
 
 export default function OrdersLayout({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+  return <RoleGuard role="shopper">{children}</RoleGuard>;
 }

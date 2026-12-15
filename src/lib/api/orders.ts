@@ -54,10 +54,3 @@ export async function verifyPayment(data: {
     body: JSON.stringify(data),
   });
 }
-
-export async function confirmDemoPayment(orderId: string): Promise<Order> {
-  return apiFetch<Order>('/payments/confirm-demo', {
-    method: 'POST',
-    body: JSON.stringify({ order_id: orderId }),
-  });
-}

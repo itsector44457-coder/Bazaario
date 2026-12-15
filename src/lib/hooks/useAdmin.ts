@@ -41,7 +41,13 @@ export function useAdminShopAction() {
   });
 }
 
-export function useAdminUsers(params?: { role?: string; q?: string; page?: number }) {
+export function useAdminUsers(params?: {
+  role?: string;
+  status?: 'active' | 'blocked';
+  q?: string;
+  page?: number;
+  limit?: number;
+}) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: ['admin', 'users', params],
@@ -82,7 +88,7 @@ export function useModerateProduct() {
   });
 }
 
-export function useAdminOrders(params?: { status?: string; page?: number }) {
+export function useAdminOrders(params?: { status?: string; q?: string; page?: number; limit?: number }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({
     queryKey: ['admin', 'orders', params],
@@ -141,6 +147,7 @@ export function useUpdateAdminCommission() {
     mutationFn: ({ shopId, rate }: { shopId: string; rate: number }) =>
       adminApi.updateAdminCommission(shopId, rate),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
       qc.invalidateQueries({ queryKey: ['admin', 'commission'] });
       qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
     },

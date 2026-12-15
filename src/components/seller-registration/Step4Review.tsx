@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Image from 'next/image';
-import { ArrowLeft, Check, Edit3, Store, UserCheck, Landmark } from 'lucide-react';
+import { ArrowLeft, Edit3, Store, UserCheck, Landmark } from 'lucide-react';
 import { ShopDetailsFormData } from './Step1ShopDetails';
 import { OwnerKYCFormData } from './Step2OwnerKYC';
 import { BankDetailsFormData } from './Step3BankDetails';
@@ -30,7 +29,7 @@ export default function Step4Review({
   error = null,
   className = '',
 }: Step4ReviewProps) {
-  const [agreed, setAgreed] = useState(true);
+  const [agreed, setAgreed] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,8 +69,7 @@ export default function Step4Review({
             </button>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2 flex-1">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-2">
               <div>
                 <span className="text-gray-400 block text-[11px]">Shop Name</span>
                 <span className="font-bold text-gray-900">{shopData.shopName}</span>
@@ -96,17 +94,6 @@ export default function Step4Review({
                   {shopData.address}, {shopData.city} {shopData.pincode}
                 </span>
               </div>
-            </div>
-
-            {/* Shop Photo Preview */}
-            <div className="w-16 h-16 rounded-xl overflow-hidden relative shrink-0 border border-gray-100">
-              <Image
-                src={shopData.photoUrl}
-                alt="Shop"
-                fill
-                className="object-cover"
-              />
-            </div>
           </div>
         </div>
 
@@ -143,13 +130,17 @@ export default function Step4Review({
             <div>
               <span className="text-gray-400 block text-[11px]">PAN Number</span>
               <span className="font-mono font-bold text-gray-900">
-                {kycData.panNumber} (Uploaded ✔)
+                {kycData.panNumber
+                  ? `${kycData.panNumber.slice(0, 2)}******${kycData.panNumber.slice(-2)}`
+                  : 'Not provided'}
               </span>
             </div>
             <div>
               <span className="text-gray-400 block text-[11px]">Aadhaar</span>
               <span className="font-mono font-bold text-gray-900">
-                {kycData.aadhaarNumber} (Uploaded ✔)
+                {kycData.aadhaarNumber
+                  ? `•••• •••• ${kycData.aadhaarNumber.slice(-4)}`
+                  : 'Not provided'}
               </span>
             </div>
             <div>
@@ -178,23 +169,11 @@ export default function Step4Review({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-2.5 gap-x-4">
-            <div>
-              <span className="text-gray-400 block text-[11px]">Account Holder</span>
-              <span className="font-bold text-gray-900 uppercase">
-                {bankData.accountHolderName}
-              </span>
-            </div>
-            <div>
-              <span className="text-gray-400 block text-[11px]">Bank</span>
-              <span className="font-bold text-gray-900">
-                {bankData.bankName} ({bankData.accountType})
-              </span>
-            </div>
+          <div className="grid grid-cols-2 gap-y-2.5 gap-x-4">
             <div>
               <span className="text-gray-400 block text-[11px]">Account Number</span>
               <span className="font-mono font-bold text-gray-900">
-                •••• •••• {bankData.accountNumber.slice(-4) || '5678'}
+                {bankData.accountNumber ? `•••• ${bankData.accountNumber.slice(-4)}` : 'Not provided'}
               </span>
             </div>
             <div>
@@ -219,7 +198,7 @@ export default function Step4Review({
           />
           <span className="text-xs text-gray-700 leading-relaxed font-medium">
             I hereby declare that all the information provided above is accurate and authentic.
-            I agree to Bazaario&apos;s Merchant Terms of Service, Listing Policies, and weekly payout commission deductions.
+            I agree to Bazaario&apos;s Merchant Terms of Service and Listing Policies, and understand that applicable fees and payout terms will be provided separately.
           </span>
         </label>
       </div>

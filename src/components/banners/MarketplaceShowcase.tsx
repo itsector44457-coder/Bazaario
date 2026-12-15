@@ -1,91 +1,27 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Heart, ShieldCheck, ShoppingBag, Sparkles, Star, Truck } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Heart, Package, ShieldCheck, ShoppingBag, Sparkles, Star, Truck } from 'lucide-react';
+import { useProducts } from '@/lib/hooks/useProducts';
+import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
+import { useAuthStore } from '@/lib/store/authStore';
+import type { Product } from '@/lib/api/types';
 
 interface ShowcaseProduct {
   id: string;
   name: string;
   price: number;
-  originalPrice: number;
-  rating: number;
-  reviews: number;
-  image: string;
-  badge: string;
-  badgeClass: string;
+  originalPrice?: number;
+  rating?: number;
+  reviews?: number;
+  image?: string;
+  badge?: string;
   category: string;
-  categoryKey: 'fashion' | 'electronics' | 'home';
+  isWishlisted: boolean;
 }
-
-const PRODUCTS: ShowcaseProduct[] = [
-  {
-    id: 'p1',
-    name: 'Silk Kurta Set',
-    price: 1899,
-    originalPrice: 2799,
-    rating: 4.8,
-    reviews: 312,
-    image: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=500&q=80',
-    badge: 'Bestseller',
-    badgeClass: 'bg-amber-100 text-amber-800',
-    category: 'Fashion',
-    categoryKey: 'fashion',
-  },
-  {
-    id: 'p2',
-    name: 'Earbuds Pro X',
-    price: 3499,
-    originalPrice: 5999,
-    rating: 4.9,
-    reviews: 847,
-    image: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=500&q=80',
-    badge: '42% off',
-    badgeClass: 'bg-sky-100 text-sky-800',
-    category: 'Electronics',
-    categoryKey: 'electronics',
-  },
-  {
-    id: 'p3',
-    name: 'Macrame Wall Art',
-    price: 899,
-    originalPrice: 1299,
-    rating: 4.7,
-    reviews: 189,
-    image: 'https://images.unsplash.com/photo-1617791160505-6f00504e3519?auto=format&fit=crop&w=500&q=80',
-    badge: 'Handmade',
-    badgeClass: 'bg-rose-100 text-rose-800',
-    category: 'Home decor',
-    categoryKey: 'home',
-  },
-  {
-    id: 'p4',
-    name: 'Classic Everyday Watch',
-    price: 8999,
-    originalPrice: 12999,
-    rating: 4.9,
-    reviews: 1024,
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=500&q=80',
-    badge: 'Top rated',
-    badgeClass: 'bg-violet-100 text-violet-800',
-    category: 'Electronics',
-    categoryKey: 'electronics',
-  },
-  {
-    id: 'p5',
-    name: 'Linen Shirt - Sage',
-    price: 1299,
-    originalPrice: 1799,
-    rating: 4.8,
-    reviews: 421,
-    image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=500&q=80',
-    badge: 'New arrival',
-    badgeClass: 'bg-emerald-100 text-emerald-800',
-    category: 'Fashion',
-    categoryKey: 'fashion',
-  },
-];
 
 const CATEGORIES = [
   { id: 'all', label: 'All picks' },
@@ -99,31 +35,63 @@ interface MarketplaceShowcaseProps {
   className?: string;
 }
 
-function ProductCard({ product }: { product: ShowcaseProduct }) {
-  const [isWishlisted, setIsWishlisted] = useState(false);
-  const discount = Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100);
+function toShowcaseProduct(product: Product, wishlistedIds: Set<string>): ShowcaseProduct {
+  const discount = Number(product.discount_percentage) ||
+    (product.original_price && product.original_price > product.price
+      ? Math.round(((product.original_price - product.price) / product.original_price) * 100)
+      : 0);
+
+  return {
+    id: product.id,
+    name: product.name,
+    price: Number(product.price),
+    originalPrice: product.original_price ? Number(product.original_price) : undefined,
+    rating: Number(product.rating) > 0 ? Number(product.rating) : undefined,
+    reviews: Number(product.reviews_count) > 0 ? Number(product.reviews_count) : undefined,
+    image: product.images?.[0] || undefined,
+    badge: discount > 0 ? `${discount}% off` : product.tag || undefined,
+    category: product.category_name || product.category_slug || '',
+    isWishlisted: wishlistedIds.has(product.id),
+  };
+}
+
+function ProductCard({
+  product,
+  onToggleWishlist,
+}: {
+  product: ShowcaseProduct;
+  onToggleWishlist: (id: string) => void;
+}) {
 
   return (
     <article className="group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-lg hover:shadow-emerald-950/10">
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
-        />
-        <span className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[10px] font-bold ${product.badgeClass}`}>
-          {product.badge}
-        </span>
+        {product.image ? (
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-slate-300">
+            <Package size={36} aria-hidden="true" />
+          </div>
+        )}
+        {product.badge && (
+          <span className="absolute left-3 top-3 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
+            {product.badge}
+          </span>
+        )}
         <button
           type="button"
-          onClick={() => setIsWishlisted((current) => !current)}
-          aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
-          aria-pressed={isWishlisted}
+          onClick={() => onToggleWishlist(product.id)}
+          aria-label={product.isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+          aria-pressed={product.isWishlisted}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full border border-white/70 bg-white/90 text-slate-500 shadow-sm backdrop-blur transition hover:text-rose-500"
         >
-          <Heart size={17} className={isWishlisted ? 'fill-rose-500 text-rose-500' : ''} />
+          <Heart size={17} className={product.isWishlisted ? 'fill-rose-500 text-rose-500' : ''} />
         </button>
       </div>
 
@@ -132,25 +100,30 @@ function ProductCard({ product }: { product: ShowcaseProduct }) {
           <span className="truncate text-[10px] font-bold uppercase tracking-wider text-emerald-700">
             {product.category}
           </span>
-          <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-700">
-            <Star size={13} className="fill-amber-400 text-amber-400" />
-            {product.rating}
-            <span className="font-normal text-slate-400">({product.reviews})</span>
-          </span>
+          {product.rating !== undefined && (
+            <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-700">
+              <Star size={13} className="fill-amber-400 text-amber-400" />
+              {product.rating.toFixed(1)}
+              {product.reviews !== undefined && (
+                <span className="font-normal text-slate-400">({product.reviews})</span>
+              )}
+            </span>
+          )}
         </div>
-        <h3 className="truncate text-sm font-bold text-slate-900">{product.name}</h3>
+        <Link href={`/product?id=${encodeURIComponent(product.id)}`} className="truncate text-sm font-bold text-slate-900 hover:text-emerald-700">
+          {product.name}
+        </Link>
         <div className="mt-3 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="text-base font-extrabold text-slate-950">
               ₹{product.price.toLocaleString('en-IN')}
             </span>
-            <span className="ml-1.5 text-xs text-slate-400 line-through">
-              ₹{product.originalPrice.toLocaleString('en-IN')}
-            </span>
+            {product.originalPrice !== undefined && product.originalPrice > product.price && (
+              <span className="ml-1.5 text-xs text-slate-400 line-through">
+                ₹{product.originalPrice.toLocaleString('en-IN')}
+              </span>
+            )}
           </div>
-          <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
-            {discount}% off
-          </span>
         </div>
       </div>
     </article>
@@ -159,10 +132,28 @@ function ProductCard({ product }: { product: ShowcaseProduct }) {
 
 export default function MarketplaceShowcase({ onExplore, className = '' }: MarketplaceShowcaseProps) {
   const [activeCategory, setActiveCategory] = useState<(typeof CATEGORIES)[number]['id']>('all');
-  const filteredProducts =
-    activeCategory === 'all'
-      ? PRODUCTS
-      : PRODUCTS.filter((product) => product.categoryKey === activeCategory);
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const { data: result, isLoading, isError, error, refetch } = useProducts({
+    category: activeCategory === 'all' ? undefined : activeCategory,
+    in_stock: true,
+    sort: 'rating',
+    limit: 5,
+  });
+  const { data: wishlist } = useWishlist();
+  const toggleWishlist = useToggleWishlist();
+  const wishlistedIds = useMemo(() => new Set((wishlist ?? []).map((product) => product.id)), [wishlist]);
+  const products = useMemo(
+    () => (result?.products ?? []).map((product) => toShowcaseProduct(product, wishlistedIds)),
+    [result, wishlistedIds]
+  );
+  const handleToggleWishlist = (id: string) => {
+    if (!isAuthenticated) {
+      router.push('/login');
+      return;
+    }
+    toggleWishlist.mutate(id);
+  };
 
   return (
     <section
@@ -201,8 +192,8 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
       <div className="p-4 sm:p-6 lg:p-7">
         <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">Handpicked for you</p>
-            <h3 className="mt-1 text-xl font-extrabold tracking-tight text-slate-950">Find something you love</h3>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">From local shops</p>
+              <h3 className="mt-1 text-xl font-extrabold tracking-tight text-slate-950">Products from the marketplace</h3>
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {CATEGORIES.map((category) => {
@@ -226,11 +217,34 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
-          {filteredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {isError ? (
+          <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-8 text-center" role="alert">
+            <p className="font-bold text-slate-900">Could not load marketplace products</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {error instanceof Error ? error.message : 'Please try again in a moment.'}
+            </p>
+            <button type="button" onClick={() => refetch()} className="mt-3 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white">
+              Try again
+            </button>
+          </div>
+        ) : isLoading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5" aria-label="Loading products">
+            {[1, 2, 3, 4, 5].map((item) => (
+              <div key={item} className="aspect-[4/5] animate-pulse rounded-2xl bg-slate-100" />
+            ))}
+          </div>
+        ) : products.length > 0 ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-5">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} onToggleWishlist={handleToggleWishlist} />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
+            <p className="font-bold text-slate-900">No products in this category yet</p>
+            <p className="mt-1 text-sm text-slate-500">Browse another category or check back later.</p>
+          </div>
+        )}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-slate-500">

@@ -69,9 +69,7 @@ export default function HomePage() {
     price: Number(item.price),
     originalPrice: item.original_price ? Number(item.original_price) : undefined,
     quantity: item.quantity,
-    image:
-      item.image ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80',
+    image: item.image,
     seller: item.shop_name,
   }));
 
@@ -80,8 +78,9 @@ export default function HomePage() {
     name: string;
     price: number;
     originalPrice?: number;
-    image: string;
-    seller: string;
+    image?: string;
+    seller?: string;
+    shop_id?: string;
   }) => {
     await cart.addItem({
       product_id: item.id,
@@ -91,6 +90,7 @@ export default function HomePage() {
       original_price: item.originalPrice,
       image: item.image,
       shop_name: item.seller,
+      shop_id: item.shop_id,
     });
     setIsCartOpen(true);
   };
@@ -169,6 +169,7 @@ export default function HomePage() {
                   originalPrice: product.originalPrice,
                   image: product.image,
                   seller: product.storeName,
+                  shop_id: product.shopId,
                 });
               }}
             />

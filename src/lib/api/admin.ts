@@ -39,8 +39,10 @@ export async function suspendShop(shopId: string): Promise<void> {
 
 export async function getAdminUsers(params?: {
   role?: string;
+  status?: 'active' | 'blocked';
   q?: string;
   page?: number;
+  limit?: number;
 }): Promise<{ users: User[]; meta: PaginationMeta }> {
   const { data, meta } = await apiFetchWithMeta<User[]>('/admin/users', {
     params: params as QueryParams,
@@ -74,7 +76,9 @@ export async function moderateProduct(
 
 export async function getAdminOrders(params?: {
   status?: string;
+  q?: string;
   page?: number;
+  limit?: number;
 }): Promise<{ orders: Order[]; meta: PaginationMeta }> {
   const { data, meta } = await apiFetchWithMeta<Order[]>('/admin/orders', {
     params: params as QueryParams,

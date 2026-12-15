@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
-import { Camera, Check, Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 
 export interface ShopDetailsFormData {
   shopName: string;
@@ -15,7 +14,6 @@ export interface ShopDetailsFormData {
   closeTime: string;
   hasDelivery: boolean;
   hasPickup: boolean;
-  photoUrl: string;
 }
 
 interface Step1ShopDetailsProps {
@@ -41,8 +39,14 @@ export default function Step1ShopDetails({
   onNext,
   className = '',
 }: Step1ShopDetailsProps) {
+  const [fulfillmentError, setFulfillmentError] = React.useState<string | null>(null);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!data.hasDelivery && !data.hasPickup) {
+      setFulfillmentError('Choose delivery, pickup, or both.');
+      return;
+    }
     onNext();
   };
 
@@ -70,7 +74,7 @@ export default function Step1ShopDetails({
             required
             value={data.shopName}
             onChange={(e) => onChange({ shopName: e.target.value })}
-            placeholder="e.g. Sharma Electronics"
+            placeholder="Enter your shop name"
             className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
           />
         </div>
@@ -82,10 +86,12 @@ export default function Step1ShopDetails({
               Primary category *
             </label>
             <select
+              required
               value={data.category}
               onChange={(e) => onChange({ category: e.target.value })}
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white cursor-pointer"
             >
+              <option value="" disabled>Choose a category</option>
               {CATEGORIES.map((c) => (
                 <option key={c} value={c}>
                   {c}
@@ -103,7 +109,7 @@ export default function Step1ShopDetails({
               required
               value={data.phone}
               onChange={(e) => onChange({ phone: e.target.value })}
-              placeholder="+91 98330 21045"
+              placeholder="Shop contact number"
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
             />
           </div>
@@ -119,7 +125,7 @@ export default function Step1ShopDetails({
             required
             value={data.address}
             onChange={(e) => onChange({ address: e.target.value })}
-            placeholder="Shop 14, Lokhandwala Market, Andheri West"
+            placeholder="Street address and area"
             className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
           />
         </div>
@@ -128,10 +134,11 @@ export default function Step1ShopDetails({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-bold text-gray-800 mb-1.5">
-              City
+              City *
             </label>
             <input
               type="text"
+              required
               value={data.city}
               onChange={(e) => onChange({ city: e.target.value })}
               placeholder="Mumbai"
@@ -141,10 +148,14 @@ export default function Step1ShopDetails({
 
           <div>
             <label className="block text-xs font-bold text-gray-800 mb-1.5">
-              Pincode
+              Pincode *
             </label>
             <input
               type="text"
+              required
+              inputMode="numeric"
+              maxLength={6}
+              pattern="[0-9]{6}"
               value={data.pincode}
               onChange={(e) => onChange({ pincode: e.target.value })}
               placeholder="400053"
@@ -161,17 +172,17 @@ export default function Step1ShopDetails({
             </label>
             <div className="grid grid-cols-2 gap-2">
               <input
-                type="text"
+                type="time"
+                required
                 value={data.openTime}
                 onChange={(e) => onChange({ openTime: e.target.value })}
-                placeholder="10:00 AM"
                 className="w-full text-xs text-gray-900 border border-gray-200 rounded-xl px-3 py-2.5 text-center outline-none focus:border-[#059669] transition bg-white"
               />
               <input
-                type="text"
+                type="time"
+                required
                 value={data.closeTime}
                 onChange={(e) => onChange({ closeTime: e.target.value })}
-                placeholder="9:30 PM"
                 className="w-full text-xs text-gray-900 border border-gray-200 rounded-xl px-3 py-2.5 text-center outline-none focus:border-[#059669] transition bg-white"
               />
             </div>
@@ -184,7 +195,10 @@ export default function Step1ShopDetails({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => onChange({ hasDelivery: !data.hasDelivery })}
+                onClick={() => {
+                  onChange({ hasDelivery: !data.hasDelivery });
+                  setFulfillmentError(null);
+                }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
                   data.hasDelivery
                     ? 'border-2 border-[#059669] bg-emerald-50/50 text-[#064e3b]'
@@ -203,7 +217,10 @@ export default function Step1ShopDetails({
 
               <button
                 type="button"
-                onClick={() => onChange({ hasPickup: !data.hasPickup })}
+                onClick={() => {
+                  onChange({ hasPickup: !data.hasPickup });
+                  setFulfillmentError(null);
+                }}
                 className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
                   data.hasPickup
                     ? 'border-2 border-[#059669] bg-emerald-50/50 text-[#064e3b]'
@@ -217,37 +234,15 @@ export default function Step1ShopDetails({
                 >
                   {data.hasPickup && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                 </div>
+
                 <span>Pickup</span>
               </button>
             </div>
-          </div>
-        </div>
-
-        {/* Shop Photos */}
-        <div>
-          <label className="block text-xs font-bold text-gray-800 mb-2">
-            Shop photos
-          </label>
-          <div className="flex items-center gap-3">
-            {/* Uploaded Store Photo */}
-            <div className="w-28 h-28 rounded-2xl overflow-hidden relative border border-gray-200 shadow-2xs">
-              <Image
-                src={data.photoUrl}
-                alt={data.shopName}
-                fill
-                className="object-cover"
-              />
-            </div>
-
-            {/* Add Photo Dashed Box */}
-            <button
-              type="button"
-              onClick={() => alert('Select additional photos from device')}
-              className="w-28 h-28 rounded-2xl border-2 border-dashed border-gray-300 hover:border-[#059669] bg-gray-50/60 hover:bg-emerald-50/30 flex flex-col items-center justify-center gap-1 text-gray-400 hover:text-[#059669] transition cursor-pointer"
-            >
-              <Camera className="w-5 h-5 stroke-[1.8]" />
-              <span className="text-[11px] font-bold">Add photo</span>
-            </button>
+            {fulfillmentError && (
+              <p role="alert" className="mt-2 text-[11px] font-semibold text-rose-700">
+                {fulfillmentError}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -256,7 +251,7 @@ export default function Step1ShopDetails({
       <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 text-xs text-gray-400 font-medium">
           <Lock className="w-3.5 h-3.5" />
-          <span>Progress auto-saved</span>
+          <span>Details are submitted securely for review.</span>
         </div>
 
         <button

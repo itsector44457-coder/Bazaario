@@ -33,7 +33,7 @@ export default function SellerHeader({ className = '' }: SellerHeaderProps) {
             <div className="text-gray-500">
               <span>Already registered? </span>
               <Link
-                href="/login?role=seller"
+                href="/seller/login"
                 className="font-bold text-[#059669] hover:underline"
               >
                 Log in

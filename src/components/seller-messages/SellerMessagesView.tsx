@@ -520,7 +520,7 @@ export default function SellerMessagesView({ className = '' }: SellerMessagesVie
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => router.push('/seller-orders')}
+                onClick={() => router.push('/seller/orders')}
                 className="px-3.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 transition shadow-2xs cursor-pointer"
               >
                 View order
@@ -810,7 +810,7 @@ export default function SellerMessagesView({ className = '' }: SellerMessagesVie
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => router.push('/seller-orders')}
+                  onClick={() => router.push('/seller/orders')}
                   className="text-xs font-bold text-gray-700 border border-gray-200 px-2.5 py-1.5 rounded-xl shadow-2xs bg-white"
                 >
                   Order

@@ -305,7 +305,7 @@ export default function SellerVerificationView({
 
             <button
               type="button"
-              onClick={() => router.push('/seller-add-product')}
+              onClick={() => router.push('/seller/add-product')}
               className="w-full bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold py-3 px-4 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
@@ -352,7 +352,7 @@ export default function SellerVerificationView({
           {/* Bottom Link: Preview seller dashboard */}
           <div className="text-center pt-2">
             <Link
-              href="/seller-products"
+              href="/seller/products"
               className="text-xs font-bold text-gray-500 hover:text-emerald-700 transition"
             >
               Preview your seller dashboard →

@@ -59,8 +59,16 @@ export async function getSellerProducts(sellerId: string, query: Request['query'
   let idx = 2;
 
   if (status && status !== 'all') {
-    conditions.push(`p.status = $${idx++}`);
-    values.push(status);
+    if (status === 'active') {
+      conditions.push(`p.status IN ('active', 'low_stock') AND p.stock_count > 0`);
+    } else if (status === 'out_of_stock') {
+      conditions.push(`(p.status = 'out_of_stock' OR p.stock_count = 0)`);
+    } else if (status === 'under_review') {
+      conditions.push(`(p.status = 'under_review' OR p.is_flagged = true)`);
+    } else {
+      conditions.push(`p.status = $${idx++}`);
+      values.push(status);
+    }
   }
   if (q && String(q).trim()) {
     conditions.push(`(p.name ILIKE $${idx} OR COALESCE(p.sku, '') ILIKE $${idx})`);

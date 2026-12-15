@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   ShoppingBag,
@@ -12,7 +13,6 @@ import {
   ArrowRight,
   PackageCheck,
   ShoppingCart,
-  Heart,
   CheckCircle2,
 } from 'lucide-react';
 import ShopCartGroupCard, { ShopGroupData } from './ShopCartGroupCard';
@@ -21,6 +21,7 @@ import OrderSummaryCard from './OrderSummaryCard';
 import { useMarketplaceCart } from '@/lib/hooks/useCart';
 import * as cartApi from '@/lib/api/cart';
 import { useAuthStore } from '@/lib/store/authStore';
+import { useToggleWishlist, useWishlist } from '@/lib/hooks/useWishlist';
 
 interface CartViewProps {
   onProceedToCheckout?: () => void;
@@ -54,15 +55,18 @@ function CartStat({ icon: Icon, label, value }: { icon: React.ElementType; label
 const SHOP_COLORS = ['#064e3b', '#db2777', '#f59e0b', '#0284c7', '#7c3aed'];
 
 export default function CartView({ onProceedToCheckout, className = '' }: CartViewProps) {
+  const router = useRouter();
   const cart = useMarketplaceCart();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const wishlistMutation = useToggleWishlist();
+  const wishlistQuery = useWishlist();
 
-  const [fulfilmentMap, setFulfilmentMap] = useState<Record<string, 'delivery' | 'pickup'>>({});
   const [couponApplied, setCouponApplied] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [couponDiscount, setCouponDiscount] = useState(0);
-  const [savedForLater, setSavedForLater] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState('');
+  const totalItemsCount = cart.totalCount;
+  const subtotal = cart.subtotal;
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -71,25 +75,54 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
   }, [toastMessage]);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const stored = sessionStorage.getItem('bazaario_coupon');
-    if (stored) {
+    if (!isAuthenticated) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      const stored = sessionStorage.getItem('bazaario_coupon');
+      if (!stored) return;
+      let parsed: unknown;
       try {
-        const parsed = JSON.parse(stored) as { code: string; discount: number };
-        if (parsed.code) {
-          setCouponCode(parsed.code);
-          setCouponDiscount(parsed.discount);
-          setCouponApplied(true);
-        }
+        parsed = JSON.parse(stored);
       } catch {
-        // ignore
+        sessionStorage.removeItem('bazaario_coupon');
+        setToastMessage('Saved coupon data could not be read. Please apply the coupon again.');
+        return;
       }
-    }
-  }, []);
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        !('code' in parsed) ||
+        typeof parsed.code !== 'string' ||
+        !parsed.code.trim()
+      ) {
+        sessionStorage.removeItem('bazaario_coupon');
+        setToastMessage('Saved coupon data was invalid. Please apply the coupon again.');
+        return;
+      }
+      try {
+        const result = await cartApi.validateCoupon(parsed.code, subtotal);
+        if (!active) return;
+        setCouponCode(result.code);
+        setCouponDiscount(result.discount_amount);
+        setCouponApplied(true);
+      } catch (error) {
+        if (!active) return;
+        sessionStorage.removeItem('bazaario_coupon');
+        setCouponCode('');
+        setCouponDiscount(0);
+        setCouponApplied(false);
+        setToastMessage(error instanceof Error ? error.message : 'Saved coupon is no longer valid.');
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isAuthenticated, subtotal]);
 
   const groups: ShopGroupData[] = useMemo(() => {
     return cart.items.map((ci, idx) => {
-      const shopName = ci.shop_name || 'Bazaario Store';
+      const shopName = ci.shop_name || 'Shop details unavailable';
       const initials = shopName
         .split(' ')
         .map((w) => w[0])
@@ -101,28 +134,20 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
         shopName,
         avatarText: initials || 'BZ',
         avatarBg: SHOP_COLORS[idx % SHOP_COLORS.length],
-        isVerified: true,
-        deliveryTime: ci.delivery_eta || '35 min',
-        deliveryFee: 0,
-        fulfilmentType: fulfilmentMap[ci.product_id] ?? 'delivery',
+        deliveryTime: ci.delivery_eta || undefined,
         item: {
           id: ci.product_id,
           name: ci.name,
-          variant: 'Standard',
           price: Number(ci.price),
           originalPrice: ci.original_price ? Number(ci.original_price) : undefined,
           quantity: ci.quantity,
-          image:
-            ci.image ||
-            'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+          image: ci.image || undefined,
           bgColor: '#edf5f0',
         },
       };
     });
-  }, [cart.items, fulfilmentMap]);
+  }, [cart.items]);
 
-  const totalItemsCount = cart.totalCount;
-  const subtotal = cart.subtotal;
   const uniqueShopCount = new Set(cart.items.map((i) => i.shop_name || i.shop_id || i.product_id)).size;
   const deliveryFee = subtotal >= 499 || subtotal === 0 ? 0 : 39;
   const platformFee = 0;
@@ -142,16 +167,9 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
     }
 
     try {
-      let discountAmount = 0;
-      if (isAuthenticated) {
-        const res = await cartApi.validateCoupon(normalized, subtotal);
-        discountAmount = res.discount_amount;
-      } else {
-        if (normalized === 'BAZAARIO10') discountAmount = Math.min(300, Math.round(subtotal * 0.1));
-        else if (normalized === 'WELCOME100' && subtotal >= 999) discountAmount = 100;
-        else if (normalized === 'LOCAL50' && subtotal >= 299) discountAmount = 50;
-        else throw new Error('Try BAZAARIO10, WELCOME100, or LOCAL50');
-      }
+      if (!isAuthenticated) throw new Error('Sign in to validate a coupon against your account.');
+      const res = await cartApi.validateCoupon(normalized, subtotal);
+      const discountAmount = res.discount_amount;
 
       setCouponCode(normalized);
       setCouponDiscount(discountAmount);
@@ -162,6 +180,46 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
       setCouponApplied(false);
       setCouponDiscount(0);
       setToastMessage(err instanceof Error ? err.message : 'Invalid coupon code');
+    }
+  };
+
+  const handleSaveForLater = async (productId: string, name: string) => {
+    if (!isAuthenticated) {
+      setToastMessage('Sign in to save products to your wishlist.');
+      router.push('/login');
+      return;
+    }
+    try {
+      let wishlist = wishlistQuery.data;
+      if (!wishlist) {
+        const result = await wishlistQuery.refetch();
+        if (result.isError) throw result.error;
+        wishlist = result.data ?? [];
+      }
+      if (!wishlist.some((product) => product.id === productId)) {
+        await wishlistMutation.mutateAsync(productId);
+      }
+      await cart.removeItem(productId);
+      setToastMessage(`${name} moved to your wishlist`);
+    } catch (error) {
+      setToastMessage(error instanceof Error ? error.message : 'Product could not be saved.');
+    }
+  };
+
+  const handleUpdateQuantity = async (productId: string, quantity: number) => {
+    try {
+      await cart.updateQuantity(productId, quantity);
+    } catch (error) {
+      setToastMessage(error instanceof Error ? error.message : 'Quantity could not be updated.');
+    }
+  };
+
+  const handleRemoveItem = async (productId: string, name: string) => {
+    try {
+      await cart.removeItem(productId);
+      setToastMessage(`"${name}" removed from cart`);
+    } catch (error) {
+      setToastMessage(error instanceof Error ? error.message : 'Item could not be removed.');
     }
   };
 
@@ -208,17 +266,6 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
             >
               Explore Stores <ArrowRight className="w-4 h-4" />
             </Link>
-            {savedForLater.length > 0 && (
-              <div className="mt-8 pt-6 border-t border-gray-100 text-left">
-                <p className="flex items-center gap-2 text-sm font-bold text-gray-800 mb-3">
-                  <Heart className="w-4 h-4 text-pink-500" />
-                  Saved for later ({savedForLater.length})
-                </p>
-                {savedForLater.map((name, index) => (
-                  <p key={`${name}-${index}`} className="text-sm text-gray-500 py-1">{name}</p>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -272,7 +319,7 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
                 Your Items <span className="text-gray-400 font-semibold ml-2 text-sm">({groups.length})</span>
               </h2>
               <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-full">
-                <ShieldCheck className="w-3.5 h-3.5" /> Trusted Stores
+                <ShieldCheck className="w-3.5 h-3.5" /> Marketplace shops
               </span>
             </div>
 
@@ -280,20 +327,9 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
               <div key={group.shopId} className="animate-in fade-in slide-in-from-bottom-3 duration-500">
                 <ShopCartGroupCard
                   data={group}
-                  onUpdateQuantity={(newQty) => void cart.updateQuantity(group.shopId, newQty)}
-                  onRemoveItem={() => {
-                    void cart.removeItem(group.shopId);
-                    setToastMessage(`"${group.item.name}" removed from cart`);
-                  }}
-                  onSaveForLater={() => {
-                    setSavedForLater((prev) => [...prev, group.item.name]);
-                    void cart.removeItem(group.shopId);
-                    setToastMessage(`${group.item.name} saved for later`);
-                  }}
-                  onToggleFulfilment={(type) => {
-                    setFulfilmentMap((prev) => ({ ...prev, [group.shopId]: type }));
-                    setToastMessage(type === 'delivery' ? 'Delivery selected' : 'Store pickup selected');
-                  }}
+                  onUpdateQuantity={(newQty) => void handleUpdateQuantity(group.shopId, newQty)}
+                  onRemoveItem={() => void handleRemoveItem(group.shopId, group.item.name)}
+                  onSaveForLater={(productId) => void handleSaveForLater(productId, group.item.name)}
                 />
               </div>
             ))}
@@ -301,11 +337,26 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
 
           <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-6">
             <CouponApplyCard
-              initialCode={couponCode || 'BAZAARIO10'}
+              couponCode={couponCode}
               isApplied={couponApplied}
+              disabled={!isAuthenticated}
+              onCouponCodeChange={(code) => {
+                setCouponCode(code);
+                setCouponApplied(false);
+                setCouponDiscount(0);
+                sessionStorage.removeItem('bazaario_coupon');
+              }}
               onApplyCoupon={(code) => void handleApplyCoupon(code)}
               onRemoveCoupon={handleRemoveCoupon}
             />
+            {!isAuthenticated && (
+              <p className="px-1 text-[11px] text-gray-500">
+                <Link href="/login" className="font-bold text-emerald-700 hover:underline">
+                  Sign in
+                </Link>{' '}
+                to validate and apply coupons.
+              </p>
+            )}
 
             <OrderSummaryCard
               totalItemsCount={totalItemsCount}
@@ -322,8 +373,7 @@ export default function CartView({ onProceedToCheckout, className = '' }: CartVi
 
             <div className="flex items-center justify-center gap-2 text-[11px] text-gray-400 py-2">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              Try coupon <span className="font-mono font-bold text-emerald-700">BAZAARIO10</span> or{' '}
-              <span className="font-mono font-bold text-emerald-700">LOCAL50</span>
+              Coupons are validated against active marketplace offers.
             </div>
           </div>
         </div>

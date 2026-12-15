@@ -34,7 +34,7 @@ export default function NavActions({
   cartCount = 0,
   unreadMessagesCount = 0,
   userName,
-  userAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
+  userAvatar,
   onOpenCart,
   onOpenOrders,
   onOpenMessages,
@@ -47,42 +47,57 @@ export default function NavActions({
 
   const displayName = userName ?? (user?.name ? user.name.split(' ')[0] : 'Sign In');
   const displayAvatar = user?.avatar_url || userAvatar;
+  const canShop = !user || user.role === 'shopper';
 
   const handleCartClick = () => {
+    if (!canShop) return;
     if (onOpenCart) onOpenCart();
     else router.push('/cart');
   };
 
   const handleOrdersClick = () => {
+    if (user?.role === 'seller') {
+      router.push('/seller/orders');
+      return;
+    }
+    if (user?.role === 'admin') {
+      router.push('/admin/orders');
+      return;
+    }
     if (onOpenOrders) onOpenOrders();
     else router.push('/orders');
   };
 
   const handleMessagesClick = () => {
     if (onOpenMessages) onOpenMessages();
-    else router.push('/messages');
+    else router.push(user?.role === 'seller' ? '/seller/messages' : '/messages');
   };
 
   const handleSellerClick = () => {
     if (user?.role === 'seller') {
-      router.push('/seller-products');
+      router.push('/seller/products');
       return;
     }
     if (onOpenSellerModal) onOpenSellerModal();
-    else router.push('/seller-registration');
+    else router.push('/seller/register');
   };
 
   const handleSignOut = async () => {
     setIsProfileMenuOpen(false);
+    const loginPath = user?.role === 'seller'
+      ? '/seller/login'
+      : user?.role === 'admin'
+        ? '/admin/login'
+        : '/login';
     await logout();
     clearAuth();
-    router.push('/login');
+    router.push(loginPath);
   };
 
   return (
     <div className={`flex items-center gap-1 sm:gap-2 lg:gap-3 shrink-0 ${className}`}>
       {/* Messages */}
-      <button
+      {user?.role !== 'admin' && <button
         type="button"
         onClick={handleMessagesClick}
         aria-label="Messages & Support"
@@ -94,20 +109,20 @@ export default function NavActions({
             {unreadMessagesCount}
           </span>
         )}
-      </button>
+      </button>}
 
       {/* Orders */}
-      <button
+      {user?.role !== 'admin' && <button
         type="button"
         onClick={handleOrdersClick}
         aria-label="Your Orders"
         className="hidden md:flex p-2 text-gray-700 hover:text-emerald-700 hover:bg-gray-100/80 rounded-xl transition cursor-pointer"
       >
         <Package className="w-5 h-5 text-gray-700" />
-      </button>
+      </button>}
 
       {/* Cart */}
-      <button
+      {canShop && <button
         type="button"
         onClick={handleCartClick}
         aria-label="Shopping Cart"
@@ -119,7 +134,7 @@ export default function NavActions({
             {cartCount}
           </span>
         )}
-      </button>
+      </button>}
 
       {/* Profile Avatar + Dropdown */}
       {isAuthenticated ? (
@@ -130,14 +145,19 @@ export default function NavActions({
             className="flex items-center gap-2 p-1 pl-1.5 pr-2 rounded-full hover:bg-gray-100 transition cursor-pointer focus:outline-none"
           >
             <div className="relative w-8 h-8 rounded-full overflow-hidden ring-1 ring-emerald-600/30 bg-emerald-100 flex items-center justify-center">
-              <Image
-                src={displayAvatar}
-                alt={displayName}
-                width={32}
-                height={32}
-                className="object-cover w-full h-full"
-                onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
-              />
+              {displayAvatar ? (
+                <Image
+                  src={displayAvatar}
+                  alt={displayName}
+                  width={32}
+                  height={32}
+                  className="object-cover w-full h-full"
+                />
+              ) : (
+                <span className="text-xs font-bold text-emerald-800">
+                  {displayName.slice(0, 1).toUpperCase()}
+                </span>
+              )}
             </div>
             <span className="text-sm font-semibold text-gray-800 hidden md:inline-block">{displayName}</span>
             <ChevronDown className={`w-3.5 h-3.5 text-gray-500 hidden md:inline-block transition-transform ${isProfileMenuOpen ? 'rotate-180' : ''}`} />
@@ -150,17 +170,19 @@ export default function NavActions({
                 <p className="text-sm font-bold text-gray-900 truncate">{user?.name || displayName}</p>
               </div>
               <div className="py-1">
-                <button
-                  type="button"
-                  onClick={() => { handleOrdersClick(); setIsProfileMenuOpen(false); }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 rounded-lg transition"
-                >
-                  <Package className="w-4 h-4 text-gray-400" />
-                  <span>My Orders & Tracking</span>
-                </button>
+                {user?.role !== 'admin' && (
+                  <button
+                    type="button"
+                    onClick={() => { handleOrdersClick(); setIsProfileMenuOpen(false); }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 rounded-lg transition"
+                  >
+                    <Package className="w-4 h-4 text-gray-400" />
+                    <span>{user?.role === 'seller' ? 'Manage orders' : 'My Orders & Tracking'}</span>
+                  </button>
+                )}
                 {user?.role === 'seller' && (
                   <Link
-                    href="/seller-products"
+                    href="/seller/products"
                     onClick={() => setIsProfileMenuOpen(false)}
                     className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 rounded-lg transition"
                   >
@@ -178,22 +200,24 @@ export default function NavActions({
                     <span>Admin Console</span>
                   </Link>
                 )}
-                <Link
-                  href="/cart"
-                  onClick={() => setIsProfileMenuOpen(false)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 rounded-lg transition"
-                >
-                  <Heart className="w-4 h-4 text-gray-400" />
-                  <span>Cart & Saved Items</span>
-                </Link>
-                <Link
+                {user?.role === 'shopper' && (
+                  <Link
+                    href="/cart"
+                    onClick={() => setIsProfileMenuOpen(false)}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 rounded-lg transition"
+                  >
+                    <Heart className="w-4 h-4 text-gray-400" />
+                    <span>Cart & Saved Items</span>
+                  </Link>
+                )}
+                {user?.role === 'shopper' && <Link
                   href="/orders"
                   onClick={() => setIsProfileMenuOpen(false)}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 rounded-lg transition"
                 >
                   <Settings className="w-4 h-4 text-gray-400" />
                   <span>Account & Orders</span>
-                </Link>
+                </Link>}
               </div>
               <div className="pt-1 border-t border-gray-100 space-y-0.5">
                 <button
@@ -218,14 +242,14 @@ export default function NavActions({
       )}
 
       {/* Sell on Bazaario */}
-      <button
+      {user?.role !== 'admin' && <button
         type="button"
         onClick={handleSellerClick}
         className="hidden lg:flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200/90 hover:border-emerald-500 bg-white hover:bg-emerald-50/50 text-slate-800 hover:text-[#064e3b] active:scale-[0.98] transition font-bold text-xs sm:text-sm shadow-2xs cursor-pointer"
       >
         <Store className="w-4 h-4 text-[#10b981] stroke-[2.2]" />
         <span>{user?.role === 'seller' ? 'Seller Hub' : 'Sell on Bazaario'}</span>
-      </button>
+      </button>}
     </div>
   );
 }

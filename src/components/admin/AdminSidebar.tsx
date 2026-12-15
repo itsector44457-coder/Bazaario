@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import Logo from '@/components/navbar/Logo';
+import { useAuthStore } from '@/lib/store/authStore';
+import { logout } from '@/lib/api/auth';
 import {
   LayoutDashboard,
   Store,
@@ -42,6 +44,7 @@ export default function AdminSidebar({
 }: AdminSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const clearAuth = useAuthStore((state) => state.clearAuth);
 
   const overviewItems: NavItem[] = [
     {
@@ -58,8 +61,6 @@ export default function AdminSidebar({
       label: 'Shop Approvals',
       href: '/admin/approvals',
       icon: Store,
-      badge: 12,
-      badgeColor: 'bg-[#f59e0b]',
     },
     {
       id: 'shops',
@@ -72,8 +73,6 @@ export default function AdminSidebar({
       label: 'Product Moderation',
       href: '/admin/moderation',
       icon: ShieldAlert,
-      badge: 9,
-      badgeColor: 'bg-[#f43f5e]',
     },
     {
       id: 'orders',
@@ -202,7 +201,11 @@ export default function AdminSidebar({
 
         <button
           type="button"
-          onClick={() => router.push('/login?role=admin')}
+          onClick={async () => {
+            await logout();
+            clearAuth();
+            router.push('/admin/login');
+          }}
           className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 transition text-left cursor-pointer"
         >
           <LogOut className="w-4 h-4" />

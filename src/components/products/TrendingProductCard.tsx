@@ -1,7 +1,7 @@
 
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
@@ -10,24 +10,25 @@ import {
   ShoppingCart,
   Heart,
   ArrowUpRight,
-  Check,
   MapPin,
   Tag,
+  Package,
 } from 'lucide-react';
 
 export interface TrendingProductItem {
   id: string;
   name: string;
   category?: string;
-  storeName: string;
-  storeDistance: string;
+  shopId?: string;
+  storeName?: string;
+  storeDistance?: string;
   price: number;
   originalPrice?: number;
   discountPercentage?: string;
   deliveryTag?: string;
-  rating: number;
-  reviewsCount: number;
-  image: string;
+  rating?: number;
+  reviewsCount?: number;
+  image?: string;
   isWishlisted?: boolean;
 }
 
@@ -48,15 +49,7 @@ export default function TrendingProductCard({
 }: TrendingProductCardProps) {
   const router = useRouter();
 
-  const [wishlisted, setWishlisted] = useState(
-    product.isWishlisted ?? false
-  );
-
-  const [added, setAdded] = useState(false);
-
-  useEffect(() => {
-    setWishlisted(product.isWishlisted ?? false);
-  }, [product.isWishlisted]);
+  const wishlisted = product.isWishlisted ?? false;
 
   const discount =
     product.originalPrice && product.originalPrice > product.price
@@ -70,7 +63,6 @@ export default function TrendingProductCard({
   const handleWishlist = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
 
-    setWishlisted((prev) => !prev);
     onToggleWishlist?.(product.id);
   };
 
@@ -78,9 +70,6 @@ export default function TrendingProductCard({
     e.stopPropagation();
 
     onAddToCart?.(product);
-    setAdded(true);
-
-    window.setTimeout(() => setAdded(false), 1500);
   };
 
   const handleCardClick = () => {
@@ -118,16 +107,22 @@ export default function TrendingProductCard({
       {/* IMAGE SECTION */}
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-50">
 
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-          className="
-            object-cover transition-transform duration-700
-            ease-out group-hover:scale-110
-          "
-        />
+        {product.image ? (
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            className="
+              object-cover transition-transform duration-700
+              ease-out group-hover:scale-110
+            "
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-slate-300">
+            <Package size={36} aria-hidden="true" />
+          </div>
+        )}
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/10 via-transparent to-white/10 pointer-events-none" />
 
@@ -211,15 +206,19 @@ export default function TrendingProductCard({
             mb-2 flex items-center justify-between gap-2
             text-[11px] font-semibold text-slate-500
           ">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Store size={14} className="shrink-0 text-emerald-600" />
-              <span className="truncate">{product.storeName}</span>
-            </div>
+            {product.storeName && (
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Store size={14} className="shrink-0 text-emerald-600" />
+                <span className="truncate">{product.storeName}</span>
+              </div>
+            )}
 
-            <div className="flex shrink-0 items-center gap-1">
-              <MapPin size={11} />
-              <span>{product.storeDistance}</span>
-            </div>
+            {product.storeDistance && (
+              <div className="flex shrink-0 items-center gap-1">
+                <MapPin size={11} />
+                <span>{product.storeDistance}</span>
+              </div>
+            )}
           </div>
 
           {/* CATEGORY */}
@@ -245,8 +244,9 @@ export default function TrendingProductCard({
           </h3>
 
           {/* RATING */}
-          <div className="mt-2 flex items-center gap-1.5">
-            <div className="
+          {Number(product.rating) > 0 && (
+            <div className="mt-2 flex items-center gap-1.5">
+              <div className="
               flex items-center gap-1 rounded-md
               bg-amber-50 px-1.5 py-1
             ">
@@ -255,16 +255,17 @@ export default function TrendingProductCard({
                 className="fill-amber-400 text-amber-400"
               />
               <span className="text-xs font-extrabold text-slate-800">
-                {Number.isFinite(product.rating)
-                  ? product.rating.toFixed(1)
-                  : '0.0'}
+                {product.rating?.toFixed(1)}
               </span>
-            </div>
+              </div>
 
-            <span className="text-[11px] font-medium text-slate-400">
-              {product.reviewsCount.toLocaleString()} reviews
-            </span>
-          </div>
+              {Number(product.reviewsCount) > 0 && (
+                <span className="text-[11px] font-medium text-slate-400">
+                  {product.reviewsCount?.toLocaleString()} reviews
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* PRICE & CART */}
@@ -307,24 +308,18 @@ export default function TrendingProductCard({
           <button
             type="button"
             onClick={handleAdd}
-            aria-label={added ? 'Added to cart' : 'Add to cart'}
+            disabled={!onAddToCart}
+            aria-label="Add to cart"
             className={`
               flex h-10 w-10 shrink-0 items-center
               justify-center rounded-xl text-white
               shadow-md transition-all duration-300
               active:scale-90
-              ${
-                added
-                  ? 'bg-emerald-700'
-                  : 'bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-600/30 hover:shadow-lg'
-              }
+              bg-emerald-600 hover:bg-emerald-700 hover:shadow-emerald-600/30 hover:shadow-lg
+              disabled:cursor-not-allowed disabled:opacity-50
             `}
           >
-            {added ? (
-              <Check size={18} />
-            ) : (
-              <ShoppingCart size={18} />
-            )}
+            <ShoppingCart size={18} />
           </button>
         </div>
       </div>
