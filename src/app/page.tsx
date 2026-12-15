@@ -118,7 +118,7 @@ export default function HomePage() {
         onOpenSellerModal={() => setIsSellerOpen(true)}
       />
 
-      <main className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 2xl:px-12 py-6 w-full space-y-6 sm:space-y-8">
+      <main className="flex-1 max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 2xl:px-12 py-6 w-full space-y-6 sm:space-y-8">
         <HeroSection
           onExploreDeals={() => router.push('/deals')}
           onNearbyShops={() => router.push('/search?q=nearby')}
@@ -139,7 +139,7 @@ export default function HomePage() {
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-7 items-start">
-          <div className="hidden lg:block lg:col-span-3">
+          <div className="hidden lg:block lg:col-span-3 2xl:col-span-2">
             <FilterSidebar
               onApplyFilters={(filters) => {
                 setSelectedCategory(filters.category);
@@ -148,7 +148,7 @@ export default function HomePage() {
             />
           </div>
 
-          <div className="col-span-full lg:col-span-9 space-y-8">
+          <div className="col-span-full lg:col-span-9 2xl:col-span-10 space-y-8">
             <PopularShops
               onSelectShop={(shop) => router.push(`/shop?id=${encodeURIComponent(shop.id)}`)}
               onViewAllShops={() => router.push('/search?q=shops')}

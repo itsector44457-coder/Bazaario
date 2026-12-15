@@ -116,7 +116,7 @@ export default function TrendingProductsGrid({
     has_pickup: storePickup || undefined,
     in_stock: true,
     sort: sortToBackend[sortOption],
-    limit: 12,
+    limit: 16,
   });
 
   const wishlistedIds = useMemo(
@@ -258,13 +258,13 @@ export default function TrendingProductsGrid({
 
       {/* PRODUCTS GRID */}
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-72 rounded-[24px] border border-slate-200 bg-white animate-pulse p-4" />
           ))}
         </div>
       ) : sortedProducts.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
           {sortedProducts.map((product) => (
             <TrendingProductCard
               key={product.id}
