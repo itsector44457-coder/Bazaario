@@ -21,9 +21,14 @@ import {
 } from 'lucide-react';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/footer/Footer';
+import { usePlaceRentalOrder, useRentalCart } from '@/lib/hooks/useRental';
+import { useAuthStore } from '@/lib/store/authStore';
 
 export default function RentalCartView() {
   const router = useRouter();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: liveRentalCart } = useRentalCart();
+  const placeRentalOrder = usePlaceRentalOrder();
 
   // Fulfilment mode
   const [fulfilmentMode, setFulfilmentMode] = useState<'pickup' | 'delivery'>('pickup');
@@ -518,10 +523,18 @@ export default function RentalCartView() {
 
               <button
                 type="button"
-                onClick={() => router.push('/rental/success')}
-                className="w-full py-3.5 rounded-2xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-black text-sm shadow-md hover:shadow-lg transition mt-3"
+                disabled={placeRentalOrder.isPending}
+                onClick={async () => {
+                  if (isAuthenticated && liveRentalCart && liveRentalCart.length > 0) {
+                    const order = await placeRentalOrder.mutateAsync({});
+                    router.push(`/rental/success?id=${encodeURIComponent(order.id)}`);
+                  } else {
+                    router.push('/rental/success');
+                  }
+                }}
+                className="w-full py-3.5 rounded-2xl bg-[#dc2626] hover:bg-[#b91c1c] text-white font-black text-sm shadow-md hover:shadow-lg transition mt-3 disabled:opacity-60"
               >
-                Confirm Hire & Pay ${totalPay.toFixed(2)}
+                {placeRentalOrder.isPending ? 'Processing...' : `Confirm Hire & Pay $${totalPay.toFixed(2)}`}
               </button>
             </div>
           </div>

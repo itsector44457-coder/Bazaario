@@ -1,0 +1,148 @@
+'use client';
+
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import * as adminApi from '../api/admin';
+import { useAuthStore } from '../store/authStore';
+import type { Category } from '../api/types';
+
+export function useAdminDashboard() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'dashboard'],
+    queryFn: adminApi.getAdminDashboard,
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useAdminShops(params?: { status?: string; q?: string; page?: number; limit?: number }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'shops', params],
+    queryFn: () => adminApi.getAdminShops(params),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useAdminShopAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ shopId, action }: { shopId: string; action: 'approve' | 'reject' | 'suspend' }) => {
+      if (action === 'approve') return adminApi.approveShop(shopId);
+      if (action === 'reject') return adminApi.rejectShop(shopId);
+      return adminApi.suspendShop(shopId);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+      qc.invalidateQueries({ queryKey: ['shops'] });
+    },
+  });
+}
+
+export function useAdminUsers(params?: { role?: string; q?: string; page?: number }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'users', params],
+    queryFn: () => adminApi.getAdminUsers(params),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useToggleBanUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.toggleBanUser,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
+  });
+}
+
+export function useFlaggedProducts(params?: { all?: boolean; page?: number }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'flagged-products', params],
+    queryFn: () => adminApi.getFlaggedProducts(params),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useModerateProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ productId, action }: { productId: string; action: 'approve' | 'remove' | 'flag' }) =>
+      adminApi.moderateProduct(productId, action),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'flagged-products'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+}
+
+export function useAdminOrders(params?: { status?: string; page?: number }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'orders', params],
+    queryFn: () => adminApi.getAdminOrders(params),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useAdminCategories() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'categories'],
+    queryFn: adminApi.getAdminCategories,
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useCreateAdminCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.createAdminCategory,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'categories'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
+    },
+  });
+}
+
+export function useUpdateAdminCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<Category> }) =>
+      adminApi.updateAdminCategory(id, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'categories'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
+    },
+  });
+}
+
+export function useAdminCommission() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'commission'],
+    queryFn: adminApi.getAdminCommission,
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useUpdateAdminCommission() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shopId, rate }: { shopId: string; rate: number }) =>
+      adminApi.updateAdminCommission(shopId, rate),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'commission'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+  });
+}

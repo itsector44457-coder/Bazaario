@@ -1,74 +1,66 @@
+
 'use client';
 
 import React from 'react';
 import CategoryIconCard, { CategoryIconItem } from './CategoryIconCard';
-import {
-  Carrot,
-  Shirt,
-  Smartphone,
-  Armchair,
-  Pill,
-  Footprints,
-  UtensilsCrossed,
-  LayoutGrid,
-} from 'lucide-react';
+
+import Fashion from '../Icons/icons/Fashion.png';
+import Electronics from '../Icons/icons/Electronics (1).png';
+import Footwear from '../Icons/icons/footwear.png';
+import Grocery from '../Icons/icons/Grocery.png';
+import Home from '../Icons/icons/Home.png';
+import Kitchen from '../Icons/icons/kitchen.png';
+import More from '../Icons/icons/more.png';
+import Pharmacy from '../Icons/icons/pharmacy.png';
 
 export const CATEGORY_ICON_ITEMS: CategoryIconItem[] = [
   {
     id: 'grocery',
     name: 'Grocery',
-    icon: Carrot,
+    image: Grocery,
     bgColor: 'bg-[#d1fae5]',
-    iconColor: 'text-[#059669]',
   },
   {
     id: 'fashion',
     name: 'Fashion',
-    icon: Shirt,
+    image: Fashion,
     bgColor: 'bg-[#fce7f3]',
-    iconColor: 'text-[#db2777]',
   },
   {
     id: 'electronics',
     name: 'Electronics',
-    icon: Smartphone,
+    image: Electronics,
     bgColor: 'bg-[#e0f2fe]',
-    iconColor: 'text-[#0284c7]',
   },
   {
     id: 'home',
     name: 'Home',
-    icon: Armchair,
+    image: Home,
     bgColor: 'bg-[#fef3c7]',
-    iconColor: 'text-[#d97706]',
   },
   {
     id: 'pharmacy',
     name: 'Pharmacy',
-    icon: Pill,
+    image: Pharmacy,
     bgColor: 'bg-[#ffe4e6]',
-    iconColor: 'text-[#e11d48]',
   },
   {
     id: 'footwear',
     name: 'Footwear',
-    icon: Footprints,
+    image: Footwear,
     bgColor: 'bg-[#ede9fe]',
-    iconColor: 'text-[#7c3aed]',
   },
   {
     id: 'kitchen',
     name: 'Kitchen',
-    icon: UtensilsCrossed,
+    image: Kitchen,
     bgColor: 'bg-[#ffedd5]',
-    iconColor: 'text-[#ea580c]',
   },
   {
     id: 'more',
     name: 'More',
-    icon: LayoutGrid,
+    image: More,
     bgColor: 'bg-[#f3f4f6]',
-    iconColor: 'text-[#4b5563]',
   },
 ];
 
@@ -85,11 +77,18 @@ export default function CategoryIconBar({
   onSelectCategory,
   className = '',
 }: CategoryIconBarProps) {
+
+  // Remove invalid or undefined category entries
+  const validItems = (items ?? []).filter(
+    (item): item is CategoryIconItem =>
+      Boolean(item && item.id && item.name && item.image)
+  );
+
   return (
     <div className={`w-full select-none ${className}`}>
-      {/* Responsive Grid matching the exact screenshot: 8 items horizontal */}
       <div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-8 gap-2.5 sm:gap-3.5">
-        {items.map((item) => (
+
+        {validItems.map((item) => (
           <CategoryIconCard
             key={item.id}
             item={item}
@@ -97,6 +96,7 @@ export default function CategoryIconBar({
             onClick={onSelectCategory}
           />
         ))}
+
       </div>
     </div>
   );

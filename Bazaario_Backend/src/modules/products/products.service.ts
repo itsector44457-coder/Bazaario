@@ -1,0 +1,477 @@
+import { db } from '../../config/db';
+import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
+import { AppError } from '../../middleware/errorHandler';
+import { parsePagination, buildMeta } from '../../utils/pagination';
+import type { Request } from 'express';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function listProducts(query: Request['query']) {
+  const { page, limit, offset } = parsePagination(query);
+  const {
+    q,
+    category,
+    category_id,
+    shop_id,
+    min_price,
+    max_price,
+    min_rating,
+    in_stock,
+    has_delivery,
+    has_pickup,
+    deals_only,
+    featured,
+    tag,
+    sort = 'created_at',
+  } = query;
+
+  const conditions = ['p.is_active = true', `p.status != 'draft'`];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  if (q && String(q).trim()) {
+    const term = `%${String(q).trim()}%`;
+    conditions.push(`(p.name ILIKE $${idx} OR COALESCE(p.description, '') ILIKE $${idx} OR COALESCE(p.brand, '') ILIKE $${idx} OR COALESCE(s.name, '') ILIKE $${idx})`);
+    values.push(term);
+    idx++;
+  }
+
+  const catFilter = (category_id ?? category) as string | undefined;
+  if (catFilter && catFilter !== 'all') {
+    if (UUID_REGEX.test(catFilter)) {
+      conditions.push(`p.category_id = $${idx++}`);
+      values.push(catFilter);
+    } else {
+      conditions.push(`(LOWER(c.slug) = LOWER($${idx}) OR LOWER(c.name) = LOWER($${idx}))`);
+      values.push(catFilter);
+      idx++;
+    }
+  }
+
+  if (shop_id) {
+    conditions.push(`p.shop_id = $${idx++}`);
+    values.push(shop_id);
+  }
+  if (min_price !== undefined && min_price !== '') {
+    conditions.push(`p.price >= $${idx++}`);
+    values.push(Number(min_price));
+  }
+  if (max_price !== undefined && max_price !== '') {
+    conditions.push(`p.price <= $${idx++}`);
+    values.push(Number(max_price));
+  }
+  if (min_rating !== undefined && min_rating !== '') {
+    conditions.push(`p.rating >= $${idx++}`);
+    values.push(Number(min_rating));
+  }
+  if (in_stock === 'true') {
+    conditions.push(`p.in_stock = true`);
+  }
+  if (has_delivery === 'true') {
+    conditions.push(`s.has_delivery = true`);
+  }
+  if (has_pickup === 'true') {
+    conditions.push(`s.has_pickup = true`);
+  }
+  if (deals_only === 'true') {
+    conditions.push(`p.original_price IS NOT NULL AND p.original_price > p.price`);
+  }
+  if (featured === 'true') {
+    conditions.push(`p.is_featured = true`);
+  }
+  if (tag && String(tag).trim()) {
+    conditions.push(`LOWER(p.tag) = LOWER($${idx++})`);
+    values.push(String(tag).trim());
+  }
+
+  const sortMap: Record<string, string> = {
+    price_asc: 'p.price ASC',
+    price_desc: 'p.price DESC',
+    rating: 'p.rating DESC, p.reviews_count DESC',
+    newest: 'p.created_at DESC',
+    discount: 'COALESCE((p.original_price - p.price) / NULLIF(p.original_price, 0), 0) DESC',
+    created_at: 'p.created_at DESC',
+  };
+  const orderBy = sortMap[sort as string] ?? 'p.created_at DESC';
+  const where = conditions.join(' AND ');
+
+  const [data, count] = await Promise.all([
+    db.query(
+      `SELECT p.*,
+         s.name as shop_name,
+         s.city as shop_city,
+         s.distance_label as store_distance,
+         s.has_delivery,
+         s.has_pickup,
+         s.rating as shop_rating,
+         s.photo_url as shop_photo,
+         c.name as category_name,
+         c.slug as category_slug,
+         CASE
+           WHEN p.original_price IS NOT NULL AND p.original_price > p.price
+           THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
+           ELSE 0
+         END as discount_percentage
+       FROM products p
+       LEFT JOIN shops s ON s.id = p.shop_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE ${where}
+       ORDER BY ${orderBy}
+       LIMIT $${idx} OFFSET $${idx + 1}`,
+      [...values, limit, offset]
+    ),
+    db.query(
+      `SELECT COUNT(*)
+       FROM products p
+       LEFT JOIN shops s ON s.id = p.shop_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE ${where}`,
+      values
+    ),
+  ]);
+
+  return {
+    products: data.rows,
+    meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit),
+  };
+}
+
+export async function getTrending(query: Request['query'] = {}) {
+  const category = query.category ? String(query.category) : '';
+  const cacheKey = `products:trending:${category || 'all'}`;
+  const cached = await cacheGet<unknown[]>(cacheKey);
+  if (cached) return cached;
+
+  const values: unknown[] = [];
+  let catFilter = '';
+  if (category && category !== 'all') {
+    catFilter = `AND (LOWER(c.slug) = LOWER($1) OR LOWER(c.name) = LOWER($1))`;
+    values.push(category);
+  }
+
+  const result = await db.query(
+    `SELECT p.*,
+       s.name as shop_name,
+       s.city as shop_city,
+       s.distance_label as store_distance,
+       s.has_delivery,
+       s.has_pickup,
+       c.name as category_name,
+       c.slug as category_slug,
+       CASE
+         WHEN p.original_price IS NOT NULL AND p.original_price > p.price
+         THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
+         ELSE 0
+       END as discount_percentage
+     FROM products p
+     LEFT JOIN shops s ON s.id = p.shop_id
+     LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.is_active = true AND p.in_stock = true AND p.status != 'draft' ${catFilter}
+     ORDER BY p.is_featured DESC, (p.rating * GREATEST(p.reviews_count, 1)) DESC
+     LIMIT 12`,
+    values
+  );
+
+  await cacheSet(cacheKey, result.rows, 300);
+  return result.rows;
+}
+
+export async function getDeals(query: Request['query'] = {}) {
+  const category = query.category ? String(query.category) : '';
+  const limit = Math.min(50, Math.max(1, parseInt(String(query.limit ?? '20'), 10) || 20));
+  const cacheKey = `products:deals:${category || 'all'}:${limit}`;
+  const cached = await cacheGet<unknown[]>(cacheKey);
+  if (cached) return cached;
+
+  const values: unknown[] = [];
+  let catFilter = '';
+  if (category && category !== 'all') {
+    catFilter = `AND (LOWER(c.slug) = LOWER($1) OR LOWER(c.name) = LOWER($1))`;
+    values.push(category);
+  }
+
+  const result = await db.query(
+    `SELECT p.*,
+       s.name as shop_name,
+       s.city as shop_city,
+       s.distance_label as store_distance,
+       s.has_delivery,
+       s.has_pickup,
+       c.name as category_name,
+       c.slug as category_slug,
+       ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int as discount_percentage,
+       GREATEST(30, COALESCE(EXTRACT(EPOCH FROM (p.deal_expires_at - NOW()))::int / 60, 240)) as expires_in_minutes
+     FROM products p
+     LEFT JOIN shops s ON s.id = p.shop_id
+     LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.is_active = true
+       AND p.in_stock = true
+       AND p.status != 'draft'
+       AND p.original_price IS NOT NULL
+       AND p.original_price > p.price
+       ${catFilter}
+     ORDER BY discount_percentage DESC, p.rating DESC
+     LIMIT $${values.length + 1}`,
+    [...values, limit]
+  );
+
+  await cacheSet(cacheKey, result.rows, 300);
+  return result.rows;
+}
+
+export async function getProduct(productId: string) {
+  let result;
+  if (UUID_REGEX.test(productId)) {
+    result = await db.query(
+      `SELECT p.*,
+         s.name as shop_name,
+         s.id as shop_id,
+         s.address as shop_address,
+         s.city as shop_city,
+         s.phone as shop_phone,
+         s.rating as shop_rating,
+         s.reviews_count as shop_reviews_count,
+         s.distance_label as store_distance,
+         s.open_time as shop_open_time,
+         s.close_time as shop_close_time,
+         s.has_delivery,
+         s.has_pickup,
+         s.photo_url as shop_photo,
+         c.name as category_name,
+         c.slug as category_slug,
+         CASE
+           WHEN p.original_price IS NOT NULL AND p.original_price > p.price
+           THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
+           ELSE 0
+         END as discount_percentage
+       FROM products p
+       LEFT JOIN shops s ON s.id = p.shop_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE p.id = $1 AND p.is_active = true`,
+      [productId]
+    );
+  } else {
+    result = await db.query(
+      `SELECT p.*,
+         s.name as shop_name,
+         s.id as shop_id,
+         s.address as shop_address,
+         s.city as shop_city,
+         s.phone as shop_phone,
+         s.rating as shop_rating,
+         s.reviews_count as shop_reviews_count,
+         s.distance_label as store_distance,
+         s.open_time as shop_open_time,
+         s.close_time as shop_close_time,
+         s.has_delivery,
+         s.has_pickup,
+         s.photo_url as shop_photo,
+         c.name as category_name,
+         c.slug as category_slug,
+         CASE
+           WHEN p.original_price IS NOT NULL AND p.original_price > p.price
+           THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
+           ELSE 0
+         END as discount_percentage
+       FROM products p
+       LEFT JOIN shops s ON s.id = p.shop_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE p.sku = $1 AND p.is_active = true`,
+      [productId]
+    );
+  }
+
+  if (!result.rowCount) {
+    throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found');
+  }
+
+  const product = result.rows[0] as { id: string; shop_id: string };
+
+  const [reviewsRes, moreRes] = await Promise.all([
+    db.query(
+      `SELECT r.*, u.name as user_name, u.avatar_url
+       FROM reviews r
+       JOIN users u ON u.id = r.user_id
+       WHERE r.product_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 20`,
+      [product.id]
+    ),
+    db.query(
+      `SELECT p.*, s.name as shop_name, c.name as category_name
+       FROM products p
+       LEFT JOIN shops s ON s.id = p.shop_id
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE p.shop_id = $1 AND p.id != $2 AND p.is_active = true AND p.status != 'draft'
+       ORDER BY p.rating DESC, p.created_at DESC
+       LIMIT 4`,
+      [product.shop_id, product.id]
+    ),
+  ]);
+
+  return {
+    ...product,
+    reviews: reviewsRes.rows,
+    more_from_seller: moreRes.rows,
+  };
+}
+
+export async function addProductReview(
+  productId: string,
+  userId: string,
+  data: { rating: number; title?: string; comment: string }
+) {
+  const prodRes = await db.query('SELECT id, shop_id FROM products WHERE id = $1 AND is_active = true', [productId]);
+  if (!prodRes.rowCount) throw new AppError(404, 'PRODUCT_NOT_FOUND', 'Product not found');
+  const prod = prodRes.rows[0] as { id: string; shop_id: string };
+
+  const rating = Math.min(5, Math.max(1, Math.round(Number(data.rating) || 5)));
+
+  const inserted = await db.query(
+    `INSERT INTO reviews (user_id, shop_id, product_id, rating, title, comment, is_verified_purchase)
+     VALUES ($1, $2, $3, $4, $5, $6, true)
+     RETURNING *`,
+    [userId, prod.shop_id, prod.id, rating, data.title ?? null, data.comment]
+  );
+
+  // Recalculate product rating and reviews_count
+  await db.query(
+    `UPDATE products
+     SET rating = COALESCE((SELECT ROUND(AVG(rating)::numeric, 2) FROM reviews WHERE product_id = $1), rating),
+         reviews_count = (SELECT COUNT(*)::int FROM reviews WHERE product_id = $1)
+     WHERE id = $1`,
+    [prod.id]
+  );
+
+  await invalidateProductCaches();
+  return inserted.rows[0];
+}
+
+export async function createProduct(sellerId: string, data: Record<string, unknown>) {
+  const shopResult = await db.query(
+    'SELECT id, status FROM shops WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 1',
+    [sellerId]
+  );
+  if (!shopResult.rowCount) {
+    throw new AppError(403, 'SHOP_NOT_FOUND', 'Register a shop first before adding products');
+  }
+  const shop = shopResult.rows[0] as { id: string; status: string };
+  if (shop.status !== 'approved') {
+    throw new AppError(403, 'SHOP_NOT_APPROVED', 'Your shop must be approved before adding products');
+  }
+
+  let categoryId = (data.category_id as string | undefined) ?? null;
+  if (!categoryId && data.category) {
+    const catRes = await db.query(
+      'SELECT id FROM categories WHERE LOWER(slug) = LOWER($1) OR LOWER(name) = LOWER($1) LIMIT 1',
+      [String(data.category)]
+    );
+    categoryId = (catRes.rows[0]?.id as string | undefined) ?? null;
+  }
+
+  const stockCount = Number(data.stock_count ?? 0);
+  const statusInput = (data.status as string | undefined) ?? (stockCount === 0 ? 'out_of_stock' : stockCount <= 3 ? 'low_stock' : 'active');
+  const isActive = statusInput === 'draft' ? false : (data.is_active !== undefined ? Boolean(data.is_active) : true);
+
+  const result = await db.query(
+    `INSERT INTO products (
+       shop_id, name, description, price, original_price, category_id,
+       stock_count, in_stock, images, features, tag, sku, brand, status,
+       variants, specs, fulfillment, is_featured, delivery_eta, is_active
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18,$19,$20)
+     RETURNING *`,
+    [
+      shop.id,
+      data.name,
+      data.description ?? null,
+      Number(data.price),
+      data.original_price !== undefined && data.original_price !== null ? Number(data.original_price) : null,
+      categoryId,
+      stockCount,
+      stockCount > 0,
+      Array.isArray(data.images) ? data.images : [],
+      Array.isArray(data.features) ? data.features : [],
+      data.tag ?? null,
+      data.sku ?? `BZ-${Date.now().toString().slice(-6)}`,
+      data.brand ?? null,
+      statusInput,
+      JSON.stringify(data.variants ?? []),
+      JSON.stringify(data.specs ?? {}),
+      JSON.stringify(data.fulfillment ?? { homeDelivery: true, storePickup: true, cod: true, returns: true }),
+      Boolean(data.is_featured ?? false),
+      data.delivery_eta ?? '30-45 mins',
+      isActive,
+    ]
+  );
+
+  await invalidateProductCaches();
+  return result.rows[0];
+}
+
+export async function updateProduct(productId: string, sellerId: string, data: Record<string, unknown>) {
+  const existing = await db.query(
+    'SELECT p.id FROM products p JOIN shops s ON s.id = p.shop_id WHERE p.id = $1 AND s.owner_id = $2',
+    [productId, sellerId]
+  );
+  if (!existing.rowCount) throw new AppError(404, 'NOT_FOUND', 'Product not found or not yours');
+
+  const jsonFields = new Set(['variants', 'specs', 'fulfillment']);
+  const allowed = [
+    'name', 'description', 'price', 'original_price', 'category_id',
+    'stock_count', 'in_stock', 'images', 'features', 'tag', 'sku',
+    'brand', 'status', 'variants', 'specs', 'fulfillment', 'is_featured',
+    'delivery_eta', 'is_active',
+  ];
+
+  // Auto-sync in_stock and status when stock_count changes
+  if (data.stock_count !== undefined && data.in_stock === undefined) {
+    const qty = Number(data.stock_count);
+    data.in_stock = qty > 0;
+    if (data.status === undefined) {
+      data.status = qty <= 0 ? 'out_of_stock' : qty <= 3 ? 'low_stock' : 'active';
+    }
+  }
+
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  let i = 1;
+  for (const key of allowed) {
+    if (data[key] !== undefined) {
+      if (jsonFields.has(key)) {
+        fields.push(`${key} = $${i++}::jsonb`);
+        values.push(JSON.stringify(data[key]));
+      } else {
+        fields.push(`${key} = $${i++}`);
+        values.push(data[key]);
+      }
+    }
+  }
+
+  if (!fields.length) throw new AppError(400, 'NO_FIELDS', 'Nothing to update');
+  values.push(productId);
+  const result = await db.query(
+    `UPDATE products SET ${fields.join(', ')} WHERE id = $${i} RETURNING *`,
+    values
+  );
+
+  await invalidateProductCaches();
+  return result.rows[0];
+}
+
+export async function deleteProduct(productId: string, sellerId: string) {
+  const result = await db.query(
+    'UPDATE products SET is_active = false, status = $3 FROM shops WHERE products.shop_id = shops.id AND products.id = $1 AND shops.owner_id = $2 RETURNING products.id',
+    [productId, sellerId, 'draft']
+  );
+  if (!result.rowCount) throw new AppError(404, 'NOT_FOUND', 'Product not found or not yours');
+  await invalidateProductCaches();
+}
+
+async function invalidateProductCaches(): Promise<void> {
+  await Promise.all([
+    cacheDel('products:trending:all'),
+    cacheDel('products:deals:all:20'),
+    cacheDel('products:deals:all:10'),
+  ]);
+}

@@ -1,4 +1,41 @@
 'use client';
+import { useSellerOrders, useUpdateSellerOrderStatus } from '@/lib/hooks/useSeller';
+import { useAuthStore } from '@/lib/store/authStore';
+import type { Order } from '@/lib/api/types';
+
+function mapOrderStatusToTab(status: Order['status']): 'new' | 'preparing' | 'ready' | 'out_for_delivery' | 'completed' | 'cancelled' {
+  switch (status) {
+    case 'confirmed':
+      return 'preparing';
+    case 'packed':
+    case 'shipped':
+      return 'ready';
+    case 'out_for_delivery':
+      return 'out_for_delivery';
+    case 'delivered':
+      return 'completed';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return 'new';
+  }
+}
+
+function getNextBackendStatus(current: string): string {
+  switch (current) {
+    case 'placed':
+      return 'confirmed';
+    case 'confirmed':
+      return 'packed';
+    case 'packed':
+    case 'shipped':
+      return 'out_for_delivery';
+    case 'out_for_delivery':
+      return 'delivered';
+    default:
+      return 'confirmed';
+  }
+}
 
 import React, { useState } from 'react';
 import {
@@ -183,38 +220,144 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
   const [searchQuery, setSearchQuery] = useState('');
   const [timeFilter, setTimeFilter] = useState('Today');
   const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
-  const filterTabs: { key: OrderStatusTab; label: string; count?: number }[] = [
-    { key: 'new', label: 'New', count: 4 },
-    { key: 'preparing', label: 'Preparing', count: 3 },
-    { key: 'ready', label: 'Ready', count: 2 },
-    { key: 'out_for_delivery', label: 'Out for delivery', count: 1 },
-    { key: 'completed', label: 'Completed', count: 16 },
-    { key: 'cancelled', label: 'Cancelled' },
-  ];
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: sellerOrdersData } = useSellerOrders();
+  const updateStatusMutation = useUpdateSellerOrderStatus();
+
+  const rawStatusMap = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const o of sellerOrdersData?.orders ?? []) {
+      map[o.id] = o.status;
+    }
+    return map;
+  }, [sellerOrdersData]);
+
+  React.useEffect(() => {
+    if (!isAuthenticated || !sellerOrdersData?.orders) return;
+    const mapped: SellerOrderSummary[] = sellerOrdersData.orders.map((o: Order) => {
+      const subtotal = Number(o.subtotal ?? o.total ?? 0);
+      const deliveryFee = Number(o.delivery_charge ?? 0);
+      const commAmt = Math.round(subtotal * 0.08 * 100) / 100;
+      const commGst = Math.round(commAmt * 0.18 * 100) / 100;
+      const net = Math.max(0, Math.round((subtotal - commAmt - commGst) * 100) / 100);
+      const addr = o.address_snapshot as Record<string, unknown> | undefined;
+      const formattedAddress = addr
+        ? [addr.address_line, addr.area, addr.city, addr.pincode].filter(Boolean).join(', ')
+        : 'Local pickup / address on file';
+      const payMethodRaw = (o.payment_method || 'UPI').toUpperCase();
+      const paymentMethod: 'UPI' | 'Card' | 'COD' =
+        payMethodRaw === 'COD' ? 'COD' : payMethodRaw === 'CARD' ? 'Card' : 'UPI';
+
+      return {
+        id: o.id,
+        orderNumber: `#BZ-${o.id.slice(0, 6).toUpperCase()}`,
+        customerName: o.shopper_name || 'Bazaario Customer',
+        customerPhone: o.shopper_phone || '+91 98200 00000',
+        customerOrdersCount: 1,
+        customerAvatar:
+          'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80',
+        timeAgo: new Date(o.created_at).toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+        }),
+        fulfilmentType: addr ? 'delivery' : 'pickup',
+        paymentMethod,
+        itemCount: (o.items ?? []).reduce((sum, it) => sum + Number(it.quantity ?? 1), 0) || 1,
+        totalAmount: Number(o.total ?? subtotal),
+        status: mapOrderStatusToTab(o.status),
+        deliveryAddress: formattedAddress,
+        distanceKm: '1.2 KM',
+        items: (o.items ?? []).map((it) => ({
+          name: it.name,
+          sku: `SKU ${String(it.product_id || it.id).slice(0, 8).toUpperCase()}`,
+          variant: `Qty ${it.quantity}`,
+          quantity: Number(it.quantity ?? 1),
+          price: Number(it.price ?? 0),
+          image:
+            it.image_url ||
+            'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
+        })),
+        earnings: {
+          itemTotal: subtotal,
+          deliveryFee,
+          commissionAmount: commAmt,
+          commissionGst: commGst,
+          netReceived: net,
+        },
+        payoutDateText:
+          o.payment_status === 'paid' ? 'Included in weekly payout' : 'Settles upon delivery',
+        acceptRemainingSeconds: o.status === 'placed' ? 720 : 0,
+      };
+    });
+    setOrders(mapped);
+    if (mapped.length > 0 && !mapped.some((m) => m.id === selectedOrderId)) {
+      setSelectedOrderId(mapped[0].id);
+    }
+  }, [isAuthenticated, sellerOrdersData]);
+
+  const filterTabs: { key: OrderStatusTab; label: string; count?: number }[] = isAuthenticated
+    ? [
+        { key: 'new', label: 'New', count: orders.filter((o) => o.status === 'new').length },
+        { key: 'preparing', label: 'Preparing', count: orders.filter((o) => o.status === 'preparing').length },
+        { key: 'ready', label: 'Ready', count: orders.filter((o) => o.status === 'ready').length },
+        { key: 'out_for_delivery', label: 'Out for delivery', count: orders.filter((o) => o.status === 'out_for_delivery').length },
+        { key: 'completed', label: 'Completed', count: orders.filter((o) => o.status === 'completed').length },
+        { key: 'cancelled', label: 'Cancelled', count: orders.filter((o) => o.status === 'cancelled').length },
+      ]
+    : [
+        { key: 'new', label: 'New', count: 4 },
+        { key: 'preparing', label: 'Preparing', count: 3 },
+        { key: 'ready', label: 'Ready', count: 2 },
+        { key: 'out_for_delivery', label: 'Out for delivery', count: 1 },
+        { key: 'completed', label: 'Completed', count: 16 },
+        { key: 'cancelled', label: 'Cancelled' },
+      ];
 
   const handleSelectOrder = (id: string) => {
     setSelectedOrderId(id);
     setMobileView('detail');
   };
 
-  const handleAcceptOrder = (id: string) => {
+  const handleAcceptOrder = async (id: string) => {
+    const nextBackend = getNextBackendStatus(rawStatusMap[id] ?? 'placed');
     setOrders((prev) =>
-      prev.map((o) => (o.id === id ? { ...o, status: 'preparing' } : o))
+      prev.map((o) =>
+        o.id === id ? { ...o, status: mapOrderStatusToTab(nextBackend as Order['status']) } : o
+      )
     );
-    alert(`Order accepted! Sent to preparing queue.`);
+    if (isAuthenticated && /^[0-9a-f-]{36}$/i.test(id)) {
+      try {
+        await updateStatusMutation.mutateAsync({ orderId: id, status: nextBackend });
+        setStatusFeedback(`Order updated to ${nextBackend.replace(/_/g, ' ')}.`);
+      } catch (err) {
+        setStatusFeedback(err instanceof Error ? err.message : 'Failed to update order status');
+      }
+      return;
+    }
+    setStatusFeedback('Order accepted! Sent to preparing queue.');
   };
 
-  const handleRejectOrder = (id: string) => {
+  const handleRejectOrder = async (id: string) => {
     setOrders((prev) =>
       prev.map((o) => (o.id === id ? { ...o, status: 'cancelled' } : o))
     );
-    alert(`Order rejected.`);
+    if (isAuthenticated && /^[0-9a-f-]{36}$/i.test(id)) {
+      try {
+        await updateStatusMutation.mutateAsync({ orderId: id, status: 'cancelled' });
+        setStatusFeedback('Order cancelled.');
+      } catch (err) {
+        setStatusFeedback(err instanceof Error ? err.message : 'Failed to cancel order');
+      }
+      return;
+    }
+    setStatusFeedback('Order rejected.');
   };
 
   // Filtered orders
   const filteredOrders = orders.filter((o) => {
-    if (activeTab !== 'new' && o.status !== activeTab) return false;
+    if (o.status !== activeTab) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -226,10 +369,22 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
     return true;
   });
 
-  const selectedOrder = orders.find((o) => o.id === selectedOrderId) || orders[0];
+  const selectedOrder = filteredOrders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || orders[0];
 
   return (
     <div className={`space-y-6 select-none ${className}`}>
+      {statusFeedback && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center justify-between">
+          <span>{statusFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setStatusFeedback(null)}
+            className="text-emerald-700 hover:text-emerald-950 font-bold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* 1. Page Title & Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -237,7 +392,9 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
             Orders
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            26 orders today · ₹48,920 sales
+            {isAuthenticated
+              ? `${orders.length} orders · ₹${orders.reduce((s, o) => s + o.totalAmount, 0).toLocaleString('en-IN')} total`
+              : '26 orders today · ₹48,920 sales'}
           </p>
         </div>
 

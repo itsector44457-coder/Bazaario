@@ -1,52 +1,24 @@
 'use client';
 
 import React from 'react';
-import { X, Package, CheckCircle2, Clock, Truck, ArrowRight } from 'lucide-react';
+import { X, Package, CheckCircle2, Truck, ArrowRight, LogIn } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
+import { useOrders } from '@/lib/hooks/useOrders';
+import { useAuthStore } from '@/lib/store/authStore';
 
 interface OrdersModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const SAMPLE_ORDERS = [
-  {
-    id: 'ORD-98214',
-    date: 'Yesterday, 4:30 PM',
-    status: 'Out for Delivery',
-    expected: 'Arriving by 7:00 PM today',
-    total: 262.79,
-    items: [
-      {
-        name: 'AcousticPro Studio Noise-Cancelling Headphones',
-        quantity: 1,
-        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-      },
-      {
-        name: 'Botanical Soy Candle Trio',
-        quantity: 1,
-        image: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=400&q=80',
-      },
-    ],
-  },
-  {
-    id: 'ORD-98102',
-    date: '28 Oct 2026',
-    status: 'Delivered',
-    expected: 'Delivered to Rahul (Andheri West)',
-    total: 137.00,
-    items: [
-      {
-        name: 'Handcrafted Japanese Ceramic Matcha Tea Set',
-        quantity: 2,
-        image: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=400&q=80',
-      },
-    ],
-  },
-];
-
 export default function OrdersModal({ isOpen, onClose }: OrdersModalProps) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data, isLoading } = useOrders(1);
+
   if (!isOpen) return null;
+
+  const orders = data?.orders ?? [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -72,59 +44,113 @@ export default function OrdersModal({ isOpen, onClose }: OrdersModalProps) {
         </div>
 
         <div className="p-5 overflow-y-auto space-y-4">
-          {SAMPLE_ORDERS.map((order) => {
-            const isDelivered = order.status === 'Delivered';
-
-            return (
-              <div
-                key={order.id}
-                className="p-4 rounded-2xl border border-gray-100 bg-gray-50/40 space-y-3"
+          {!isAuthenticated ? (
+            <div className="py-10 text-center space-y-3">
+              <LogIn className="w-10 h-10 text-emerald-600 mx-auto" />
+              <p className="text-sm font-bold text-gray-900">Sign in to view your live orders</p>
+              <p className="text-xs text-gray-500">Track deliveries and order history synced to your account.</p>
+              <Link
+                href="/login"
+                onClick={onClose}
+                className="inline-flex items-center gap-2 bg-[#059669] text-white px-5 py-2.5 rounded-xl text-xs font-bold hover:bg-[#047857]"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-xs text-gray-900">{order.id}</span>
-                    <span className="text-gray-300">•</span>
-                    <span className="text-xs text-gray-500">{order.date}</span>
-                  </div>
-                  <span
-                    className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${
-                      isDelivered
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
-                    }`}
-                  >
-                    {isDelivered ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                    ) : (
-                      <Truck className="w-3.5 h-3.5 text-amber-600" />
-                    )}
-                    {order.status}
-                  </span>
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-gray-100">
-                  {order.items.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-3">
-                      <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-gray-200 shrink-0">
-                        <Image src={item.image} alt={item.name} fill className="object-cover" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-gray-800 truncate">{item.name}</p>
-                        <p className="text-[11px] text-gray-500">Qty: {item.quantity}</p>
-                      </div>
+                Sign In Now <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          ) : isLoading ? (
+            <div className="py-12 text-center text-xs text-gray-500">Loading your orders...</div>
+          ) : orders.length === 0 ? (
+            <div className="py-12 text-center space-y-2">
+              <Package className="w-10 h-10 text-gray-300 mx-auto" />
+              <p className="text-sm font-bold text-gray-800">No orders placed yet</p>
+              <p className="text-xs text-gray-400">Add local products to your cart and place your first order.</p>
+            </div>
+          ) : (
+            orders.map((order) => {
+              const isDelivered = order.status === 'delivered';
+              return (
+                <div
+                  key={order.id}
+                  className="p-4 rounded-2xl border border-gray-100 bg-gray-50/40 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-xs text-gray-900">
+                        #{order.id.slice(0, 8).toUpperCase()}
+                      </span>
+                      <span className="text-gray-300">•</span>
+                      <span className="text-xs text-gray-500">
+                        {new Date(order.created_at).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                        })}
+                      </span>
                     </div>
-                  ))}
-                </div>
+                    <span
+                      className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${
+                        isDelivered ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {isDelivered ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Truck className="w-3.5 h-3.5 text-amber-600" />
+                      )}
+                      <span className="capitalize">{order.status.replace(/_/g, ' ')}</span>
+                    </span>
+                  </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
-                  <span className="text-gray-500">{order.expected}</span>
-                  <span className="font-bold text-gray-900 text-sm">
-                    Total: ₹{order.total.toFixed(2)}
-                  </span>
+                  <div className="space-y-2">
+                    {(order.items ?? []).map((item) => (
+                      <div key={item.id} className="flex items-center gap-3">
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-gray-100 shrink-0">
+                          <Image
+                            src={
+                              item.image_url ||
+                              'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80'
+                            }
+                            alt={item.name}
+                            fill
+                            className="object-cover"
+                          />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-gray-800 truncate">{item.name}</p>
+                          <p className="text-[11px] text-gray-400">
+                            Qty: {item.quantity} · ₹{Number(item.price).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+                    <span className="text-xs font-bold text-gray-900">
+                      Total: ₹{Number(order.total).toLocaleString('en-IN')}
+                    </span>
+                    <Link
+                      href={`/order-tracking?id=${order.id}`}
+                      onClick={onClose}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline"
+                    >
+                      Track Order <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
+        </div>
+
+        <div className="p-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between">
+          <span className="text-xs text-gray-500">Full order history & invoices</span>
+          <Link
+            href="/orders"
+            onClick={onClose}
+            className="text-xs font-bold text-[#059669] hover:underline flex items-center gap-1"
+          >
+            View All Orders <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
       </div>
     </div>

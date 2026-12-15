@@ -1,7 +1,9 @@
+
 'use client';
 
 import React, { useState } from 'react';
 import Image from 'next/image';
+
 import {
   MapPin,
   CheckCircle2,
@@ -11,6 +13,12 @@ import {
   Navigation,
   UserPlus,
   Check,
+  Star,
+  Package,
+  Users,
+  Clock,
+  ShieldCheck,
+  ArrowUpRight,
 } from 'lucide-react';
 
 interface ShopProfileHeaderProps {
@@ -31,6 +39,8 @@ interface ShopProfileHeaderProps {
   onWhatsApp?: () => void;
   onCall?: () => void;
   onGetDirections?: () => void;
+  onFollowToggle?: (following: boolean) => void;
+  initialFollowing?: boolean;
   className?: string;
 }
 
@@ -52,157 +62,544 @@ export default function ShopProfileHeader({
   onWhatsApp,
   onCall,
   onGetDirections,
+  onFollowToggle,
+  initialFollowing = false,
   className = '',
 }: ShopProfileHeaderProps) {
-  const [isFollowing, setIsFollowing] = useState(false);
+
+  const [isFollowing, setIsFollowing] =
+    useState(initialFollowing);
+
+  const handleFollow = () => {
+    const nextState = !isFollowing;
+
+    setIsFollowing(nextState);
+    onFollowToggle?.(nextState);
+  };
 
   return (
-    <div className={`w-full relative select-none ${className}`}>
-      {/* 1. Cover Image */}
-      <div className="relative w-full h-48 sm:h-64 md:h-72 rounded-3xl overflow-hidden shadow-2xs border border-gray-100">
+    <section
+      className={`relative w-full ${className}`}
+      aria-label={`${shopName} shop profile`}
+    >
+      {/* ================================= */}
+      {/* 1. PREMIUM COVER IMAGE */}
+      {/* ================================= */}
+
+      <div className="
+        group relative h-[190px]
+        overflow-hidden rounded-2xl
+        border border-slate-200
+        bg-slate-100 shadow-sm
+        sm:h-[260px]
+        lg:h-[300px]
+        lg:rounded-[28px]
+      ">
         <Image
           src={coverImage}
-          alt={shopName}
+          alt={`${shopName} storefront`}
           fill
           priority
-          className="object-cover"
+          sizes="(max-width: 768px) 100vw, 1400px"
+          className="
+            object-cover
+            transition-transform duration-1000
+            group-hover:scale-[1.03]
+          "
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/10" />
 
-        {/* Floating Open Status Badge Top-Right */}
-        <div className="absolute top-4 right-4 bg-white/95 backdrop-blur-xs text-gray-900 text-xs font-bold px-3 py-1.5 rounded-full shadow-sm flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse" />
-          <span>{openStatusText}</span>
+        {/* IMAGE OVERLAY */}
+        <div className="
+          absolute inset-0
+          bg-gradient-to-t
+          from-slate-950/65
+          via-slate-950/10
+          to-slate-950/20
+        " />
+
+        {/* COVER TOP BADGES */}
+        <div className="
+          absolute left-3 right-3 top-3
+          flex items-center justify-between
+          sm:left-5 sm:right-5 sm:top-5
+        ">
+
+          {/* VERIFIED */}
+          {isVerified && (
+            <div className="
+              flex items-center gap-1.5
+              rounded-full border border-white/30
+              bg-white/90 px-3 py-1.5
+              text-[10px] font-extrabold
+              text-emerald-800 shadow-lg
+              backdrop-blur-xl sm:text-xs
+            ">
+              <ShieldCheck size={14} />
+              Verified Store
+            </div>
+          )}
+
+          {/* OPEN STATUS */}
+          <div className="
+            ml-auto flex items-center gap-2
+            rounded-full border border-white/30
+            bg-white/95 px-3 py-1.5
+            text-[10px] font-bold
+            text-slate-900 shadow-lg
+            backdrop-blur-xl sm:text-xs
+          ">
+            <span className="
+              relative flex h-2 w-2
+            ">
+              <span className="
+                absolute inline-flex h-full w-full
+                animate-ping rounded-full
+                bg-emerald-400 opacity-60
+              " />
+              <span className="
+                relative inline-flex h-2 w-2
+                rounded-full bg-emerald-600
+              " />
+            </span>
+
+            {openStatusText}
+          </div>
+        </div>
+
+        {/* COVER BOTTOM TEXT */}
+        <div className="
+          absolute bottom-5 left-4
+          max-w-[80%] text-white
+          sm:bottom-7 sm:left-7
+        ">
+          <p className="
+            mb-1 text-[10px] font-bold
+            uppercase tracking-[0.2em]
+            text-white/80 sm:text-xs
+          ">
+            Discover local shopping
+          </p>
+
+          <h2 className="
+            text-xl font-black
+            tracking-tight sm:text-2xl
+            lg:text-3xl
+          ">
+            Your neighbourhood store
+          </h2>
         </div>
       </div>
 
-      {/* 2. Floating Shop Info Card */}
-      <div className="relative -mt-14 sm:-mt-16 mx-3 sm:mx-6 bg-white rounded-3xl border border-gray-100 shadow-md p-4 sm:p-6 z-10">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          {/* Left: Avatar + Title & Stats */}
-          <div className="flex items-start gap-4">
-            {/* Square Green Avatar */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#064e3b] text-white flex items-center justify-center font-black text-xl sm:text-2xl shadow-sm shrink-0 tracking-wider">
+      {/* ================================= */}
+      {/* 2. SHOP PROFILE CARD */}
+      {/* ================================= */}
+
+      <div className="
+        relative z-10
+        -mt-8 mx-2
+        rounded-2xl border border-slate-200/80
+        bg-white p-4
+        shadow-xl shadow-slate-900/5
+        sm:-mt-12 sm:mx-5 sm:rounded-3xl
+        sm:p-6
+        lg:-mt-14 lg:mx-8
+        lg:p-7
+      ">
+
+        <div className="
+          flex flex-col gap-5
+          xl:flex-row xl:items-center
+          xl:justify-between
+        ">
+
+          {/* ================================= */}
+          {/* LEFT: SHOP IDENTITY */}
+          {/* ================================= */}
+
+          <div className="
+            flex min-w-0 items-start gap-3
+            sm:gap-5
+          ">
+
+            {/* SHOP AVATAR */}
+            <div className="
+              relative flex h-[66px] w-[66px]
+              shrink-0 items-center
+              justify-center rounded-2xl
+              border-4 border-white
+              bg-gradient-to-br
+              from-emerald-700 to-emerald-950
+              text-xl font-black
+              tracking-wider text-white
+              shadow-lg shadow-emerald-900/20
+              sm:h-[88px] sm:w-[88px]
+              sm:rounded-[22px] sm:text-2xl
+            ">
               {avatarText}
+
+              {isVerified && (
+                <span className="
+                  absolute -bottom-1 -right-1
+                  flex h-6 w-6 items-center
+                  justify-center rounded-full
+                  border-[3px] border-white
+                  bg-emerald-600 text-white
+                ">
+                  <Check size={12} strokeWidth={3} />
+                </span>
+              )}
             </div>
 
-            <div className="space-y-1.5 min-w-0">
-              {/* Name & Badges */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-extrabold text-gray-950 tracking-tight">
+            {/* SHOP DETAILS */}
+            <div className="min-w-0 flex-1 space-y-2">
+
+              {/* NAME AND BADGES */}
+              <div className="
+                flex flex-wrap items-center gap-2
+              ">
+                <h1 className="
+                  text-xl font-black
+                  leading-tight tracking-tight
+                  text-slate-950
+                  sm:text-2xl lg:text-3xl
+                ">
                   {shopName}
                 </h1>
-                {isVerified && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#059669] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
-                    <span>Verified Seller</span>
-                  </span>
-                )}
+
                 {isTopRated && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/60">
-                    <Award className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Top Rated</span>
+                  <span className="
+                    inline-flex items-center gap-1
+                    rounded-lg border border-amber-200
+                    bg-amber-50 px-2 py-1
+                    text-[10px] font-extrabold
+                    text-amber-800
+                  ">
+                    <Award size={13} />
+                    Top Rated
                   </span>
                 )}
               </div>
 
-              {/* Address */}
-              <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
-                <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                <span className="truncate">
-                  {address} · {distance}
+              {/* ADDRESS */}
+              <div className="
+                flex min-w-0 items-start gap-1.5
+                text-xs leading-5 text-slate-500
+                sm:text-sm
+              ">
+                <MapPin
+                  size={15}
+                  className="
+                    mt-0.5 shrink-0
+                    text-emerald-600
+                  "
+                />
+
+                <span className="min-w-0">
+                  {address}
+                  <span className="
+                    mx-1 font-bold text-slate-300
+                  ">
+                    ·
+                  </span>
+                  <span className="
+                    font-bold text-emerald-700
+                  ">
+                    {distance}
+                  </span>
                 </span>
               </div>
 
-              {/* Stats Row */}
-              <div className="flex items-center gap-3 text-xs text-gray-600 font-medium flex-wrap pt-0.5">
-                <span className="font-bold text-gray-900">
-                  {rating}★ <span className="font-normal text-gray-500">({reviewsCount})</span>
-                </span>
-                <span>·</span>
-                <span>
-                  <strong className="text-gray-900">{productsCount}</strong> products
-                </span>
-                <span>·</span>
-                <span>
-                  <strong className="text-gray-900">{followersCount}</strong>
-                </span>
-                <span>·</span>
-                <span>
-                  <strong className="text-gray-900">{responseRate}</strong>
-                </span>
+              {/* SHOP STATISTICS */}
+              <div className="
+                flex flex-wrap items-center
+                gap-x-3 gap-y-2 pt-1
+              ">
+
+                {/* RATING */}
+                <div className="flex items-center gap-1.5">
+                  <Star
+                    size={15}
+                    className="
+                      fill-amber-400
+                      text-amber-400
+                    "
+                  />
+
+                  <span className="
+                    text-xs font-black
+                    text-slate-900
+                  ">
+                    {Number.isFinite(rating)
+                      ? rating.toFixed(1)
+                      : '0.0'}
+                  </span>
+
+                  <span className="
+                    text-[11px] font-medium
+                    text-slate-400
+                  ">
+                    ({reviewsCount})
+                  </span>
+                </div>
+
+                <span className="
+                  hidden h-4 w-px
+                  bg-slate-200 sm:block
+                " />
+
+                {/* PRODUCTS */}
+                <div className="
+                  flex items-center gap-1.5
+                  text-xs text-slate-600
+                ">
+                  <Package
+                    size={14}
+                    className="text-slate-400"
+                  />
+                  <strong className="text-slate-900">
+                    {productsCount}
+                  </strong>
+                  Products
+                </div>
+
+                <span className="
+                  hidden h-4 w-px
+                  bg-slate-200 sm:block
+                " />
+
+                {/* FOLLOWERS */}
+                <div className="
+                  flex items-center gap-1.5
+                  text-xs text-slate-600
+                ">
+                  <Users
+                    size={14}
+                    className="text-slate-400"
+                  />
+                  <strong className="text-slate-900">
+                    {followersCount}
+                  </strong>
+                </div>
+
+                <span className="
+                  hidden h-4 w-px
+                  bg-slate-200 sm:block
+                " />
+
+                {/* RESPONSE RATE */}
+                <div className="
+                  flex items-center gap-1.5
+                  text-xs text-slate-600
+                ">
+                  <Clock
+                    size={14}
+                    className="text-emerald-600"
+                  />
+                  <strong className="text-emerald-700">
+                    {responseRate}
+                  </strong>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Right: Contact Actions */}
-          <div className="flex items-center gap-2 self-start lg:self-center flex-wrap">
-            {/* Chat button */}
+          {/* ================================= */}
+          {/* RIGHT: CONTACT ACTIONS */}
+          {/* ================================= */}
+
+          <div className="
+            flex flex-wrap items-center gap-2
+            border-t border-slate-100 pt-4
+            xl:justify-end
+            xl:border-0 xl:pt-0
+          ">
+
+            {/* CHAT */}
             <button
               type="button"
-              onClick={onChat || (() => alert('Opening live chat with Sharma Electronics...'))}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#084c37] hover:bg-[#063f2e] active:scale-95 text-white font-bold text-xs sm:text-sm shadow-xs transition cursor-pointer"
+              onClick={onChat}
+              disabled={!onChat}
+              className="
+                inline-flex h-10 flex-1
+                items-center justify-center gap-2
+                rounded-xl bg-emerald-800
+                px-4 text-xs font-bold text-white
+                shadow-md shadow-emerald-900/10
+                transition-all duration-200
+                hover:bg-emerald-900
+                active:scale-95
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                sm:flex-none sm:text-sm
+              "
             >
-              <MessageSquare className="w-4 h-4" />
-              <span>Chat</span>
+              <MessageSquare size={16} />
+              Chat
             </button>
 
-            {/* WhatsApp button */}
+            {/* WHATSAPP */}
             <button
               type="button"
-              onClick={onWhatsApp || (() => alert('Redirecting to WhatsApp...'))}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#e6f4ea] hover:bg-[#d4edd9] active:scale-95 text-[#065f46] font-bold text-xs sm:text-sm transition cursor-pointer"
+              onClick={onWhatsApp}
+              disabled={!onWhatsApp}
+              className="
+                inline-flex h-10 flex-1
+                items-center justify-center gap-2
+                rounded-xl border border-emerald-200
+                bg-emerald-50 px-3.5
+                text-xs font-bold text-emerald-800
+                transition-all duration-200
+                hover:bg-emerald-100
+                active:scale-95
+                disabled:cursor-not-allowed
+                disabled:opacity-50
+                sm:flex-none sm:text-sm
+              "
             >
-              <span className="text-sm">💬</span>
-              <span>WhatsApp</span>
+              <MessageSquare size={16} />
+              WhatsApp
             </button>
 
-            {/* Phone button */}
+            {/* CALL */}
             <button
               type="button"
-              onClick={onCall || (() => alert('Calling +91 98201 44518...'))}
-              className="p-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 active:scale-95 text-gray-700 transition cursor-pointer shadow-2xs"
+              onClick={onCall}
+              disabled={!onCall}
               aria-label="Call shop"
+              title="Call shop"
+              className="
+                flex h-10 w-10 shrink-0
+                items-center justify-center
+                rounded-xl border border-slate-200
+                bg-white text-slate-600
+                transition-all duration-200
+                hover:border-emerald-300
+                hover:bg-emerald-50
+                hover:text-emerald-700
+                active:scale-95
+                disabled:cursor-not-allowed
+                disabled:opacity-40
+              "
             >
-              <Phone className="w-4 h-4 text-gray-600" />
+              <Phone size={17} />
             </button>
 
-            {/* Navigation button */}
+            {/* DIRECTIONS */}
             <button
               type="button"
-              onClick={onGetDirections || (() => alert('Opening Google Maps directions...'))}
-              className="p-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 active:scale-95 text-gray-700 transition cursor-pointer shadow-2xs"
+              onClick={onGetDirections}
+              disabled={!onGetDirections}
               aria-label="Get directions"
+              title="Get directions"
+              className="
+                flex h-10 w-10 shrink-0
+                items-center justify-center
+                rounded-xl border border-slate-200
+                bg-white text-emerald-700
+                transition-all duration-200
+                hover:border-emerald-300
+                hover:bg-emerald-50
+                active:scale-95
+                disabled:cursor-not-allowed
+                disabled:opacity-40
+              "
             >
-              <Navigation className="w-4 h-4 text-emerald-700" />
+              <Navigation size={17} />
             </button>
 
-            {/* Follow button */}
+            {/* FOLLOW */}
             <button
               type="button"
-              onClick={() => setIsFollowing(!isFollowing)}
-              className={`flex items-center gap-1 px-4 py-2 rounded-xl border font-bold text-xs sm:text-sm transition cursor-pointer active:scale-95 shadow-2xs ${
-                isFollowing
-                  ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
-                  : 'bg-white border-gray-300 text-gray-800 hover:border-gray-400'
-              }`}
+              onClick={handleFollow}
+              aria-pressed={isFollowing}
+              className={`
+                inline-flex h-10 flex-1
+                items-center justify-center gap-2
+                rounded-xl border px-4
+                text-xs font-bold
+                transition-all duration-300
+                active:scale-95
+                sm:flex-none sm:text-sm
+                ${
+                  isFollowing
+                    ? `
+                      border-emerald-200
+                      bg-emerald-50
+                      text-emerald-800
+                    `
+                    : `
+                      border-slate-200
+                      bg-white
+                      text-slate-700
+                      hover:border-emerald-300
+                      hover:bg-emerald-50
+                      hover:text-emerald-800
+                    `
+                }
+              `}
             >
               {isFollowing ? (
                 <>
-                  <Check className="w-4 h-4 text-emerald-600" />
-                  <span>Following</span>
+                  <Check size={16} />
+                  Following
                 </>
               ) : (
                 <>
-                  <UserPlus className="w-4 h-4 text-gray-600" />
-                  <span>+ Follow</span>
+                  <UserPlus size={16} />
+                  Follow
                 </>
               )}
             </button>
           </div>
         </div>
+
+        {/* BOTTOM TRUST INDICATORS */}
+        <div className="
+          mt-5 flex flex-wrap items-center
+          gap-x-5 gap-y-2
+          border-t border-slate-100 pt-4
+        ">
+          {isVerified && (
+            <div className="
+              flex items-center gap-1.5
+              text-[10px] font-semibold
+              text-slate-500 sm:text-xs
+            ">
+              <ShieldCheck
+                size={14}
+                className="text-emerald-600"
+              />
+              Trusted Local Seller
+            </div>
+          )}
+
+          {isTopRated && (
+            <div className="
+              flex items-center gap-1.5
+              text-[10px] font-semibold
+              text-slate-500 sm:text-xs
+            ">
+              <Award
+                size={14}
+                className="text-amber-500"
+              />
+              Highly Rated Store
+            </div>
+          )}
+
+          <div className="
+            flex items-center gap-1.5
+            text-[10px] font-semibold
+            text-slate-500 sm:text-xs
+          ">
+            <CheckCircle2
+              size={14}
+              className="text-emerald-600"
+            />
+            Local Shopping Experience
+          </div>
+        </div>
       </div>
-    </div>
+    </section>
   );
 }
-

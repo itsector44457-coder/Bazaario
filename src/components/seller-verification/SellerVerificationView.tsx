@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   Hourglass,
   Check,
@@ -16,6 +17,9 @@ import {
   Plus,
 } from 'lucide-react';
 import Logo from '@/components/navbar/Logo';
+import { useSellerSettings } from '@/lib/hooks/useSeller';
+import { useAuthStore } from '@/lib/store/authStore';
+import { uploadVerification } from '@/lib/api/seller';
 
 interface SellerVerificationViewProps {
   shopName?: string;
@@ -34,6 +38,50 @@ export default function SellerVerificationView({
   ownerName = 'Rajesh Sharma',
   className = '',
 }: SellerVerificationViewProps) {
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const authUser = useAuthStore((s) => s.user);
+  const { data: sellerShop } = useSellerSettings();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const displayShopName = sellerShop?.name || shopName;
+  const displayOwnerName = authUser?.name || sellerShop?.owner_name || ownerName;
+  const displayAppId = sellerShop?.id
+    ? `#APP-${sellerShop.id.slice(0, 6).toUpperCase()}`
+    : applicationId;
+  const displaySubmitted = sellerShop?.created_at
+    ? new Date(sellerShop.created_at).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : submittedTime;
+  const shopStatus = sellerShop?.status ?? 'pending';
+  const isApproved = shopStatus === 'approved';
+  const isRejected = shopStatus === 'rejected' || shopStatus === 'suspended';
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!isAuthenticated) {
+      setUploadStatus('Uploaded locally (sign in as seller to sync with server).');
+      return;
+    }
+    setIsUploading(true);
+    setUploadStatus(null);
+    try {
+      await uploadVerification('shop_front', file);
+      setUploadStatus('Shop front photo uploaded for verification.');
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   return (
     <div className={`space-y-5 select-none ${className}`}>
       {/* 1. Top Header */}
@@ -48,12 +96,15 @@ export default function SellerVerificationView({
 
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-bold text-gray-900 hidden sm:inline">
-              {ownerName}
+              {displayOwnerName}
             </span>
             <div className="w-8 h-8 rounded-full overflow-hidden relative border border-gray-200">
               <Image
-                src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=150&q=80"
-                alt={ownerName}
+                src={
+                  authUser?.avatar_url ||
+                  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=150&q=80'
+                }
+                alt={displayOwnerName}
                 fill
                 className="object-cover"
               />
@@ -66,19 +117,51 @@ export default function SellerVerificationView({
       <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
         {/* Left: Hourglass & Status Description */}
         <div className="flex items-start gap-4 sm:gap-5">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#fef3c7] text-[#b45309] flex items-center justify-center shrink-0 border border-amber-200/60 shadow-2xs">
-            <Hourglass className="w-7 h-7 stroke-[2]" />
+          <div
+            className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0 border shadow-2xs ${
+              isApproved
+                ? 'bg-emerald-50 text-[#059669] border-emerald-200'
+                : isRejected
+                  ? 'bg-red-50 text-red-600 border-red-200'
+                  : 'bg-[#fef3c7] text-[#b45309] border-amber-200/60'
+            }`}
+          >
+            {isApproved ? (
+              <Check className="w-7 h-7 stroke-[2.5]" />
+            ) : (
+              <Hourglass className="w-7 h-7 stroke-[2]" />
+            )}
           </div>
 
           <div className="space-y-1.5">
-            <div className="inline-block bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-md">
-              UNDER REVIEW
+            <div
+              className={`inline-block border text-[10px] font-extrabold px-2.5 py-0.5 rounded-md ${
+                isApproved
+                  ? 'bg-emerald-50 border-emerald-200 text-[#059669]'
+                  : isRejected
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-amber-50 border-amber-200/80 text-amber-800'
+              }`}
+            >
+              {isApproved ? 'APPROVED & LIVE' : isRejected ? 'ACTION REQUIRED' : 'UNDER REVIEW'}
             </div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-gray-950 tracking-tight">
-              Your shop application is being verified
+              {isApproved
+                ? 'Your shop is approved and live on Bazaario!'
+                : isRejected
+                  ? 'Your shop application needs updates'
+                  : 'Your shop application is being verified'}
             </h1>
             <p className="text-xs sm:text-sm text-gray-500 max-w-xl leading-relaxed">
-              Our team is checking <span className="font-semibold text-gray-700">{shopName}&apos;s</span> documents. You&apos;ll get an SMS & email once approved — usually within 24–48 hours.
+              {isApproved ? (
+                <>
+                  Congratulations! <span className="font-semibold text-gray-700">{displayShopName}</span> is live for nearby shoppers.
+                </>
+              ) : (
+                <>
+                  Our team is checking <span className="font-semibold text-gray-700">{displayShopName}&apos;s</span> documents. You&apos;ll get an SMS & email once approved — usually within 24–48 hours.
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -87,15 +170,15 @@ export default function SellerVerificationView({
         <div className="bg-[#f8faf9] border border-gray-100 rounded-2xl p-4 sm:p-5 shrink-0 min-w-[200px] space-y-2 text-xs">
           <div className="flex items-center justify-between gap-4">
             <span className="text-gray-400">Application</span>
-            <span className="font-bold text-gray-900">{applicationId}</span>
+            <span className="font-bold text-gray-900">{displayAppId}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
             <span className="text-gray-400">Submitted</span>
-            <span className="font-bold text-gray-900">{submittedTime}</span>
+            <span className="font-bold text-gray-900">{displaySubmitted}</span>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-400">Expected by</span>
-            <span className="font-bold text-gray-900">{expectedDate}</span>
+            <span className="text-gray-400">{isApproved ? 'Status' : 'Expected by'}</span>
+            <span className="font-bold text-gray-900">{isApproved ? 'Active' : expectedDate}</span>
           </div>
         </div>
       </div>
@@ -163,14 +246,27 @@ export default function SellerVerificationView({
               </div>
             </div>
 
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.pdf"
+              onChange={handlePhotoUpload}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={() => alert('Opening photo upload modal')}
-              className="bg-[#dc2626] hover:bg-[#b91c1c] active:scale-98 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs transition cursor-pointer shrink-0 self-start sm:self-center"
+              disabled={isUploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="bg-[#dc2626] hover:bg-[#b91c1c] active:scale-98 disabled:opacity-60 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs transition cursor-pointer shrink-0 self-start sm:self-center"
             >
-              Upload now
+              {isUploading ? 'Uploading...' : 'Upload now'}
             </button>
           </div>
+          {uploadStatus && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl">
+              {uploadStatus}
+            </div>
+          )}
 
           {/* 3 Status verification chips */}
           <div className="flex items-center gap-2.5 flex-wrap pt-1">
@@ -209,7 +305,7 @@ export default function SellerVerificationView({
 
             <button
               type="button"
-              onClick={() => alert('Add product modal')}
+              onClick={() => router.push('/seller-add-product')}
               className="w-full bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold py-3 px-4 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />

@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import { Star, CheckCircle2 } from 'lucide-react';
+import { useAddProductReview } from '@/lib/hooks/useProducts';
+import { useAuthStore } from '@/lib/store/authStore';
 
 export interface ReviewItem {
   id: string;
@@ -33,6 +35,7 @@ const DEFAULT_REVIEWS: ReviewItem[] = [
 ];
 
 interface CustomerReviewsCardProps {
+  productId?: string;
   averageRating?: number;
   totalRatingsCount?: number;
   reviews?: ReviewItem[];
@@ -41,6 +44,7 @@ interface CustomerReviewsCardProps {
 }
 
 export default function CustomerReviewsCard({
+  productId,
   averageRating = 4.5,
   reviews = DEFAULT_REVIEWS,
   onWriteReview,
@@ -48,12 +52,28 @@ export default function CustomerReviewsCard({
 }: CustomerReviewsCardProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reviewText, setReviewText] = useState('');
+  const [ratingVal, setRatingVal] = useState(5);
+  const [statusMsg, setStatusMsg] = useState('');
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const addReview = useAddProductReview(productId || '');
 
-  const handleReviewSubmit = (e: React.FormEvent) => {
+  const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    alert('Thank you! Your verified local review has been posted.');
-    setIsModalOpen(false);
-    setReviewText('');
+    if (!productId || !isAuthenticated) {
+      setStatusMsg('Please sign in first to submit a verified review.');
+      return;
+    }
+    try {
+      await addReview.mutateAsync({ rating: ratingVal, comment: reviewText.trim() });
+      setStatusMsg('Thank you! Your review has been published.');
+      setReviewText('');
+      setTimeout(() => {
+        setIsModalOpen(false);
+        setStatusMsg('');
+      }, 1000);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Unable to post review.');
+    }
   };
 
   return (
@@ -174,19 +194,41 @@ export default function CustomerReviewsCard({
               </button>
             </div>
             <form onSubmit={handleReviewSubmit} className="space-y-3">
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setRatingVal(star)}
+                    className="p-0.5 cursor-pointer"
+                  >
+                    <Star
+                      className={`w-5 h-5 ${
+                        star <= ratingVal ? 'fill-amber-400 text-amber-400' : 'text-gray-300'
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+              {statusMsg && (
+                <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-2 rounded-lg">
+                  {statusMsg}
+                </p>
+              )}
               <textarea
                 required
                 rows={4}
                 value={reviewText}
                 onChange={(e) => setReviewText(e.target.value)}
-                placeholder="Share your experience with delivery time, sound quality, and shop support..."
+                placeholder="Share your experience with delivery time, product quality, and shop support..."
                 className="w-full text-xs p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-600"
               />
               <button
                 type="submit"
-                className="w-full bg-[#059669] hover:bg-[#047857] text-white py-2.5 rounded-xl font-bold text-xs shadow-xs"
+                disabled={addReview.isPending}
+                className="w-full bg-[#059669] hover:bg-[#047857] text-white py-2.5 rounded-xl font-bold text-xs shadow-xs disabled:opacity-60"
               >
-                Submit Review
+                {addReview.isPending ? 'Posting...' : 'Submit Review'}
               </button>
             </form>
           </div>

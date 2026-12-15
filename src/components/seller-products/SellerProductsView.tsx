@@ -1,4 +1,20 @@
 'use client';
+import { useSellerProducts, useBulkUpdateSellerStock } from '@/lib/hooks/useSeller';
+import { useCreateProduct, useUpdateProduct, useDeleteProduct } from '@/lib/hooks/useProducts';
+import { useAuthStore } from '@/lib/store/authStore';
+import type { Product } from '@/lib/api/types';
+
+function mapCategoryToSlug(cat: string): string {
+  const lower = cat.toLowerCase();
+  if (lower.includes('grocer') || lower.includes('staple')) return 'grocery';
+  if (lower.includes('fashion') || lower.includes('apparel') || lower.includes('shoe') || lower.includes('footwear')) return 'fashion';
+  if (lower.includes('home') || lower.includes('kitchen')) return 'home';
+  if (lower.includes('health') || lower.includes('pharm')) return 'health';
+  if (lower.includes('food') || lower.includes('baker')) return 'food';
+  if (lower.includes('sport')) return 'sports';
+  if (lower.includes('book')) return 'books';
+  return 'electronics';
+}
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -102,6 +118,212 @@ export default function SellerProductsView({
   const [selectedCategory, setSelectedCategory] = useState('All categories');
   const [sortBy, setSortBy] = useState('Recently updated');
   const [currentPage, setCurrentPage] = useState(1);
+
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: sellerProductsData } = useSellerProducts({ limit: 100 });
+  const createProductMutation = useCreateProduct();
+  const updateProductMutation = useUpdateProduct();
+  const deleteProductMutation = useDeleteProduct();
+  const bulkStockMutation = useBulkUpdateSellerStock();
+  const [editingProduct, setEditingProduct] = React.useState<SellerProductItem | null>(null);
+  const [editForm, setEditForm] = React.useState({
+    name: '',
+    price: '',
+    originalPrice: '',
+    stock: '',
+  });
+  const [apiFeedback, setApiFeedback] = React.useState<string | null>(null);
+  const hasSyncedRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!isAuthenticated || !sellerProductsData?.products) return;
+    const mapped: SellerProductItem[] = sellerProductsData.products.map((p: Product) => {
+      const stock = Number(p.stock_count ?? 0);
+      const isActive = (p as Product & { is_active?: boolean }).is_active ?? p.status !== 'draft';
+      const status: ProductStatusType =
+        (p.status as ProductStatusType) ||
+        (stock <= 0 ? 'out_of_stock' : stock <= 3 ? 'low_stock' : 'active');
+      return {
+        id: p.id,
+        name: p.name,
+        sku: p.sku || `SKU ${p.id.slice(0, 8).toUpperCase()}`,
+        category: p.category_name || 'Electronics',
+        price: Number(p.price),
+        originalPrice: p.original_price ? Number(p.original_price) : undefined,
+        stock,
+        isVisible: Boolean(isActive),
+        status,
+        image: p.images?.[0],
+      };
+    });
+    setProducts(mapped);
+    if (!hasSyncedRef.current) {
+      setSelectedIds([]);
+      hasSyncedRef.current = true;
+    }
+  }, [isAuthenticated, sellerProductsData]);
+
+  const isUuid = (id: string) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+  const handleLiveToggleVisibility = async (id: string) => {
+    const target = products.find((p) => p.id === id);
+    handleToggleVisibility(id);
+    if (isAuthenticated && target && isUuid(id)) {
+      try {
+        const nextVisible = !target.isVisible;
+        await updateProductMutation.mutateAsync({
+          id,
+          data: {
+            is_active: nextVisible,
+            status: nextVisible ? (target.stock <= 0 ? 'out_of_stock' : target.stock <= 3 ? 'low_stock' : 'active') : 'draft',
+          } as Partial<Product>,
+        });
+      } catch (err) {
+        setApiFeedback(err instanceof Error ? err.message : 'Failed to update visibility');
+      }
+    }
+  };
+
+  const handleLiveDeleteProduct = async (id: string) => {
+    handleDeleteProduct(id);
+    if (isAuthenticated && isUuid(id)) {
+      try {
+        await deleteProductMutation.mutateAsync(id);
+      } catch (err) {
+        setApiFeedback(err instanceof Error ? err.message : 'Failed to delete product');
+      }
+    }
+  };
+
+  const handleLiveBulkHide = async () => {
+    const ids = [...selectedIds];
+    handleBulkHide();
+    if (isAuthenticated) {
+      const uuidIds = ids.filter(isUuid);
+      await Promise.allSettled(
+        uuidIds.map((id) =>
+          updateProductMutation.mutateAsync({
+            id,
+            data: { is_active: false, status: 'draft' } as Partial<Product>,
+          })
+        )
+      );
+    }
+  };
+
+  const handleLiveBulkDelete = async () => {
+    const ids = [...selectedIds];
+    handleBulkDelete();
+    if (isAuthenticated) {
+      const uuidIds = ids.filter(isUuid);
+      await Promise.allSettled(uuidIds.map((id) => deleteProductMutation.mutateAsync(id)));
+    }
+  };
+
+  const handleLiveApplyStock = async () => {
+    const ids = [...selectedIds];
+    const qty = newStockValue;
+    applyStockUpdate();
+    if (isAuthenticated) {
+      const uuidIds = ids.filter(isUuid);
+      if (uuidIds.length > 0) {
+        try {
+          await bulkStockMutation.mutateAsync({ productIds: uuidIds, stockCount: qty });
+        } catch (err) {
+          setApiFeedback(err instanceof Error ? err.message : 'Failed to update stock');
+        }
+      }
+    }
+  };
+
+  const handleLiveCreateProduct = async (e: React.FormEvent) => {
+    if (!isAuthenticated) {
+      handleCreateProduct(e);
+      return;
+    }
+    e.preventDefault();
+    setApiFeedback(null);
+    try {
+      const stockCount = Math.max(0, Number(newProductForm.stock || 0));
+      await createProductMutation.mutateAsync({
+        name: newProductForm.name.trim(),
+        category: mapCategoryToSlug(newProductForm.category),
+        sku: newProductForm.sku.trim() || undefined,
+        price: Number(newProductForm.price || 0),
+        original_price: newProductForm.originalPrice
+          ? Number(newProductForm.originalPrice)
+          : undefined,
+        stock_count: stockCount,
+        images: [
+          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+        ],
+      });
+      setIsAddModalOpen(false);
+      setNewProductForm({
+        name: '',
+        category: 'Headphones',
+        sku: '',
+        price: '',
+        originalPrice: '',
+        stock: '10',
+      });
+      setApiFeedback('Product published successfully.');
+    } catch (err) {
+      setApiFeedback(err instanceof Error ? err.message : 'Could not create product');
+    }
+  };
+
+  const openEditModal = (p: SellerProductItem) => {
+    setEditingProduct(p);
+    setEditForm({
+      name: p.name,
+      price: String(p.price),
+      originalPrice: p.originalPrice ? String(p.originalPrice) : '',
+      stock: String(p.stock),
+    });
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProduct) return;
+    const priceNum = Number(editForm.price || 0);
+    const origNum = editForm.originalPrice ? Number(editForm.originalPrice) : undefined;
+    const stockNum = Math.max(0, Number(editForm.stock || 0));
+
+    setProducts((prev) =>
+      prev.map((item) =>
+        item.id === editingProduct.id
+          ? {
+              ...item,
+              name: editForm.name,
+              price: priceNum,
+              originalPrice: origNum,
+              stock: stockNum,
+              status: stockNum <= 0 ? 'out_of_stock' : stockNum <= 3 ? 'low_stock' : 'active',
+            }
+          : item
+      )
+    );
+
+    if (isAuthenticated && isUuid(editingProduct.id)) {
+      try {
+        await updateProductMutation.mutateAsync({
+          id: editingProduct.id,
+          data: {
+            name: editForm.name.trim(),
+            price: priceNum,
+            original_price: origNum ?? null,
+            stock_count: stockNum,
+          },
+        });
+        setApiFeedback('Product updated.');
+      } catch (err) {
+        setApiFeedback(err instanceof Error ? err.message : 'Update failed');
+      }
+    }
+    setEditingProduct(null);
+  };
 
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -322,6 +544,10 @@ export default function SellerProductsView({
               className="w-full appearance-none bg-white border border-gray-200/90 rounded-xl px-3 py-2 pr-8 text-xs font-semibold text-gray-700 outline-none focus:border-[#059669] cursor-pointer"
             >
               <option value="All categories">All categories</option>
+              <option value="Electronics">Electronics</option>
+              <option value="Grocery">Grocery</option>
+              <option value="Fashion">Fashion</option>
+              <option value="Home">Home</option>
               <option value="Headphones">Headphones</option>
               <option value="Smartwatches">Smartwatches</option>
               <option value="Chargers">Chargers</option>
@@ -346,20 +572,33 @@ export default function SellerProductsView({
         </div>
       </div>
 
+      {apiFeedback && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center justify-between">
+          <span>{apiFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setApiFeedback(null)}
+            className="text-emerald-700 hover:text-emerald-950 font-bold ml-3"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* 4. Products Table */}
       <SellerProductsTable
         products={filteredProducts}
         selectedIds={selectedIds}
         onToggleSelect={handleToggleSelect}
         onToggleSelectAll={handleToggleSelectAll}
-        onToggleVisibility={handleToggleVisibility}
-        onEditProduct={(p) => alert(`Editing product ${p.name}`)}
-        onDeleteProduct={handleDeleteProduct}
+        onToggleVisibility={handleLiveToggleVisibility}
+        onEditProduct={openEditModal}
+        onDeleteProduct={handleLiveDeleteProduct}
         onBulkUpdateStock={handleBulkUpdateStock}
-        onBulkHide={handleBulkHide}
-        onBulkDelete={handleBulkDelete}
+        onBulkHide={handleLiveBulkHide}
+        onBulkDelete={handleLiveBulkDelete}
         currentPage={currentPage}
-        totalPages={3}
+        totalPages={isAuthenticated ? sellerProductsData?.meta?.totalPages ?? 1 : 3}
         onPageChange={setCurrentPage}
       />
 
@@ -384,7 +623,7 @@ export default function SellerProductsView({
               </button>
             </div>
 
-            <form onSubmit={handleCreateProduct} className="space-y-4">
+            <form onSubmit={handleLiveCreateProduct} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
                   Product Name *
@@ -538,12 +777,96 @@ export default function SellerProductsView({
               </button>
               <button
                 type="button"
-                onClick={applyStockUpdate}
+                onClick={handleLiveApplyStock}
                 className="px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-xs transition"
               >
                 Apply Stock
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. Edit Product Modal */}
+      {editingProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+            onClick={() => setEditingProduct(null)}
+          />
+          <div className="relative bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 z-10 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="text-base font-extrabold text-gray-900">Edit Product</h3>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                className="p-1.5 rounded-xl hover:bg-gray-100 text-gray-400 hover:text-gray-700"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Product Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.name}
+                  onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-900 outline-none focus:border-[#059669]"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Price (₹) *</label>
+                  <input
+                    type="number"
+                    required
+                    value={editForm.price}
+                    onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-900 outline-none focus:border-[#059669]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">MRP (₹)</label>
+                  <input
+                    type="number"
+                    value={editForm.originalPrice}
+                    onChange={(e) => setEditForm({ ...editForm, originalPrice: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-900 outline-none focus:border-[#059669]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-gray-700 mb-1">Stock *</label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={editForm.stock}
+                    onChange={(e) => setEditForm({ ...editForm, stock: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs text-gray-900 outline-none focus:border-[#059669]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold shadow-xs"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

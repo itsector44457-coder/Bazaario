@@ -1,0 +1,126 @@
+import { apiFetch, apiFetchWithMeta, QueryParams } from './client';
+import type {
+  AdminDashboard,
+  Category,
+  Order,
+  PaginationMeta,
+  Product,
+  Shop,
+  User,
+} from './types';
+
+export async function getAdminDashboard(): Promise<AdminDashboard> {
+  return apiFetch<AdminDashboard>('/admin/dashboard');
+}
+
+export async function getAdminShops(params?: {
+  status?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ shops: Shop[]; meta: PaginationMeta }> {
+  const { data, meta } = await apiFetchWithMeta<Shop[]>('/admin/shops', {
+    params: params as QueryParams,
+  });
+  return { shops: Array.isArray(data) ? data : [], meta };
+}
+
+export async function approveShop(shopId: string): Promise<void> {
+  await apiFetch(`/admin/shops/${shopId}/approve`, { method: 'POST' });
+}
+
+export async function rejectShop(shopId: string): Promise<void> {
+  await apiFetch(`/admin/shops/${shopId}/reject`, { method: 'POST' });
+}
+
+export async function suspendShop(shopId: string): Promise<void> {
+  await apiFetch(`/admin/shops/${shopId}/suspend`, { method: 'POST' });
+}
+
+export async function getAdminUsers(params?: {
+  role?: string;
+  q?: string;
+  page?: number;
+}): Promise<{ users: User[]; meta: PaginationMeta }> {
+  const { data, meta } = await apiFetchWithMeta<User[]>('/admin/users', {
+    params: params as QueryParams,
+  });
+  return { users: Array.isArray(data) ? data : [], meta };
+}
+
+export async function toggleBanUser(userId: string): Promise<{ id: string; is_active: boolean }> {
+  return apiFetch(`/admin/users/${userId}/ban`, { method: 'PATCH' });
+}
+
+export async function getFlaggedProducts(params?: {
+  all?: boolean;
+  page?: number;
+}): Promise<{ products: Product[]; meta: PaginationMeta }> {
+  const { data, meta } = await apiFetchWithMeta<Product[]>('/admin/products/flagged', {
+    params: params as QueryParams,
+  });
+  return { products: Array.isArray(data) ? data : [], meta };
+}
+
+export async function moderateProduct(
+  productId: string,
+  action: 'approve' | 'remove' | 'flag'
+): Promise<void> {
+  await apiFetch(`/admin/products/${productId}/moderate`, {
+    method: 'POST',
+    body: JSON.stringify({ action }),
+  });
+}
+
+export async function getAdminOrders(params?: {
+  status?: string;
+  page?: number;
+}): Promise<{ orders: Order[]; meta: PaginationMeta }> {
+  const { data, meta } = await apiFetchWithMeta<Order[]>('/admin/orders', {
+    params: params as QueryParams,
+  });
+  return { orders: Array.isArray(data) ? data : [], meta };
+}
+
+export async function getAdminCategories(): Promise<Category[]> {
+  const data = await apiFetch<Category[]>('/admin/categories');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createAdminCategory(data: {
+  name: string;
+  slug: string;
+  icon_name: string;
+  description?: string;
+}): Promise<Category> {
+  return apiFetch<Category>('/admin/categories', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateAdminCategory(
+  id: string,
+  data: Partial<Category>
+): Promise<Category> {
+  return apiFetch<Category>(`/admin/categories/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function getAdminCommission(): Promise<
+  { id: string; name: string; commission_rate: number; category_name?: string }[]
+> {
+  const data = await apiFetch<
+    { id: string; name: string; commission_rate: number; category_name?: string }[]
+  >('/admin/commission');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function updateAdminCommission(shopId: string, rate: number): Promise<void> {
+  await apiFetch('/admin/commission', {
+    method: 'PATCH',
+    body: JSON.stringify({ shop_id: shopId, rate }),
+  });
+}

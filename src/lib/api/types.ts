@@ -1,0 +1,376 @@
+// ── Shared API types that mirror backend models ──────────────────────────────
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email?: string;
+  phone?: string;
+  role: 'shopper' | 'seller' | 'admin';
+  avatar_url?: string;
+  is_active?: boolean;
+  created_at: string;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  user: User;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  icon_name: string;
+  description?: string;
+  product_count?: number;
+}
+
+export interface CouponOffer {
+  code: string;
+  title: string;
+  discount_type: 'percent' | 'flat';
+  discount_value: number;
+  min_order: number;
+  max_discount?: number | null;
+}
+
+export interface Shop {
+  id: string;
+  owner_id?: string;
+  name: string;
+  category_id?: string;
+  category_name?: string;
+  category_slug?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  pincode?: string;
+  lat?: number;
+  lng?: number;
+  photo_url?: string;
+  rating?: number;
+  reviews_count?: number;
+  distance_label?: string;
+  description?: string;
+  status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  has_delivery: boolean;
+  has_pickup: boolean;
+  open_time?: string;
+  close_time?: string;
+  commission_rate?: number;
+  owner_name?: string;
+  owner_email?: string;
+  owner_phone?: string;
+  products_count?: number;
+  offers?: CouponOffer[];
+  gstin?: string;
+  pan_number?: string;
+  aadhaar_number?: string;
+  bank_account?: string;
+  ifsc_code?: string;
+  created_at: string;
+}
+
+export interface ProductVariant {
+  id: string;
+  name: string;
+  dotColor?: string;
+}
+
+export interface ProductReview {
+  id: string;
+  user_id: string;
+  user_name?: string;
+  avatar_url?: string;
+  rating: number;
+  title?: string;
+  comment: string;
+  is_verified_purchase?: boolean;
+  created_at: string;
+}
+
+export interface Product {
+  id: string;
+  shop_id: string;
+  shop_name?: string;
+  shop_city?: string;
+  shop_address?: string;
+  shop_phone?: string;
+  shop_rating?: number;
+  shop_reviews_count?: number;
+  shop_open_time?: string;
+  shop_close_time?: string;
+  shop_photo?: string;
+  store_distance?: string;
+  has_delivery?: boolean;
+  has_pickup?: boolean;
+  name: string;
+  description?: string;
+  price: number;
+  original_price?: number | null;
+  category_id?: string;
+  category_name?: string;
+  category_slug?: string;
+  rating: number;
+  reviews_count: number;
+  in_stock: boolean;
+  stock_count: number;
+  images: string[];
+  features?: string[];
+  tag?: string | null;
+  sku?: string;
+  brand?: string;
+  status?: 'active' | 'draft' | 'low_stock' | 'out_of_stock' | 'under_review';
+  variants?: ProductVariant[];
+  specs?: Record<string, string>;
+  fulfillment?: {
+    homeDelivery?: boolean;
+    storePickup?: boolean;
+    cod?: boolean;
+    returns?: boolean;
+  };
+  is_featured?: boolean;
+  is_flagged?: boolean;
+  delivery_eta?: string;
+  expires_in_minutes?: number;
+  discount_percentage?: number;
+  is_active: boolean;
+  reviews?: ProductReview[];
+  more_from_seller?: Product[];
+  created_at: string;
+}
+
+export interface CartItem {
+  id: string;
+  product_id: string;
+  quantity: number;
+  name: string;
+  price: number;
+  original_price?: number;
+  image?: string;
+  shop_name?: string;
+  shop_id?: string;
+  store_distance?: string;
+  delivery_eta?: string;
+  in_stock?: boolean;
+  stock_count?: number;
+}
+
+export interface OrderItem {
+  id: string;
+  order_id: string;
+  product_id?: string;
+  shop_id: string;
+  shop_name?: string;
+  shop_phone?: string;
+  shop_address?: string;
+  name: string;
+  price: number;
+  quantity: number;
+  image_url?: string;
+}
+
+export interface Order {
+  id: string;
+  status: 'placed' | 'confirmed' | 'packed' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled';
+  subtotal: number;
+  discount: number;
+  delivery_charge: number;
+  total: number;
+  payment_method: string;
+  payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
+  coupon_code?: string;
+  address_snapshot?: Record<string, unknown>;
+  items?: OrderItem[];
+  item_count?: number;
+  shopper_name?: string;
+  shopper_phone?: string;
+  shopper_email?: string;
+  created_at: string;
+}
+
+export interface OrderTracking {
+  order: Order;
+  timeline: {
+    status: string;
+    label: string;
+    completed: boolean;
+    current: boolean;
+  }[];
+}
+
+export interface Message {
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  shop_id: string;
+  content: string;
+  is_read: boolean;
+  sender_name?: string;
+  sender_avatar?: string;
+  created_at: string;
+}
+
+export interface Conversation {
+  shop_id: string;
+  shop_name: string;
+  shop_photo?: string;
+  shop_owner_id?: string;
+  other_user_id?: string;
+  other_name?: string;
+  other_avatar?: string;
+  last_message: string;
+  unread_count: number;
+  created_at: string;
+}
+
+export interface SearchResult {
+  results: Product[];
+  meta: PaginationMeta;
+}
+
+export interface SellerDashboard {
+  shop?: {
+    id: string;
+    name: string;
+    status: string;
+    commission_rate: number;
+  };
+  total_orders: number;
+  total_revenue: number;
+  pending_orders: number;
+  total_products?: number;
+  active_products?: number;
+  low_stock_count?: number;
+}
+
+export interface SellerProductsResponse {
+  products: Product[];
+  counts: {
+    all: number;
+    active: number;
+    draft: number;
+    out_of_stock: number;
+    low_stock: number;
+    under_review: number;
+  };
+  meta: PaginationMeta;
+}
+
+export interface SellerEarningsResponse {
+  commission_rate: number;
+  summary: {
+    gross_revenue: number;
+    total_commission: number;
+    net_earnings: number;
+    settled_earnings: number;
+  };
+  monthly: {
+    month: string;
+    revenue: number;
+    commission: number;
+    net_payout: number;
+  }[];
+  payouts: {
+    id: string;
+    amount: number;
+    commission: number;
+    net: number;
+    status: string;
+    processed_at?: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminDashboard {
+  total_gmv: number;
+  total_commission: number;
+  active_shops: number;
+  pending_shops: number;
+  total_shoppers: number;
+  total_orders: number;
+  flagged_products: number;
+  monthly_chart: { month: string; gmv: number; orders: number }[];
+  category_distribution: { name: string; value: number }[];
+  top_shops: {
+    id: string;
+    name: string;
+    city?: string;
+    rating: number;
+    commission_rate: number;
+    category_name?: string;
+    revenue: number;
+    orders_count: number;
+  }[];
+}
+
+export interface RazorpayOrder {
+  razorpay_order_id: string;
+  amount: number;
+  currency: string;
+  key: string;
+  demo_mode?: boolean;
+}
+
+export interface Address {
+  id: string;
+  user_id: string;
+  label: string;
+  address_line: string;
+  city: string;
+  pincode: string;
+  lat?: number;
+  lng?: number;
+  is_default: boolean;
+}
+
+export interface RentalItem {
+  id: string;
+  shop_id: string;
+  shop_name?: string;
+  shop_city?: string;
+  shop_address?: string;
+  shop_phone?: string;
+  store_distance?: string;
+  name: string;
+  description?: string;
+  price_per_day: number;
+  deposit: number;
+  images: string[];
+  available_from?: string;
+  available_to?: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface RentalCartItem {
+  id: string;
+  rental_item_id: string;
+  name: string;
+  price_per_day: number;
+  deposit: number;
+  days: number;
+  quantity: number;
+  images: string[];
+  shop_name?: string;
+}
+
+export interface RentalOrder {
+  id: string;
+  rental_item_id: string;
+  name?: string;
+  images?: string[];
+  shop_name?: string;
+  days: number;
+  total: number;
+  deposit: number;
+  status: string;
+  created_at: string;
+}

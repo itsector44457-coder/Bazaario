@@ -1,53 +1,56 @@
+
 'use client';
 
 import React from 'react';
+import Image, { StaticImageData } from 'next/image';
 
 export interface CategoryIconItem {
   id: string;
   name: string;
-  icon: React.ElementType;
+  image: StaticImageData;
   bgColor: string;
-  iconColor: string;
 }
 
 interface CategoryIconCardProps {
   item: CategoryIconItem;
-  isActive?: boolean;
-  onClick?: (id: string) => void;
-  className?: string;
+  isActive: boolean;
+  onClick?: (categoryId: string) => void;
 }
 
 export default function CategoryIconCard({
   item,
-  isActive = false,
+  isActive,
   onClick,
-  className = '',
 }: CategoryIconCardProps) {
-  const Icon = item.icon;
+
+  if (!item) return null;
 
   return (
     <button
       type="button"
-      onClick={() => onClick && onClick(item.id)}
-      className={`group flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl sm:rounded-3xl bg-white border transition-all duration-200 cursor-pointer select-none shadow-2xs ${
-        isActive
-          ? 'border-[#10b981] ring-3 ring-[#10b981]/15 shadow-sm bg-emerald-50/20'
-          : 'border-gray-200/70 hover:border-emerald-400/50 hover:shadow-md hover:-translate-y-1'
-      } ${className}`}
+      onClick={() => onClick?.(item.id)}
+      aria-label={`Select ${item.name}`}
+      aria-pressed={isActive}
+      className={`
+        group w-full flex flex-col items-center justify-center
+        rounded-xl sm:rounded-2xl p-3
+        transition-all duration-300
+        hover:-translate-y-1 hover:shadow-md
+        ${item.bgColor}
+        ${isActive ? 'ring-2 ring-green-600 shadow-md' : ''}
+      `}
     >
-      {/* Pastel Rounded Square Icon Box */}
-      <div
-        className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl flex items-center justify-center mb-2.5 transition-transform duration-200 group-hover:scale-108 shadow-2xs ${item.bgColor}`}
-      >
-        <Icon className={`w-6 h-6 sm:w-7 sm:h-7 ${item.iconColor} stroke-[2.2]`} />
+      <div className="relative w-12 h-12 sm:w-14 sm:h-14 mb-2">
+        <Image
+          src={item.image}
+          alt={item.name}
+          width={64}
+          height={64}
+          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-110"
+        />
       </div>
 
-      {/* Category Label */}
-      <span
-        className={`text-xs sm:text-[13px] font-bold tracking-tight transition-colors ${
-          isActive ? 'text-[#064e3b]' : 'text-slate-800 group-hover:text-slate-950'
-        }`}
-      >
+      <span className="text-xs sm:text-sm font-semibold text-gray-800">
         {item.name}
       </span>
     </button>

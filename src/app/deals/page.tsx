@@ -8,52 +8,45 @@ import OrdersModal from '@/components/modals/OrdersModal';
 import SellerModal from '@/components/modals/SellerModal';
 import DealsPageView from '@/components/deals/DealsPageView';
 import { useRouter } from 'next/navigation';
+import { useMarketplaceCart } from '@/lib/hooks/useCart';
 
 export default function DealsPage() {
   const router = useRouter();
+  const cart = useMarketplaceCart();
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [isSellerOpen, setIsSellerOpen] = useState(false);
 
-  const [cartItems, setCartItems] = useState<CartDrawerItem[]>([]);
+  const drawerItems: CartDrawerItem[] = cart.items.map((item) => ({
+    id: item.product_id,
+    name: item.name,
+    price: Number(item.price),
+    originalPrice: item.original_price ? Number(item.original_price) : undefined,
+    quantity: item.quantity,
+    image:
+      item.image ||
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
+    seller: item.shop_name,
+  }));
 
-  const totalCartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
-
-  const handleAddToCart = (item: CartDrawerItem) => {
-    setCartItems((prev) => {
-      const existing = prev.find((i) => i.id === item.id);
-      if (existing) {
-        return prev.map((i) =>
-          i.id === item.id ? { ...i, quantity: i.quantity + 1 } : i
-        );
-      }
-      return [...prev, { ...item, quantity: 1 }];
+  const handleAddToCart = async (item: CartDrawerItem) => {
+    await cart.addItem({
+      product_id: item.id,
+      quantity: 1,
+      name: item.name,
+      price: item.price,
+      original_price: item.originalPrice,
+      image: item.image,
+      shop_name: item.seller,
     });
     setIsCartOpen(true);
-  };
-
-  const handleUpdateQuantity = (id: string, qty: number) => {
-    if (qty <= 0) {
-      setCartItems((prev) => prev.filter((i) => i.id !== id));
-    } else {
-      setCartItems((prev) =>
-        prev.map((i) => (i.id === id ? { ...i, quantity: qty } : i))
-      );
-    }
-  };
-
-  const handleRemoveItem = (id: string) => {
-    setCartItems((prev) => prev.filter((i) => i.id !== id));
   };
 
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col text-slate-900 antialiased">
       <Navbar
-        cartCount={totalCartCount}
-        unreadMessagesCount={0}
-        userName="Rahul"
-        currentLocation="Andheri West, Mumbai"
+        cartCount={cart.totalCount}
         onSearch={(q) => router.push(`/search?q=${encodeURIComponent(q)}`)}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenOrders={() => setIsOrdersOpen(true)}
@@ -74,9 +67,9 @@ export default function DealsPage() {
       <CartDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
-        items={cartItems}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
+        items={drawerItems}
+        onUpdateQuantity={(id, qty) => void cart.updateQuantity(id, qty)}
+        onRemoveItem={(id) => void cart.removeItem(id)}
         onCheckout={() => {
           setIsCartOpen(false);
           router.push('/cart');

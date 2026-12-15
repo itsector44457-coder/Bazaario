@@ -1,161 +1,135 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Navbar from '@/components/navbar/Navbar';
 import ProductDetailView from '@/components/product-detail/ProductDetailView';
 import ProductDetailFooter from '@/components/product-detail/ProductDetailFooter';
 import CartDrawer, { CartDrawerItem } from '@/components/modals/CartDrawer';
 import OrdersModal from '@/components/modals/OrdersModal';
 import SellerModal from '@/components/modals/SellerModal';
-import { useRouter } from 'next/navigation';
+import { useMarketplaceCart } from '@/lib/hooks/useCart';
 
-export default function ProductDetailPage() {
+function ProductDetailContent() {
   const router = useRouter();
+  const params = useParams<{ id?: string }>();
+  const searchParams = useSearchParams();
+  const productId = params?.id || searchParams.get('id') || undefined;
 
-  // Modals state
+  const cart = useMarketplaceCart();
+
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [isSellerOpen, setIsSellerOpen] = useState(false);
 
-  // Cart state with 3 items matching badge
-  const [cartItems, setCartItems] = useState<CartDrawerItem[]>([
-    {
-      id: 'cart-1',
-      name: 'Wireless ANC Headphones – 40h Battery',
-      seller: 'Sharma Electronics',
-      price: 2499,
-      quantity: 1,
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      id: 'cart-2',
-      name: 'Pulse Smart Band',
-      seller: 'Mobile Hub Andheri',
-      price: 1299,
-      quantity: 1,
-      image: 'https://images.unsplash.com/photo-1579586337278-3befd40fd17a?auto=format&fit=crop&w=400&q=80',
-    },
-    {
-      id: 'cart-3',
-      name: 'Organic Basmati Rice 5kg',
-      seller: 'Gupta Kirana Store',
-      price: 549,
-      quantity: 1,
-      image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=400&q=80',
-    },
-  ]);
+  const drawerItems: CartDrawerItem[] = cart.items.map((item) => ({
+    id: item.product_id,
+    name: item.name,
+    seller: item.shop_name,
+    price: Number(item.price),
+    originalPrice: item.original_price ? Number(item.original_price) : undefined,
+    quantity: item.quantity,
+    image:
+      item.image ||
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
+  }));
 
-  const totalCartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
-
-  const handleAddToCart = (product: {
+  const handleAddToCart = async (product: {
     id: string;
     name: string;
     price: number;
+    originalPrice?: number;
     quantity: number;
-    color: string;
-    fulfilment: string;
+    image?: string;
+    shopName?: string;
+    shopId?: string;
   }) => {
-    setCartItems((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
-      if (existing) {
-        return prev.map((item) =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + product.quantity }
-            : item
-        );
-      }
-      return [
-        ...prev,
-        {
-          id: product.id,
-          name: product.name,
-          seller: 'Sharma Electronics',
-          price: product.price,
-          quantity: product.quantity,
-          image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
-        },
-      ];
+    await cart.addItem({
+      product_id: product.id,
+      quantity: product.quantity,
+      name: product.name,
+      price: product.price,
+      original_price: product.originalPrice,
+      image: product.image,
+      shop_name: product.shopName,
+      shop_id: product.shopId,
     });
     setIsCartOpen(true);
   };
 
-  const handleBuyNow = (product: {
+  const handleBuyNow = async (product: {
     id: string;
     name: string;
     price: number;
+    originalPrice?: number;
     quantity: number;
-    color: string;
-    fulfilment: string;
+    image?: string;
+    shopName?: string;
+    shopId?: string;
   }) => {
-    handleAddToCart(product);
-  };
-
-  const handleUpdateQuantity = (id: string, newQty: number) => {
-    if (newQty <= 0) {
-      setCartItems((prev) => prev.filter((item) => item.id !== id));
-    } else {
-      setCartItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, quantity: newQty } : item))
-      );
-    }
-  };
-
-  const handleRemoveItem = (id: string) => {
-    setCartItems((prev) => prev.filter((item) => item.id !== id));
+    await cart.addItem({
+      product_id: product.id,
+      quantity: product.quantity,
+      name: product.name,
+      price: product.price,
+      original_price: product.originalPrice,
+      image: product.image,
+      shop_name: product.shopName,
+      shop_id: product.shopId,
+    });
+    router.push('/checkout');
   };
 
   return (
     <div className="min-h-screen bg-[#fcfdfd] text-gray-900 flex flex-col justify-between">
-      {/* 1. Exact Navbar */}
       <Navbar
-        cartCount={totalCartCount}
-        unreadMessagesCount={1}
-        userName="Rahul"
-        currentLocation="Andheri West, Mumbai"
+        cartCount={cart.totalCount}
         onSearch={(q) => router.push(`/search?q=${encodeURIComponent(q)}`)}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenOrders={() => setIsOrdersOpen(true)}
-        onOpenMessages={() => alert('Support Chat: Sharma Electronics concierge is active.')}
+        onOpenMessages={() => router.push('/messages')}
         onOpenSellerModal={() => setIsSellerOpen(true)}
       />
 
-      {/* 2. Main Product Detail View */}
       <main className="flex-1">
         <ProductDetailView
+          productId={productId}
           onAddToCart={handleAddToCart}
           onBuyNow={handleBuyNow}
-          onSelectMoreProduct={(prod) => {
-            alert(`Selected ${prod.name} (₹${prod.price})`);
-          }}
+          onSelectMoreProduct={(prod) => router.push(`/product?id=${encodeURIComponent(prod.id)}`)}
         />
       </main>
 
-      {/* 3. Dark Green Minimal Product Detail Footer (Image 3) */}
-      <ProductDetailFooter />
+      <ProductDetailFooter onOpenSellerModal={() => setIsSellerOpen(true)} />
 
-      {/* 4. Functional Drawers & Modals */}
       <CartDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
-        items={cartItems}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
+        items={drawerItems}
+        onUpdateQuantity={(id, qty) => void cart.updateQuantity(id, qty)}
+        onRemoveItem={(id) => void cart.removeItem(id)}
         onCheckout={() => {
           setIsCartOpen(false);
           router.push('/cart');
         }}
       />
 
-      <OrdersModal
-        isOpen={isOrdersOpen}
-        onClose={() => setIsOrdersOpen(false)}
-      />
-
-      <SellerModal
-        isOpen={isSellerOpen}
-        onClose={() => setIsSellerOpen(false)}
-      />
+      <OrdersModal isOpen={isOrdersOpen} onClose={() => setIsOrdersOpen(false)} />
+      <SellerModal isOpen={isSellerOpen} onClose={() => setIsSellerOpen(false)} />
     </div>
   );
 }
 
+export default function ProductDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#fcfdfd] text-sm text-gray-500">
+          Loading product...
+        </div>
+      }
+    >
+      <ProductDetailContent />
+    </Suspense>
+  );
+}

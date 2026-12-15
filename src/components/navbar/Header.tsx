@@ -5,6 +5,10 @@ import Logo from './Logo';
 import LocationSelector from './LocationSelector';
 import SearchBar from './SearchBar';
 import NavActions from './NavActions';
+import { useAuthStore } from '@/lib/store/authStore';
+import { useMarketplaceCart } from '@/lib/hooks/useCart';
+import { useLocationStore } from '@/lib/store/locationStore';
+import { useConversations } from '@/lib/hooks/useMessages';
 
 export interface HeaderProps {
   cartCount?: number;
@@ -23,11 +27,11 @@ export interface HeaderProps {
 }
 
 export default function Header({
-  cartCount = 3,
-  unreadMessagesCount = 1,
-  userName = 'Rahul',
+  cartCount,
+  unreadMessagesCount,
+  userName,
   userAvatar,
-  currentLocation = 'Andheri West, Mumbai',
+  currentLocation,
   onLocationChange,
   onSearch,
   initialSearchQuery,
@@ -37,6 +41,21 @@ export default function Header({
   onOpenSellerModal,
   className = '',
 }: HeaderProps) {
+  const user = useAuthStore((s) => s.user);
+  const { totalCount } = useMarketplaceCart();
+  const { location, setLocation } = useLocationStore();
+  const { data: conversations } = useConversations();
+
+  const liveUnread =
+    unreadMessagesCount ??
+    (conversations?.reduce((sum, c) => sum + (Number(c.unread_count) || 0), 0) ?? 0);
+
+  const resolvedCartCount = cartCount ?? totalCount;
+  const resolvedUserName = userName ?? (user?.name ? user.name.split(' ')[0] : 'Sign In');
+  const resolvedAvatar = userAvatar ?? user?.avatar_url;
+  const resolvedLocation = currentLocation ?? location;
+  const handleLocationChange = onLocationChange ?? setLocation;
+
   return (
     <header className={`w-full bg-white border-b border-gray-100 ${className}`}>
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 2xl:px-12">
@@ -47,8 +66,8 @@ export default function Header({
             <Logo />
             <div className="hidden sm:block border-l border-gray-200 h-8" />
             <LocationSelector
-              currentLocation={currentLocation}
-              onLocationChange={onLocationChange}
+              currentLocation={resolvedLocation}
+              onLocationChange={handleLocationChange}
               className="hidden sm:block"
             />
           </div>
@@ -60,10 +79,10 @@ export default function Header({
 
           {/* Right: Actions */}
           <NavActions
-            cartCount={cartCount}
-            unreadMessagesCount={unreadMessagesCount}
-            userName={userName}
-            userAvatar={userAvatar}
+            cartCount={resolvedCartCount}
+            unreadMessagesCount={liveUnread}
+            userName={resolvedUserName}
+            userAvatar={resolvedAvatar}
             onOpenCart={onOpenCart}
             onOpenOrders={onOpenOrders}
             onOpenMessages={onOpenMessages}
@@ -79,8 +98,8 @@ export default function Header({
         {/* Mobile: Location bar */}
         <div className="sm:hidden pb-2.5 flex items-center gap-2 border-t border-gray-100 pt-2">
           <LocationSelector
-            currentLocation={currentLocation}
-            onLocationChange={onLocationChange}
+            currentLocation={resolvedLocation}
+            onLocationChange={handleLocationChange}
           />
         </div>
       </div>

@@ -1,0 +1,156 @@
+# Bazaario Backend
+
+Production-grade REST API + WebSocket server for the Bazaario hyperlocal marketplace.
+
+**Stack:** Node.js 20 · Express · TypeScript · PostgreSQL 16 · Redis 7 · Socket.io · Nginx · Docker · PM2
+
+---
+
+## Quick Start (Local Dev)
+
+### 1. Prerequisites
+- Node.js 20+
+- Docker Desktop
+
+### 2. Setup
+
+```bash
+cd Bazaario_Backend
+
+# Copy env file and fill in values
+cp .env.example .env
+
+# Install dependencies
+npm install
+```
+
+### 3. Start services (PostgreSQL + Redis)
+
+```bash
+docker compose up -d postgres redis
+```
+
+### 4. Run migrations
+
+```bash
+npm run migrate:up
+```
+
+### 5. Seed dev data
+
+```bash
+# Connect to postgres and run seed
+docker compose exec postgres psql -U bazaario_user -d bazaario -f /dev/stdin < db/seeds/dev.sql
+```
+
+### 6. Start dev server
+
+```bash
+npm run dev
+# API: http://localhost:5000
+# Health: http://localhost:5000/health
+```
+
+---
+
+## Production Deployment
+
+### Docker Compose (all services)
+
+```bash
+# Copy and fill production env
+cp .env.example .env
+
+# Build and start all services (API x4, Postgres, Redis, Nginx)
+docker compose -f docker-compose.prod.yml up -d --build
+
+# Run migrations inside container
+docker compose -f docker-compose.prod.yml exec api npm run migrate:up
+
+# Reload Nginx after SSL cert setup
+docker compose -f docker-compose.prod.yml exec nginx nginx -s reload
+```
+
+### PM2 (without Docker)
+
+```bash
+npm run build
+pm2 start ecosystem.config.js --env production
+pm2 save
+pm2 startup
+```
+
+---
+
+## API Overview
+
+Base URL: `https://api.bazaario.com/api/v1`
+
+| Module | Prefix |
+|--------|--------|
+| Auth | `/auth` |
+| Users | `/users` |
+| Shops | `/shops` |
+| Products | `/products` |
+| Search | `/search` |
+| Cart | `/cart` |
+| Orders | `/orders` |
+| Payments | `/payments` |
+| Messages | `/messages` |
+| Categories | `/categories` |
+| Seller | `/seller` |
+| Admin | `/admin` |
+| Rental | `/rental` |
+
+All responses follow the standard shape:
+
+```json
+{ "success": true, "data": {}, "meta": { "page": 1, "limit": 20, "total": 100, "totalPages": 5 } }
+{ "success": false, "error": { "code": "ERROR_CODE", "message": "Human readable message" } }
+```
+
+---
+
+## Real-time (Socket.io)
+
+Connect to `wss://api.bazaario.com` with JWT in handshake:
+
+```js
+const socket = io('https://api.bazaario.com/chat', {
+  auth: { token: '<accessToken>' }
+});
+
+socket.emit('join_conversation', { shopId: 'uuid' });
+socket.emit('send_message', { shopId: 'uuid', content: 'Hello!' });
+socket.on('new_message', (msg) => console.log(msg));
+```
+
+Namespaces: `/chat` (messaging), `/notifications` (order updates, alerts)
+
+---
+
+## Environment Variables
+
+See `.env.example` for all required variables.
+
+Key ones:
+
+| Variable | Description |
+|----------|-------------|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_URL` | Redis connection string |
+| `JWT_SECRET` | Min 32 chars, random |
+| `RAZORPAY_KEY_ID` | Razorpay key |
+| `RAZORPAY_KEY_SECRET` | Razorpay secret |
+| `GOOGLE_CLIENT_ID` | For Google OAuth |
+| `CORS_ORIGIN` | Comma-separated allowed origins |
+
+---
+
+## Default Dev Credentials (after seeding)
+
+| Role | Email | Password |
+|------|-------|----------|
+| Admin | admin@bazaario.com | Admin@1234 |
+| Shopper | rahul@example.com | Test@1234 |
+| Seller | rajesh@sharmaelectronics.in | Test@1234 |

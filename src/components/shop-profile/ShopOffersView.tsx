@@ -1,48 +1,51 @@
 'use client';
 
-import React from 'react';
-import { Tag, Clock, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { Clock, Check } from 'lucide-react';
+import type { CouponOffer } from '@/lib/api/types';
 
-export default function ShopOffersView() {
-  const offers = [
-    {
-      id: 'o-1',
-      code: 'SHARMA10',
-      title: 'Diwali Audio Special',
-      discount: 'Extra 10% OFF',
-      desc: 'Applicable on all ANC headphones, neckbands, and speakers above ₹1,499.',
-      expiry: 'Valid till 5 Nov 2026',
-    },
-    {
-      id: 'o-2',
-      code: 'LOCALFIRST',
-      title: 'First Local Order',
-      discount: 'Flat ₹150 OFF',
-      desc: 'Welcome offer for new shoppers living within 3km of Sharma Electronics.',
-      expiry: 'Valid for next 14 days',
-    },
-    {
-      id: 'o-3',
-      code: 'FREEPICKUP',
-      title: 'Zero Delivery Fee',
-      discount: 'Free Delivery',
-      desc: 'Free express 45-min delivery on all orders above ₹999.',
-      expiry: 'Ongoing Store Special',
-    },
-    {
-      id: 'o-4',
-      code: 'WATCH25',
-      title: 'Wearables Clearance',
-      discount: '₹250 Cashback',
-      desc: 'Buy any smartwatch and receive instant store credit on your next accessory.',
-      expiry: 'Limited stock',
-    },
-  ];
+interface ShopOffersViewProps {
+  offers?: CouponOffer[];
+}
+
+export default function ShopOffersView({ offers: propOffers }: ShopOffersViewProps) {
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const offers =
+    propOffers && propOffers.length > 0
+      ? propOffers.map((o, i) => ({
+          id: `offer-${i}`,
+          code: o.code,
+          title: o.title,
+          discount:
+            o.discount_type === 'percent' ? `Extra ${o.discount_value}% OFF` : `Flat ₹${o.discount_value} OFF`,
+          desc: `Minimum order ₹${o.min_order}${o.max_discount ? ` · Max discount ₹${o.max_discount}` : ''}`,
+          expiry: 'Active Now',
+        }))
+      : [
+          {
+            id: 'o-1',
+            code: 'BAZAARIO10',
+            title: 'Neighborhood Store Special',
+            discount: 'Extra 10% OFF',
+            desc: 'Applicable on orders above ₹499 up to ₹300.',
+            expiry: 'Active Now',
+          },
+          {
+            id: 'o-2',
+            code: 'WELCOME100',
+            title: 'Welcome Local Offer',
+            discount: 'Flat ₹100 OFF',
+            desc: 'Valid on orders above ₹999.',
+            expiry: 'Active Now',
+          },
+        ];
 
   const handleCopy = (code: string) => {
     if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(code);
-      alert(`Coupon "${code}" copied!`);
+      void navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(null), 1800);
     }
   };
 
@@ -75,9 +78,15 @@ export default function ShopOffersView() {
               <button
                 type="button"
                 onClick={() => handleCopy(off.code)}
-                className="text-xs font-bold text-[#059669] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline cursor-pointer"
               >
-                Copy Code
+                {copiedCode === off.code ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" /> Copied
+                  </>
+                ) : (
+                  'Copy Code'
+                )}
               </button>
             </div>
           </div>
@@ -86,4 +95,3 @@ export default function ShopOffersView() {
     </div>
   );
 }
-

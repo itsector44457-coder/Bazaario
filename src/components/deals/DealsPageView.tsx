@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useDeals } from '@/lib/hooks/useProducts';
+import { useToggleWishlist, useWishlist } from '@/lib/hooks/useWishlist';
+import { useAuthStore } from '@/lib/store/authStore';
 import {
   Zap,
   ShoppingCart,
@@ -530,11 +533,58 @@ interface DealsPageViewProps {
 export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
   const [activeCategory, setActiveCategory] = useState('All');
   const [sortBy, setSortBy] = useState('discount');
-  const [wishlist, setWishlist] = useState<Set<string>>(new Set());
+  const [localWishlist, setLocalWishlist] = useState<Set<string>>(new Set());
   const [showFilters, setShowFilters] = useState(false);
 
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: liveDeals, isLoading } = useDeals({ limit: 30 });
+  const { data: wishlistData } = useWishlist();
+  const toggleWishlistMutation = useToggleWishlist();
+
+  const wishlist = useMemo(() => {
+    const merged = new Set(localWishlist);
+    (wishlistData ?? []).forEach((p) => merged.add(p.id));
+    return merged;
+  }, [localWishlist, wishlistData]);
+
+  const dealsList: Deal[] = useMemo(() => {
+    if (liveDeals && liveDeals.length > 0) {
+      return liveDeals.map((p) => {
+        const orig = Number(p.original_price || p.price);
+        const pct =
+          p.discount_percentage ??
+          (orig > p.price ? Math.round(((orig - p.price) / orig) * 100) : 0);
+        return {
+          id: p.id,
+          name: p.name,
+          storeName: p.shop_name || 'Local Store',
+          storeId: p.shop_id,
+          storeDistance: p.store_distance || '1.2 km',
+          price: Number(p.price),
+          originalPrice: orig,
+          discountPercentage: pct,
+          category: p.category_name || 'General',
+          rating: Number(p.rating) || 4.6,
+          reviewsCount: Number(p.reviews_count) || 0,
+          image:
+            p.images?.[0] ||
+            'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+          tag: (p.tag as Deal['tag']) || 'Flash Sale',
+          expiresInMinutes: Number(p.expires_in_minutes) || 240,
+          inStock: p.in_stock,
+          stockLeft: p.stock_count <= 5 ? p.stock_count : undefined,
+        };
+      });
+    }
+    if (!isLoading && liveDeals && liveDeals.length === 0) return [];
+    return ALL_DEALS;
+  }, [liveDeals, isLoading]);
+
   const toggleWishlist = (id: string) => {
-    setWishlist((prev) => {
+    if (isAuthenticated && !id.startsWith('deal-')) {
+      toggleWishlistMutation.mutate(id);
+    }
+    setLocalWishlist((prev) => {
       const next = new Set(prev);
       next.has(id) ? next.delete(id) : next.add(id);
       return next;
@@ -542,8 +592,8 @@ export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
   };
 
   // Filter
-  const filtered = ALL_DEALS.filter(
-    (d) => activeCategory === 'All' || d.category === activeCategory
+  const filtered = dealsList.filter(
+    (d) => activeCategory === 'All' || d.category.toLowerCase() === activeCategory.toLowerCase()
   );
 
   // Sort
@@ -565,7 +615,9 @@ export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
   });
 
   // Top 3 flash deals (expiring soonest & tagged Flash Sale)
-  const flashDeals = ALL_DEALS.filter((d) => d.tag === 'Flash Sale').slice(0, 3);
+  const flashDeals = dealsList
+    .filter((d) => d.tag === 'Flash Sale' || d.tag === 'Hot Deal')
+    .slice(0, 3);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">

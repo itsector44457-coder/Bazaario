@@ -27,6 +27,9 @@ import {
   PhoneCall,
   X,
 } from 'lucide-react';
+import { useParams } from 'next/navigation';
+import { useAddToRentalCart, useRental, useRentals } from '@/lib/hooks/useRental';
+import { useAuthStore } from '@/lib/store/authStore';
 import Navbar from '@/components/navbar/Navbar';
 import Footer from '@/components/footer/Footer';
 
@@ -40,6 +43,12 @@ export interface RentalAddon {
 
 export default function RentalProductDetailView() {
   const router = useRouter();
+  const params = useParams<{ id?: string }>();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: rentalsData } = useRentals({ limit: 5 });
+  const activeRentalId = params?.id || rentalsData?.rentals?.[0]?.id || '';
+  const { data: liveRental } = useRental(activeRentalId);
+  const addToRentalCart = useAddToRentalCart();
 
   // Duration Slider & Tiers state
   const [selectedDurationDays, setSelectedDurationDays] = useState(3);
@@ -118,8 +127,20 @@ export default function RentalProductDetailView() {
     );
   };
 
-  const handleAddToCart = () => {
-    setToastMessage(`${quantity} x Axial Air Mover has been added to your cart`);
+  const handleAddToCart = async () => {
+    const rentalName = liveRental?.name || 'Axial Air Mover';
+    if (isAuthenticated && activeRentalId) {
+      try {
+        await addToRentalCart.mutateAsync({
+          rental_item_id: activeRentalId,
+          days: Math.max(1, selectedDurationDays),
+          quantity,
+        });
+      } catch {
+        // fallback toast
+      }
+    }
+    setToastMessage(`${quantity} x ${rentalName} has been added to your rental cart`);
     setToastVisible(true);
   };
 

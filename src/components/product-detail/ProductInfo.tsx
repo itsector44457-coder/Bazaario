@@ -31,6 +31,7 @@ const COLOR_OPTIONS: ColorOption[] = [
 ];
 
 interface ProductInfoProps {
+  shopId?: string;
   sellerName?: string;
   sellerVerified?: boolean;
   title?: string;
@@ -43,12 +44,14 @@ interface ProductInfoProps {
   saveAmount?: number;
   emiText?: string;
   stockCount?: number;
+  colorOptions?: ColorOption[];
   onAddToCart?: (quantity: number, color: string, fulfilment: 'delivery' | 'pickup') => void;
   onBuyNow?: (quantity: number, color: string, fulfilment: 'delivery' | 'pickup') => void;
   className?: string;
 }
 
 export default function ProductInfo({
+  shopId,
   sellerName = 'Sharma Electronics',
   sellerVerified = true,
   title = 'Wireless ANC Headphones – 40h Battery',
@@ -61,11 +64,13 @@ export default function ProductInfo({
   saveAmount = 700,
   emiText = 'Inclusive of all taxes · EMI from ₹417/month',
   stockCount = 8,
+  colorOptions,
   onAddToCart,
   onBuyNow,
   className = '',
 }: ProductInfoProps) {
-  const [selectedColor, setSelectedColor] = useState<ColorOption>(COLOR_OPTIONS[0]);
+  const availableColors = colorOptions && colorOptions.length > 0 ? colorOptions : COLOR_OPTIONS;
+  const [selectedColor, setSelectedColor] = useState<ColorOption>(availableColors[0]);
   const [quantity, setQuantity] = useState(1);
   const [fulfilmentType, setFulfilmentType] = useState<'delivery' | 'pickup'>('delivery');
 
@@ -74,14 +79,14 @@ export default function ProductInfo({
   };
 
   const handleIncrement = () => {
-    if (quantity < stockCount) setQuantity(quantity + 1);
+    if (quantity < Math.max(1, stockCount)) setQuantity(quantity + 1);
   };
 
   return (
     <div className={`w-full space-y-5 select-none text-gray-900 ${className}`}>
       {/* 1. Seller Link */}
       <Link
-        href="/shop"
+        href={shopId ? `/shop?id=${encodeURIComponent(shopId)}` : '/shop'}
         className="inline-flex items-center gap-1.5 text-xs text-[#059669] font-bold hover:underline cursor-pointer"
       >
         <Store className="w-4 h-4 text-[#059669]" />
@@ -139,7 +144,7 @@ export default function ProductInfo({
           <span className="font-medium text-gray-700">{selectedColor.name}</span>
         </div>
         <div className="flex items-center gap-2.5">
-          {COLOR_OPTIONS.map((col) => {
+          {availableColors.map((col) => {
             const isSelected = selectedColor.id === col.id;
             return (
               <button

@@ -45,6 +45,7 @@ const DEFAULT_MORE_PRODUCTS: SellerProductItem[] = [
 ];
 
 interface MoreFromSellerProps {
+  shopId?: string;
   sellerName?: string;
   products?: SellerProductItem[];
   onSelectProduct?: (product: SellerProductItem) => void;
@@ -53,6 +54,7 @@ interface MoreFromSellerProps {
 }
 
 export default function MoreFromSeller({
+  shopId,
   sellerName = 'Sharma Electronics',
   products = DEFAULT_MORE_PRODUCTS,
   onSelectProduct,
@@ -77,7 +79,7 @@ export default function MoreFromSeller({
           </button>
         ) : (
           <Link
-            href="/shop"
+            href={shopId ? `/shop?id=${encodeURIComponent(shopId)}` : '/shop'}
             className="flex items-center gap-1 text-xs sm:text-sm font-bold text-[#059669] hover:underline cursor-pointer"
           >
             <span>Visit store</span>

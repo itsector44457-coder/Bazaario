@@ -1,4 +1,19 @@
 'use client';
+import { useRouter } from 'next/navigation';
+import { useCreateProduct } from '@/lib/hooks/useProducts';
+import { useAuthStore } from '@/lib/store/authStore';
+
+function mapProductCategorySlug(label: string): string {
+  const lower = label.toLowerCase();
+  if (lower.includes('grocer')) return 'grocery';
+  if (lower.includes('fashion')) return 'fashion';
+  if (lower.includes('home')) return 'home';
+  if (lower.includes('health')) return 'health';
+  if (lower.includes('food')) return 'food';
+  if (lower.includes('sport')) return 'sports';
+  if (lower.includes('book')) return 'books';
+  return 'electronics';
+}
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -117,13 +132,77 @@ export default function SellerAddProductView() {
     }, 1500);
   };
 
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const createProductMutation = useCreateProduct();
+  const [submitError, setSubmitError] = React.useState<string | null>(null);
+  const [submitSuccess, setSubmitSuccess] = React.useState<string | null>(null);
+
+  const handleApiSubmitProduct = async (status: 'draft' | 'active') => {
+    setSubmitError(null);
+    setSubmitSuccess(null);
+    if (!isAuthenticated) {
+      if (status === 'draft') handleSaveDraft();
+      else handlePublish();
+      return;
+    }
+    if (!productName.trim()) {
+      setSubmitError('Product name is required.');
+      return;
+    }
+    if (sellingPrice <= 0) {
+      setSubmitError('Selling price must be greater than ₹0.');
+      return;
+    }
+    try {
+      await createProductMutation.mutateAsync({
+        name: productName.trim(),
+        category: mapProductCategorySlug(category),
+        brand: brand.trim() || undefined,
+        description: description.trim() || undefined,
+        price: Number(sellingPrice),
+        original_price: mrp > sellingPrice ? Number(mrp) : undefined,
+        sku: sku.trim() || undefined,
+        stock_count: Math.max(0, Number(stockQty || 0)),
+        images: images.length > 0 ? images : [],
+        status: status === 'draft' ? 'draft' : undefined,
+        is_active: status !== 'draft',
+        variants: colors.map((c) => ({ id: c.id, name: c.name, dotColor: c.dotColor })),
+        specs: {
+          GST: `${gstRate}%`,
+          ...(brand ? { Brand: brand } : {}),
+        },
+        fulfillment: {
+          homeDelivery: true,
+          storePickup: true,
+          cod: true,
+          returns: true,
+        },
+      });
+      setSubmitSuccess(
+        status === 'draft' ? 'Draft saved to your catalogue.' : 'Product published to your store!'
+      );
+      if (status === 'active') {
+        setTimeout(() => router.push('/seller-products'), 900);
+      }
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to save product');
+    }
+  };
+
   return (
     <div className="space-y-6 select-none relative">
       {/* Toast Alert */}
-      {toastMessage && (
+      {(toastMessage || submitSuccess) && (
         <div className="fixed top-6 right-6 z-50 bg-[#064e3b] text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
           <Check className="w-4 h-4 text-emerald-400 stroke-[3]" />
-          <span>{toastMessage}</span>
+          <span>{submitSuccess || toastMessage}</span>
+        </div>
+      )}
+
+      {submitError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-4 py-3 rounded-2xl">
+          {submitError}
         </div>
       )}
 
@@ -145,19 +224,21 @@ export default function SellerAddProductView() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            onClick={handleSaveDraft}
-            className="px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 transition shadow-2xs cursor-pointer"
+            disabled={createProductMutation.isPending}
+            onClick={() => handleApiSubmitProduct('draft')}
+            className="px-4 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-60 text-xs font-bold text-gray-700 transition shadow-2xs cursor-pointer"
           >
             Save draft
           </button>
 
           <button
             type="button"
-            onClick={handlePublish}
-            className="px-5 py-2 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-98 text-white text-xs font-bold transition shadow-xs flex items-center gap-2 cursor-pointer"
+            disabled={createProductMutation.isPending}
+            onClick={() => handleApiSubmitProduct('active')}
+            className="px-5 py-2 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-98 disabled:opacity-60 text-white text-xs font-bold transition shadow-xs flex items-center gap-2 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5 stroke-[2.2]" />
-            <span>Publish</span>
+            <span>{createProductMutation.isPending ? 'Publishing...' : 'Publish'}</span>
           </button>
         </div>
       </div>
