@@ -21,7 +21,7 @@ function getTransporter(): Transporter | null {
         user: env.SMTP_USER!.trim(),
         pass: normalizedPass,
       },
-      pool: true,
+      pool: !process.env.VERCEL,
       maxConnections: 3,
       connectionTimeout: 10000,
       greetingTimeout: 10000,

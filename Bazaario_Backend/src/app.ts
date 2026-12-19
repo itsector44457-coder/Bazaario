@@ -67,6 +67,16 @@ export function createApp(): Application {
   }
 
   // ── Health Check ──────────────────────────────────────────────────────────────
+  app.get('/', (_req, res) => {
+    res.json({
+      success: true,
+      service: 'Bazaario API',
+      status: 'ok',
+      health: '/health',
+      env: env.NODE_ENV,
+    });
+  });
+
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', env: env.NODE_ENV, timestamp: new Date().toISOString() });
   });

@@ -32,8 +32,8 @@ export function buildPoolConfig(connectionString: string): PoolConfig {
 
   return {
     connectionString: sanitizedUrl,
-    // Keep client-side pool small when paired with Neon PgBouncer (-pooler)
-    max: isPooled ? 5 : 10,
+    // Keep client-side pool small when paired with Neon PgBouncer (-pooler) or Vercel serverless
+    max: process.env.VERCEL ? 2 : isPooled ? 5 : 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
     ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),

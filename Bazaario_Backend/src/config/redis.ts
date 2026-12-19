@@ -45,10 +45,16 @@ redis.on('error', (err) => {
   }
 });
 
-// Trigger initial connection non-blockingly
-redis.connect().catch(() => {
-  // Handled by error listener & in-memory fallback
-});
+const isServerless = Boolean(process.env.VERCEL);
+
+// Trigger initial connection non-blockingly (skip localhost Redis on Vercel serverless)
+if (!(isServerless && isLocalDefault)) {
+  redis.connect().catch(() => {
+    // Handled by error listener & in-memory fallback
+  });
+} else {
+  logger.warn('Vercel serverless without remote REDIS_URL — using in-memory fallback');
+}
 
 export function isRedisReady(): boolean {
   return redisConnected && redis.status === 'ready';

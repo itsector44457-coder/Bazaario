@@ -96,7 +96,8 @@ export async function logout(req: Request, res: Response, next: NextFunction): P
   try {
     const token = req.cookies?.refreshToken as string | undefined;
     if (token) await authService.logout(token);
-    res.clearCookie('refreshToken');
+    const { maxAge: _maxAge, ...clearOpts } = refreshCookieOptions();
+    res.clearCookie('refreshToken', clearOpts);
     success(res, { message: 'Logged out successfully' });
   } catch (err) { next(err); }
 }
