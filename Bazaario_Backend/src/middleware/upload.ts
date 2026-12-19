@@ -1,11 +1,10 @@
 import multer from 'multer';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { v2 as cloudinary } from 'cloudinary';
 import { Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
 import { env, isConfiguredSecret } from '../config/env';
 import { AppError } from './errorHandler';
+import { logger } from '../config/logger';
 
-// Multer memory storage (files go to buffer, then S3)
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
@@ -22,60 +21,97 @@ const upload = multer({
 export const uploadSingle = upload.single('file');
 export const uploadMultiple = upload.array('files', 5);
 
-// R2/S3 client
-let s3: S3Client | null = null;
-if (
-  isConfiguredSecret(env.R2_ACCOUNT_ID) &&
-  isConfiguredSecret(env.R2_ACCESS_KEY_ID) &&
-  isConfiguredSecret(env.R2_SECRET_ACCESS_KEY)
-) {
-  s3 = new S3Client({
-    region: 'auto',
-    endpoint: `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: env.R2_ACCESS_KEY_ID,
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-    },
+export function parseSingleFile(req: Request, res: Response, next: NextFunction): void {
+  uploadSingle(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      next(new AppError(400, 'FILE_TOO_LARGE', 'File size exceeds 5MB limit'));
+      return;
+    }
+    if (err) {
+      next(err);
+      return;
+    }
+    next();
   });
 }
 
-export async function uploadToR2(
+const cloudinaryConfigured =
+  isConfiguredSecret(env.CLOUDINARY_CLOUD_NAME) &&
+  isConfiguredSecret(env.CLOUDINARY_API_KEY) &&
+  isConfiguredSecret(env.CLOUDINARY_API_SECRET);
+
+if (cloudinaryConfigured) {
+  cloudinary.config({
+    cloud_name: env.CLOUDINARY_CLOUD_NAME,
+    api_key: env.CLOUDINARY_API_KEY,
+    api_secret: env.CLOUDINARY_API_SECRET,
+    secure: true,
+  });
+}
+
+async function uploadImage(
+  buffer: Buffer,
+  mimetype: string,
+  type: 'upload' | 'authenticated'
+): Promise<{ fileUrl: string; publicId: string }> {
+  if (!cloudinaryConfigured) {
+    throw new AppError(503, 'STORAGE_NOT_CONFIGURED', 'Image storage is not configured');
+  }
+
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimetype)) {
+    throw new AppError(400, 'INVALID_FILE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
+  }
+
+  const result = await new Promise<{ fileUrl: string; publicId: string }>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      { folder: env.CLOUDINARY_FOLDER, resource_type: 'image', type },
+      (error, uploaded) => {
+        if (error) {
+          logger.error('Cloudinary image upload failed');
+          reject(new AppError(502, 'IMAGE_UPLOAD_FAILED', 'Image upload failed. Please try again.'));
+          return;
+        }
+        if (!uploaded?.secure_url || !uploaded.public_id) {
+          reject(new AppError(502, 'IMAGE_UPLOAD_FAILED', 'Image provider returned no image URL'));
+          return;
+        }
+        resolve({ fileUrl: uploaded.secure_url, publicId: uploaded.public_id });
+      }
+    );
+    stream.end(buffer);
+  });
+
+  return result;
+}
+
+export async function uploadToCloudinary(
   buffer: Buffer,
   _originalName: string,
   mimetype: string
 ): Promise<string> {
-  if (!s3) {
-    throw new AppError(503, 'STORAGE_NOT_CONFIGURED', 'Image storage is not configured');
-  }
-  if (!isConfiguredSecret(env.R2_PUBLIC_URL)) {
-    throw new AppError(503, 'STORAGE_PUBLIC_URL_NOT_CONFIGURED', 'Image storage public URL is not configured');
-  }
-
-  const extensionByMimeType: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
-  };
-  const extension = extensionByMimeType[mimetype];
-  if (!extension) {
-    throw new AppError(400, 'INVALID_FILE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
-  }
-
-  const key = `uploads/${crypto.randomUUID()}.${extension}`;
-
-  await s3.send(
-    new PutObjectCommand({
-      Bucket: env.R2_BUCKET_NAME,
-      Key: key,
-      Body: buffer,
-      ContentType: mimetype,
-    })
-  );
-
-  return `${env.R2_PUBLIC_URL.replace(/\/+$/, '')}/${key}`;
+  const result = await uploadImage(buffer, mimetype, 'upload');
+  return result.fileUrl;
 }
 
-// Middleware: upload single file to R2, attach URL to req.fileUrl
+export async function uploadPrivateToCloudinary(
+  buffer: Buffer,
+  mimetype: string
+): Promise<{ fileUrl: string; publicId: string }> {
+  return uploadImage(buffer, mimetype, 'authenticated');
+}
+
+export function createSignedPrivateImageUrl(publicId: string): string {
+  if (!cloudinaryConfigured) {
+    throw new AppError(503, 'STORAGE_NOT_CONFIGURED', 'Image storage is not configured');
+  }
+  return cloudinary.url(publicId, {
+    secure: true,
+    type: 'authenticated',
+    sign_url: true,
+    expires_at: Math.floor(Date.now() / 1000) + 300,
+  });
+}
+
 export function handleFileUpload(req: Request, res: Response, next: NextFunction): void {
   uploadSingle(req, res, async (err) => {
     if (err instanceof multer.MulterError) {
@@ -88,7 +124,7 @@ export function handleFileUpload(req: Request, res: Response, next: NextFunction
     }
     if (req.file) {
       try {
-        const url = await uploadToR2(req.file.buffer, req.file.originalname, req.file.mimetype);
+        const url = await uploadToCloudinary(req.file.buffer, req.file.originalname, req.file.mimetype);
         (req as Request & { fileUrl: string }).fileUrl = url;
       } catch (uploadError) {
         next(uploadError);

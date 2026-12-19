@@ -29,3 +29,10 @@ export function useDeleteAddress() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users', 'addresses'] }),
   });
 }
+export function useUpdateMe() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: usersApi.updateMe,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
+  });
+}

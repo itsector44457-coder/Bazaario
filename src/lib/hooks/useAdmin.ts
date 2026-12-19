@@ -21,7 +21,9 @@ export function useAdminShops(params?: { status?: string; q?: string; page?: num
     queryKey: ['admin', 'shops', params],
     queryFn: () => adminApi.getAdminShops(params),
     enabled: isAuthenticated,
-    staleTime: 30 * 1000,
+    staleTime: params?.status === 'pending' ? 0 : 30 * 1000,
+    refetchOnWindowFocus: true,
+    refetchInterval: params?.status === 'pending' ? 15000 : false,
   });
 }
 
@@ -127,6 +129,36 @@ export function useUpdateAdminCategory() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin', 'categories'] });
       qc.invalidateQueries({ queryKey: ['categories'] });
+    },
+  });
+}
+export function useDeleteAdminCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.deleteAdminCategory,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'categories'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+  });
+}
+export function useAdminPayouts(params?: { status?: string; q?: string; page?: number; limit?: number }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'payouts', params],
+    queryFn: () => adminApi.getAdminPayouts(params),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+export function useProcessAdminPayouts() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.processAdminPayouts,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'payouts'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
     },
   });
 }

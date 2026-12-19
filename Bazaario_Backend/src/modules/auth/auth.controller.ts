@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import * as authService from './auth.service';
 import { success } from '../../utils/response';
 import { env } from '../../config/env';
+import type { GoogleSellerDocumentType } from './auth.schema';
 
 function refreshCookieOptions() {
   const isProd = env.NODE_ENV === 'production';
@@ -51,6 +52,30 @@ export async function googleLogin(req: Request, res: Response, next: NextFunctio
     const result = await authService.googleLogin(idToken, role);
     res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
     success(res, { user: result.user, accessToken: result.accessToken });
+  } catch (err) { next(err); }
+}
+
+export async function registerGoogleSeller(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await authService.registerGoogleSeller(req.body);
+    res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
+    success(
+      res,
+      { user: result.user, accessToken: result.accessToken },
+      undefined,
+      result.applicationCreated ? 201 : 200
+    );
+  } catch (err) { next(err); }
+}
+
+export async function uploadGoogleSellerDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { idToken, doc_type } = req.body as {
+      idToken: string;
+      doc_type: GoogleSellerDocumentType;
+    };
+    const result = await authService.uploadGoogleSellerDocument(idToken, doc_type, req.file);
+    success(res, result, undefined, 201);
   } catch (err) { next(err); }
 }
 

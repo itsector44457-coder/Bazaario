@@ -3,9 +3,14 @@ import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
 import { signAccessToken } from '../../utils/jwt';
+import { resolveCategoryAndChildren } from '../../utils/categories';
+import {
+  sendAdminNewShopAlertEmail,
+  sendShopApplicationReceivedEmail,
+  fireAndForget,
+} from '../../services/email.service';
+import { createNotification, notifyAdmins } from '../notifications/notifications.service';
 import type { Request } from 'express';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function listShops(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
@@ -130,6 +135,50 @@ export async function createShop(ownerId: string, data: Record<string, unknown>)
     ? signAccessToken({ id: ownerId, role: 'seller' })
     : undefined;
 
+  await cacheDel('admin:dashboard:stats');
+
+  fireAndForget(
+    (async () => {
+      const ownerRes = await db.query('SELECT name, email FROM users WHERE id = $1', [ownerId]);
+      const owner = ownerRes.rows[0] as { name?: string; email?: string } | undefined;
+      const shopName = String(data.name ?? 'Your shop');
+
+      sendShopApplicationReceivedEmail({
+        to: owner?.email,
+        ownerName: owner?.name,
+        shopName,
+      });
+      await createNotification({
+        userId: ownerId,
+        type: 'shop_application_submitted',
+        payload: {
+          title: 'Shop application submitted',
+          message: `${shopName} is pending admin approval.`,
+          href: '/seller/verification',
+        },
+      });
+      const admins = await notifyAdmins({
+        type: 'new_shop_application',
+        payload: {
+          title: 'New shop awaiting approval',
+          message: `${shopName} (${String(data.city ?? 'India')}) applied to sell.`,
+          shopId: result.rows[0].id,
+          href: '/admin/approvals',
+        },
+      });
+      for (const admin of admins) {
+        sendAdminNewShopAlertEmail({
+          to: admin.email,
+          shopName,
+          ownerName: owner?.name,
+          ownerEmail: owner?.email,
+          city: String(data.city ?? ''),
+        });
+      }
+    })(),
+    'createShop.notify'
+  );
+
   return { ...result.rows[0], ...(accessToken ? { accessToken } : {}) };
 }
 
@@ -171,14 +220,10 @@ export async function getShopProducts(shopId: string, query: Request['query']) {
     values.push(`%${String(q).trim()}%`);
   }
   if (category && String(category) !== 'all') {
-    const catStr = String(category);
-    if (UUID_REGEX.test(catStr)) {
-      conditions.push(`p.category_id = $${idx++}`);
-      values.push(catStr);
-    } else {
-      conditions.push(`(LOWER(c.slug) = LOWER($${idx}) OR LOWER(c.name) = LOWER($${idx}))`);
-      values.push(catStr);
-      idx++;
+    const categoryIds = await resolveCategoryAndChildren(String(category));
+    if (categoryIds) {
+      conditions.push(`p.category_id = ANY($${idx++}::uuid[])`);
+      values.push(categoryIds);
     }
   }
 

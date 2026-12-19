@@ -12,9 +12,9 @@ interface ProductBreadcrumbProps {
 }
 
 export default function ProductBreadcrumb({
-  category = 'Electronics',
-  subCategory = 'Headphones',
-  productName = 'Wireless ANC Headphones',
+  category,
+  subCategory,
+  productName,
   className = '',
 }: ProductBreadcrumbProps) {
   return (
@@ -25,25 +25,32 @@ export default function ProductBreadcrumb({
       <Link href="/" className="hover:text-emerald-700 transition">
         Home
       </Link>
-      <ChevronRight className="w-3.5 h-3.5 text-gray-400 stroke-[2.2]" />
-      <Link
-        href={`/search?q=${encodeURIComponent(category.toLowerCase())}`}
-        className="hover:text-emerald-700 transition"
-      >
-        {category}
-      </Link>
-      <ChevronRight className="w-3.5 h-3.5 text-gray-400 stroke-[2.2]" />
-      <Link
-        href={`/search?q=${encodeURIComponent(subCategory.toLowerCase())}`}
-        className="hover:text-emerald-700 transition"
-      >
-        {subCategory}
-      </Link>
+      {category && (
+        <>
+          <ChevronRight className="w-3.5 h-3.5 text-gray-400 stroke-[2.2]" />
+          <Link
+            href={`/search?q=${encodeURIComponent(category.toLowerCase())}`}
+            className="hover:text-emerald-700 transition"
+          >
+            {category}
+          </Link>
+        </>
+      )}
+      {subCategory && (
+        <>
+          <ChevronRight className="w-3.5 h-3.5 text-gray-400 stroke-[2.2]" />
+          <Link
+            href={`/search?q=${encodeURIComponent(subCategory.toLowerCase())}`}
+            className="hover:text-emerald-700 transition"
+          >
+            {subCategory}
+          </Link>
+        </>
+      )}
       <ChevronRight className="w-3.5 h-3.5 text-gray-400 stroke-[2.2]" />
       <span className="text-gray-900 font-semibold truncate max-w-xs sm:max-w-md">
-        {productName}
+        {productName || 'Product'}
       </span>
     </nav>
   );
 }
-

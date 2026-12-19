@@ -1,7 +1,12 @@
 import { db } from '../../config/db';
 import { cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
+import { uploadPrivateToCloudinary, uploadToCloudinary } from '../../middleware/upload';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { slugify, resolveCategoryAndChildren } from '../../utils/categories';
+import { invalidateCategoryCaches } from '../categories/categories.service';
+import { fireAndForget, sendOrderStatusBuyerEmail } from '../../services/email.service';
+import { createNotification } from '../notifications/notifications.service';
 import { notifyUser } from '../../socket/index';
 import type { Request } from 'express';
 
@@ -76,9 +81,11 @@ export async function getSellerProducts(sellerId: string, query: Request['query'
     idx++;
   }
   if (category && category !== 'all' && category !== 'All categories') {
-    conditions.push(`(LOWER(c.name) = LOWER($${idx}) OR LOWER(c.slug) = LOWER($${idx}))`);
-    values.push(String(category));
-    idx++;
+    const categoryIds = await resolveCategoryAndChildren(String(category));
+    if (categoryIds) {
+      conditions.push(`p.category_id = ANY($${idx++}::uuid[])`);
+      values.push(categoryIds);
+    }
   }
 
   const sortMap: Record<string, string> = {
@@ -202,10 +209,35 @@ export async function updateOrderStatus(orderId: string, sellerId: string, statu
     [status, orderId]
   );
 
-  notifyUser(check.rows[0].shopper_id as string, 'order_status_updated', {
-    orderId,
-    status,
-  });
+  const shopperId = check.rows[0].shopper_id as string;
+  fireAndForget(
+    (async () => {
+      const buyerRes = await db.query('SELECT name, email FROM users WHERE id = $1', [shopperId]);
+      const buyer = buyerRes.rows[0] as { name?: string; email?: string } | undefined;
+      const shortId = `#${orderId.slice(0, 8).toUpperCase()}`;
+      const statusLabel = status.replace(/_/g, ' ');
+
+      await createNotification({
+        userId: shopperId,
+        type: 'order_status_updated',
+        payload: {
+          title: `Order ${shortId}: ${statusLabel}`,
+          message: `${shop.name} updated your order status to ${statusLabel}.`,
+          orderId,
+          status,
+          href: `/order-tracking?id=${orderId}`,
+        },
+      });
+      sendOrderStatusBuyerEmail({
+        to: buyer?.email,
+        buyerName: buyer?.name,
+        orderId,
+        shopName: shop.name,
+        status,
+      });
+    })(),
+    'updateOrderStatus.notify'
+  );
   return result.rows[0];
 }
 
@@ -287,14 +319,137 @@ export async function updateSettings(sellerId: string, data: Record<string, unkn
   return result.rows[0];
 }
 
-export async function uploadVerification(sellerId: string, docType: string, fileUrl: string) {
+export async function uploadVerification(
+  sellerId: string,
+  docType: string,
+  file?: Express.Multer.File
+) {
+  const allowedTypes = ['shop_front', 'pan_card', 'aadhaar_card', 'bank_proof'];
+  if (!allowedTypes.includes(docType)) {
+    throw new AppError(400, 'INVALID_DOCUMENT_TYPE', 'Document type is not supported');
+  }
+  if (!file) throw new AppError(400, 'FILE_REQUIRED', 'Choose an image to upload');
+
+  const uploaded = docType === 'shop_front'
+    ? {
+        fileUrl: await uploadToCloudinary(file.buffer, file.originalname, file.mimetype),
+        publicId: null,
+      }
+    : await uploadPrivateToCloudinary(file.buffer, file.mimetype);
+
   const shop = await getSellerShop(sellerId);
   const result = await db.query(
-    `INSERT INTO kyc_documents (shop_id, doc_type, file_url, status)
-     VALUES ($1, $2, $3, 'pending')
-     ON CONFLICT (shop_id, doc_type) DO UPDATE SET file_url = EXCLUDED.file_url, status = 'pending'
+    `INSERT INTO kyc_documents (shop_id, doc_type, file_url, cloudinary_public_id, status)
+     VALUES ($1, $2, $3, $4, 'pending')
+     ON CONFLICT (shop_id, doc_type)
+     DO UPDATE SET file_url = EXCLUDED.file_url,
+                   cloudinary_public_id = EXCLUDED.cloudinary_public_id,
+                   status = 'pending'
      RETURNING *`,
-    [shop.id, docType, fileUrl]
+    [shop.id, docType, uploaded.fileUrl, uploaded.publicId]
   );
+  if (docType === 'shop_front') {
+    await db.query('UPDATE shops SET photo_url = $1 WHERE id = $2', [uploaded.fileUrl, shop.id]);
+  }
+  await cacheDel(`shop:${shop.id}`);
   return result.rows[0];
+}
+
+// ─── Seller-owned subcategories ────────────────────────────────────────────────
+// Platform categories are admin-managed. Sellers build their own subcategory
+// layer under a platform category and reuse it while listing products.
+
+export async function getSellerCategories(sellerId: string) {
+  const [platform, own] = await Promise.all([
+    db.query(
+      `SELECT c.id, c.name, c.slug, c.icon_name, c.sort_order,
+         (SELECT COUNT(*)::int FROM categories sc WHERE sc.parent_id = c.id AND sc.is_active = true) as sub_count
+       FROM categories c
+       WHERE c.parent_id IS NULL AND c.is_active = true
+       ORDER BY c.sort_order ASC, c.name ASC`
+    ),
+    db.query(
+      `SELECT c.id, c.name, c.slug, c.icon_name, c.parent_id, c.created_at,
+         p.name as parent_name,
+         (SELECT COUNT(*)::int FROM products pr WHERE pr.category_id = c.id AND pr.is_active = true) as product_count
+       FROM categories c
+       JOIN categories p ON p.id = c.parent_id
+       WHERE c.owner_id = $1
+       ORDER BY c.created_at DESC`,
+      [sellerId]
+    ),
+  ]);
+  return { platform: platform.rows, subcategories: own.rows };
+}
+
+async function uniqueCategorySlug(base: string): Promise<string> {
+  let candidate = base;
+  let suffix = 2;
+  for (;;) {
+    const exists = await db.query('SELECT id FROM categories WHERE slug = $1', [candidate]);
+    if (!exists.rowCount) return candidate;
+    candidate = `${base}-${suffix++}`;
+  }
+}
+
+export async function createSubcategory(
+  sellerId: string,
+  data: { parent_id?: string; name?: string; icon_name?: string; description?: string }
+) {
+  await getSellerShop(sellerId);
+
+  const name = String(data.name ?? '').trim();
+  if (name.length < 2) throw new AppError(400, 'INVALID_NAME', 'Subcategory name must be at least 2 characters');
+
+  const parentResult = await db.query(
+    'SELECT id, slug FROM categories WHERE id = $1 AND parent_id IS NULL AND is_active = true',
+    [String(data.parent_id ?? '')]
+  );
+  const parent = parentResult.rows[0] as { id: string; slug: string } | undefined;
+  if (!parent) {
+    throw new AppError(400, 'INVALID_PARENT', 'Choose a valid platform category to place this subcategory under');
+  }
+
+  const duplicate = await db.query(
+    'SELECT id FROM categories WHERE parent_id = $1 AND owner_id = $2 AND LOWER(name) = LOWER($3)',
+    [parent.id, sellerId, name]
+  );
+  if (duplicate.rowCount) {
+    throw new AppError(409, 'SUBCATEGORY_EXISTS', 'You already created a subcategory with this name');
+  }
+
+  const baseSlug = slugify(`${parent.slug} ${name}`);
+  const slug = await uniqueCategorySlug(baseSlug || `sub-${Date.now()}`);
+
+  const result = await db.query(
+    `INSERT INTO categories (name, slug, icon_name, description, parent_id, owner_id, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, 'seller') RETURNING *`,
+    [name, slug, data.icon_name || 'tag', data.description ?? null, parent.id, sellerId]
+  );
+
+  await invalidateCategoryCaches();
+  await cacheDel('category:list:v2');
+  return result.rows[0];
+}
+
+export async function deleteSubcategory(sellerId: string, subcategoryId: string) {
+  const existing = await db.query(
+    'SELECT id FROM categories WHERE id = $1 AND owner_id = $2 AND parent_id IS NOT NULL',
+    [subcategoryId, sellerId]
+  );
+  if (!existing.rowCount) throw new AppError(404, 'SUBCATEGORY_NOT_FOUND', 'Subcategory not found or not yours');
+
+  const usage = await db.query(
+    'SELECT COUNT(*)::int as products FROM products WHERE category_id = $1 AND is_active = true',
+    [subcategoryId]
+  );
+  if (((usage.rows[0] as { products: number }).products ?? 0) > 0) {
+    throw new AppError(409, 'SUBCATEGORY_IN_USE', 'Move or remove the products filed under this subcategory first');
+  }
+
+  const result = await db.query('DELETE FROM categories WHERE id = $1 RETURNING id', [subcategoryId]);
+  if (!result.rowCount) throw new AppError(404, 'SUBCATEGORY_NOT_FOUND', 'Subcategory not found');
+
+  await invalidateCategoryCaches();
+  return { deleted: true };
 }

@@ -69,9 +69,7 @@ export default function OrdersListView({ className = '' }: OrdersListViewProps) 
         storeName: firstItem?.shop_name || 'Local Bazaario Store',
         variantOrQty: `Qty ${firstItem?.quantity ?? ord.item_count ?? 1}`,
         price: Number(ord.total),
-        image:
-          firstItem?.image_url ||
-          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
+        image: firstItem?.image_url || undefined,
         bgColor: '#edf5f0',
       };
     });

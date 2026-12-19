@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
+import RegistrationImageUpload from './RegistrationImageUpload';
 
 export interface OwnerKYCFormData {
   ownerName: string;
@@ -17,6 +18,20 @@ interface Step2OwnerKYCProps {
   onChange: (updates: Partial<OwnerKYCFormData>) => void;
   onNext: () => void;
   onBack: () => void;
+  identityReadOnly?: boolean;
+  phoneReadOnly?: boolean;
+  panCardFile?: File | null;
+  aadhaarCardFile?: File | null;
+  isUploadingPanCard?: boolean;
+  isUploadingAadhaarCard?: boolean;
+  isPanCardUploaded?: boolean;
+  isAadhaarCardUploaded?: boolean;
+  panCardUploadError?: string;
+  aadhaarCardUploadError?: string;
+  onPanCardSelect?: (file: File) => void;
+  onAadhaarCardSelect?: (file: File) => void;
+  onPanCardClear?: () => void;
+  onAadhaarCardClear?: () => void;
   className?: string;
 }
 
@@ -25,6 +40,20 @@ export default function Step2OwnerKYC({
   onChange,
   onNext,
   onBack,
+  identityReadOnly = false,
+  phoneReadOnly = false,
+  panCardFile = null,
+  aadhaarCardFile = null,
+  isUploadingPanCard = false,
+  isUploadingAadhaarCard = false,
+  isPanCardUploaded = false,
+  isAadhaarCardUploaded = false,
+  panCardUploadError,
+  aadhaarCardUploadError,
+  onPanCardSelect,
+  onAadhaarCardSelect,
+  onPanCardClear,
+  onAadhaarCardClear,
   className = '',
 }: Step2OwnerKYCProps) {
   const handleSubmit = (e: React.FormEvent) => {
@@ -40,7 +69,7 @@ export default function Step2OwnerKYC({
           Owner details & KYC verification
         </h2>
         <p className="text-xs sm:text-sm text-gray-500 mt-1">
-          Enter accurate owner details. Identity documents can be uploaded after shop creation.
+          Enter accurate owner details and upload clear document photos for admin review.
         </p>
       </div>
 
@@ -54,8 +83,9 @@ export default function Step2OwnerKYC({
           <input
             type="text"
             required
-            readOnly
+            readOnly={identityReadOnly}
             value={data.ownerName}
+            onChange={(e) => onChange({ ownerName: e.target.value })}
             placeholder="Name on your account"
             className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
           />
@@ -70,8 +100,9 @@ export default function Step2OwnerKYC({
             <input
               type="email"
               required
-              readOnly
+              readOnly={identityReadOnly}
               value={data.email}
+              onChange={(e) => onChange({ email: e.target.value })}
               placeholder="Account email"
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
             />
@@ -84,8 +115,9 @@ export default function Step2OwnerKYC({
             <input
               type="tel"
               required
-              readOnly
+              readOnly={phoneReadOnly}
               value={data.phone}
+              onChange={(e) => onChange({ phone: e.target.value })}
               placeholder="Phone on your account"
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] transition bg-white"
             />
@@ -110,9 +142,17 @@ export default function Step2OwnerKYC({
             />
           </div>
 
-          <div className="sm:col-span-2 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">
-            PAN and Aadhaar documents are not uploaded yet. Upload them from Seller Verification after this application is submitted.
-          </div>
+          {onPanCardSelect && (
+            <RegistrationImageUpload
+              label="PAN card photo"
+              file={panCardFile}
+              isUploading={isUploadingPanCard}
+              isUploaded={isPanCardUploaded}
+              error={panCardUploadError}
+              onSelect={onPanCardSelect}
+              onClear={onPanCardClear}
+            />
+          )}
         </div>
 
         {/* Aadhaar Card & Upload */}
@@ -133,7 +173,17 @@ export default function Step2OwnerKYC({
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] transition bg-white"
             />
           </div>
-
+          {onAadhaarCardSelect && (
+            <RegistrationImageUpload
+              label="Aadhaar card photo"
+              file={aadhaarCardFile}
+              isUploading={isUploadingAadhaarCard}
+              isUploaded={isAadhaarCardUploaded}
+              error={aadhaarCardUploadError}
+              onSelect={onAadhaarCardSelect}
+              onClear={onAadhaarCardClear}
+            />
+          )}
         </div>
 
         {/* GSTIN (Optional) */}

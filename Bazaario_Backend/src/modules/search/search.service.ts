@@ -1,9 +1,8 @@
 import { db } from '../../config/db';
 import { cacheGet, cacheSet } from '../../config/redis';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { resolveCategoryAndChildren } from '../../utils/categories';
 import type { Request } from 'express';
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function search(query: Request['query']) {
   const {
@@ -55,14 +54,10 @@ export async function search(query: Request['query']) {
   }
 
   if (category && String(category) !== 'all') {
-    const catStr = String(category);
-    if (UUID_REGEX.test(catStr)) {
-      conditions.push(`p.category_id = $${idx++}`);
-      values.push(catStr);
-    } else {
-      conditions.push(`(LOWER(c.slug) = LOWER($${idx}) OR LOWER(c.name) = LOWER($${idx}))`);
-      values.push(catStr);
-      idx++;
+    const categoryIds = await resolveCategoryAndChildren(String(category));
+    if (categoryIds) {
+      conditions.push(`p.category_id = ANY($${idx++}::uuid[])`);
+      values.push(categoryIds);
     }
   }
 

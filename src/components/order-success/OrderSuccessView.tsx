@@ -1,10 +1,11 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import OrderSuccessConfirmationCard from './OrderSuccessConfirmationCard';
 import OrderSplitShopsCard, { SplitShopOrder } from './OrderSplitShopsCard';
 import OrderSuccessActions from './OrderSuccessActions';
+import InvoiceModal from '@/components/orders/InvoiceModal';
 import { useOrder, useOrders } from '@/lib/hooks/useOrders';
 import { useAuthStore } from '@/lib/store/authStore';
 
@@ -17,21 +18,27 @@ function OrderSuccessContent({ className = '' }: OrderSuccessViewProps) {
   const searchParams = useSearchParams();
   const queryOrderId = searchParams.get('id') || '';
   const user = useAuthStore((s) => s.user);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const { data: specificOrder } = useOrder(queryOrderId);
   const { data: recentOrders } = useOrders(1);
   const order = specificOrder ?? recentOrders?.orders?.[0];
 
-  const splitOrders: SplitShopOrder[] | undefined = order?.items?.map((item, idx) => ({
-    id: item.shop_id || `shop-${idx}`,
-    subOrderId: `#${order.id.slice(0, 6).toUpperCase()}-${String.fromCharCode(65 + idx)}`,
-    shopName: item.shop_name || 'Local Bazaario Store',
+  const splitOrders: SplitShopOrder[] = (order?.items ?? []).map((item, idx) => ({
+    id: `${item.shop_id || 'shop'}-${item.id || idx}`,
+    subOrderId: `#${order!.id.slice(0, 6).toUpperCase()}-${String.fromCharCode(65 + idx)}`,
+    shopName: item.shop_name || 'Local Store',
     itemTitle: `${item.name} × ${item.quantity}`,
-    eta: 'Arriving within 35-45 mins',
-    status: order.status === 'confirmed' ? 'Accepted' : 'Packing',
-    image:
-      item.image_url ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
+    eta: order!.status === 'delivered' ? 'Delivered' : `Status: ${order!.status.replace(/_/g, ' ')}`,
+    status:
+      order!.status === 'confirmed'
+        ? 'Accepted'
+        : order!.status === 'out_for_delivery'
+        ? 'Out for delivery'
+        : order!.status === 'placed'
+        ? 'Awaiting shop'
+        : 'Packing',
+    image: item.image_url || undefined,
     bgColor: '#edf5f0',
   }));
 
@@ -43,7 +50,7 @@ function OrderSuccessContent({ className = '' }: OrderSuccessViewProps) {
   return (
     <div className={`max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5 pb-24 md:pb-10 ${className}`}>
       <OrderSuccessConfirmationCard
-        orderId={order ? `#${order.id.slice(0, 8).toUpperCase()}` : '#BZ-ORDER'}
+        orderId={order ? `#${order.id.slice(0, 8).toUpperCase()}` : '—'}
         customerName={user?.name?.split(' ')[0] || 'Customer'}
         amountPaid={order ? Number(order.total) : 0}
         paymentMethod={order?.payment_method?.toUpperCase() || 'UPI'}
@@ -75,7 +82,12 @@ function OrderSuccessContent({ className = '' }: OrderSuccessViewProps) {
         }
         onViewOrders={() => router.push('/orders')}
         onContinueShopping={() => router.push('/')}
+        onViewInvoice={order ? () => setInvoiceOpen(true) : undefined}
       />
+
+      {invoiceOpen && order && (
+        <InvoiceModal orderId={order.id} onClose={() => setInvoiceOpen(false)} />
+      )}
     </div>
   );
 }

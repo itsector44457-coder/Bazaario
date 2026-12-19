@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Crown } from 'lucide-react';
+import { Crown, User as UserIcon } from 'lucide-react';
 import { useAuthStore } from '@/lib/store/authStore';
 
 interface UserProfileCardProps {
@@ -23,17 +23,18 @@ export default function UserProfileCard({
   const user = useAuthStore((s) => s.user);
   const displayName = name || user?.name || 'Bazaario Shopper';
   const displayPhone = phone || (user?.phone ? `+91 ${user.phone}` : user?.email || 'Local Member');
-  const displayAvatar =
-    avatarUrl ||
-    user?.avatar_url ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80';
+  const displayAvatar = avatarUrl || user?.avatar_url || '';
 
   return (
     <div className={`w-full bg-white rounded-3xl border border-gray-100 p-6 text-center shadow-2xs select-none ${className}`}>
       <div className="relative w-18 h-18 mx-auto mb-3">
         <div className="absolute -inset-1 rounded-full bg-linear-to-tr from-emerald-500 via-teal-400 to-amber-400 p-0.5">
-          <div className="w-full h-full rounded-full bg-white overflow-hidden relative">
-            <Image src={displayAvatar} alt={displayName} fill className="object-cover" />
+          <div className="w-full h-full rounded-full bg-emerald-50 overflow-hidden relative flex items-center justify-center">
+            {displayAvatar ? (
+              <Image src={displayAvatar} alt={displayName} fill className="object-cover" />
+            ) : (
+              <UserIcon className="w-7 h-7 text-[#059669]" />
+            )}
           </div>
         </div>
       </div>

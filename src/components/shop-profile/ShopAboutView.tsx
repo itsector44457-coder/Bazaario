@@ -14,6 +14,12 @@ import {
   Zap,
 } from 'lucide-react';
 
+const iconMap = {
+  shield: ShieldCheck,
+  clock: Clock3,
+  award: Award,
+};
+
 interface ShopAboutViewProps {
   shopName?: string;
   description?: string;
@@ -48,36 +54,12 @@ const defaultHighlights = [
   },
 ];
 
-const defaultPhotos = [
-  {
-    src: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=900&q=85',
-    alt: 'Electronics store display',
-    label: 'Store Interior',
-  },
-  {
-    src: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=900&q=85',
-    alt: 'Smartphone display',
-    label: 'Products',
-  },
-  {
-    src: 'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=900&q=85',
-    alt: 'Electronic devices',
-    label: 'Collection',
-  },
-];
-
-const iconMap = {
-  shield: ShieldCheck,
-  clock: Clock3,
-  award: Award,
-};
-
 export default function ShopAboutView({
-  shopName = 'Sharma Electronics',
-  description = "Founded in 2018 in the heart of Lokhandwala Market, Sharma Electronics has been Andheri's destination for genuine consumer electronics, premium audio gear, smart wearables, and mobile accessories. We believe in transparent pricing, reliable products, and helpful after-sales support.",
-  location = 'Lokhandwala Market, Andheri West',
+  shopName = 'this shop',
+  description = '',
+  location = '',
   highlights = defaultHighlights,
-  photos = defaultPhotos,
+  photos = [],
 }: ShopAboutViewProps) {
   return (
     <div className="w-full space-y-6">
@@ -113,7 +95,7 @@ export default function ShopAboutView({
         <div className="px-5 py-6 sm:px-7">
           <div className="max-w-4xl">
             <p className="text-sm leading-7 text-gray-600">
-              {description}
+              {description || 'No shop description added yet.'}
             </p>
           </div>
 
@@ -213,6 +195,7 @@ export default function ShopAboutView({
       </section>
 
       {/* Store Gallery */}
+      {photos.length > 0 && (
       <section className="overflow-hidden rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
@@ -268,6 +251,7 @@ export default function ShopAboutView({
           ))}
         </div>
       </section>
+      )}
     </div>
   );
 }

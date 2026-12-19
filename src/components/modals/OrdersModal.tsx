@@ -1,11 +1,12 @@
 'use client';
 
-import React from 'react';
-import { X, Package, CheckCircle2, Truck, ArrowRight, LogIn } from 'lucide-react';
+import React, { useState } from 'react';
+import { X, Package, CheckCircle2, Truck, ArrowRight, LogIn, FileText } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useOrders } from '@/lib/hooks/useOrders';
 import { useAuthStore } from '@/lib/store/authStore';
+import InvoiceModal from '@/components/orders/InvoiceModal';
 
 interface OrdersModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ interface OrdersModalProps {
 export default function OrdersModal({ isOpen, onClose }: OrdersModalProps) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data, isLoading } = useOrders(1);
+  const [invoiceOrderId, setInvoiceOrderId] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -103,16 +105,17 @@ export default function OrdersModal({ isOpen, onClose }: OrdersModalProps) {
                   <div className="space-y-2">
                     {(order.items ?? []).map((item) => (
                       <div key={item.id} className="flex items-center gap-3">
-                        <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-gray-100 shrink-0">
-                          <Image
-                            src={
-                              item.image_url ||
-                              'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80'
-                            }
-                            alt={item.name}
-                            fill
-                            className="object-cover"
-                          />
+                        <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
+                          {item.image_url ? (
+                            <Image
+                              src={item.image_url}
+                              alt={item.name}
+                              fill
+                              className="object-cover"
+                            />
+                          ) : (
+                            <Package className="w-5 h-5 text-gray-300" />
+                          )}
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-xs font-semibold text-gray-800 truncate">{item.name}</p>
@@ -124,17 +127,27 @@ export default function OrdersModal({ isOpen, onClose }: OrdersModalProps) {
                     ))}
                   </div>
 
-                  <div className="pt-2 border-t border-gray-100 flex items-center justify-between">
+                  <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-gray-900">
                       Total: ₹{Number(order.total).toLocaleString('en-IN')}
                     </span>
-                    <Link
-                      href={`/order-tracking?id=${order.id}`}
-                      onClick={onClose}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline"
-                    >
-                      Track Order <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceOrderId(order.id)}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Invoice
+                      </button>
+                      <Link
+                        href={`/order-tracking?id=${order.id}`}
+                        onClick={onClose}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#059669] hover:underline"
+                      >
+                        Track Order <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );
@@ -153,6 +166,13 @@ export default function OrdersModal({ isOpen, onClose }: OrdersModalProps) {
           </Link>
         </div>
       </div>
+
+      {invoiceOrderId && (
+        <InvoiceModal
+          orderId={invoiceOrderId}
+          onClose={() => setInvoiceOrderId(null)}
+        />
+      )}
     </div>
   );
 }

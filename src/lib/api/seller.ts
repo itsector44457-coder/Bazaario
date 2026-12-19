@@ -1,5 +1,6 @@
 import { apiFetch, apiFetchWithMeta, QueryParams } from './client';
 import type {
+  Category,
   Order,
   PaginationMeta,
   SellerDashboard,
@@ -7,6 +8,7 @@ import type {
   SellerProductsResponse,
   Shop,
 } from './types';
+import type { SellerApplicationDocumentType } from './auth';
 
 export async function getSellerDashboard(): Promise<SellerDashboard> {
   return apiFetch<SellerDashboard>('/seller/dashboard');
@@ -81,12 +83,44 @@ export async function updateSellerSettings(data: Partial<Shop>): Promise<Shop> {
   });
 }
 
-export async function uploadVerification(docType: string, file?: File): Promise<unknown> {
+export async function uploadVerification(
+  docType: SellerApplicationDocumentType,
+  file: File
+): Promise<unknown> {
   const form = new FormData();
   form.append('doc_type', docType);
-  if (file) form.append('file', file);
+  form.append('file', file);
   return apiFetch('/seller/verification/upload', {
     method: 'POST',
     body: form,
   });
+}
+
+// ─── Seller-owned subcategories ────────────────────────────────────────────────
+
+export async function getSellerCategories(): Promise<{
+  platform: Category[];
+  subcategories: Category[];
+}> {
+  const data = await apiFetch<{ platform: Category[]; subcategories: Category[] }>('/seller/categories');
+  return {
+    platform: Array.isArray(data?.platform) ? data.platform : [],
+    subcategories: Array.isArray(data?.subcategories) ? data.subcategories : [],
+  };
+}
+
+export async function createSellerSubcategory(input: {
+  parent_id: string;
+  name: string;
+  icon_name?: string;
+  description?: string;
+}): Promise<Category> {
+  return apiFetch<Category>('/seller/categories', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteSellerSubcategory(id: string): Promise<void> {
+  await apiFetch(`/seller/categories/${id}`, { method: 'DELETE' });
 }

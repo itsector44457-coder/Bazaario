@@ -23,3 +23,10 @@ export function useToggleWishlist() {
     onSuccess: () => qc.invalidateQueries({ queryKey: WISHLIST_KEY }),
   });
 }
+export function useRemoveWishlist() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: wishlistApi.removeWishlist,
+    onSuccess: () => qc.invalidateQueries({ queryKey: WISHLIST_KEY }),
+  });
+}

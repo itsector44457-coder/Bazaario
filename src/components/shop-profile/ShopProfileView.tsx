@@ -40,15 +40,15 @@ export default function ShopProfileView({
   const [activeTab, setActiveTab] = useState<ShopTabType>('products');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
-  const { data: shopsList } = useShops({ limit: 1 });
+  const { data: shopsList, isLoading: shopsLoading } = useShops({ limit: 1 });
   const resolvedShopId = shopId || shopsList?.shops?.[0]?.id || '';
 
-  const { data: shop } = useShop(resolvedShopId);
+  const { data: shop, isLoading: shopLoading } = useShop(resolvedShopId);
   const { data: shopProductsData } = useShopProducts(resolvedShopId);
   const { data: shopReviewsData } = useShopReviews(resolvedShopId);
 
-  const mappedProducts: ShopCatalogProduct[] | undefined = useMemo(() => {
-    if (!shopProductsData?.products || shopProductsData.products.length === 0) return undefined;
+  const mappedProducts: ShopCatalogProduct[] = useMemo(() => {
+    if (!shopProductsData?.products || shopProductsData.products.length === 0) return [];
     return shopProductsData.products.map((p) => {
       const orig = p.original_price ? Number(p.original_price) : undefined;
       const pct = orig && orig > p.price ? Math.round(((orig - p.price) / orig) * 100) : 0;
@@ -65,17 +65,36 @@ export default function ShopProfileView({
             : p.stock_count > 0 && p.stock_count <= 3
             ? { text: `Only ${p.stock_count} left`, variant: 'stock' as const }
             : undefined,
-        rating: Number(p.rating) || 4.6,
+        rating: Number(p.rating) || 0,
         reviewsCount: Number(p.reviews_count) || 0,
-        image:
-          p.images?.[0] ||
-          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+        image: p.images?.[0] || undefined,
         bgColor: '#edf5f0',
       };
     });
   }, [shopProductsData]);
 
-  const avatarInitials = (shop?.name || 'SE')
+  const shopCategories = useMemo(() => {
+    const counts = new Map<string, { name: string; count: number }>();
+    for (const p of mappedProducts) {
+      const key = p.category || 'general';
+      const current = counts.get(key) ?? {
+        name: key.charAt(0).toUpperCase() + key.slice(1),
+        count: 0,
+      };
+      current.count += 1;
+      counts.set(key, current);
+    }
+    return [
+      { id: 'all', name: 'All', count: mappedProducts.length },
+      ...Array.from(counts.entries()).map(([id, info]) => ({
+        id,
+        name: info.name,
+        count: info.count,
+      })),
+    ];
+  }, [mappedProducts]);
+
+  const avatarInitials = (shop?.name || 'BZ')
     .split(' ')
     .map((w) => w[0])
     .join('')
@@ -123,7 +142,7 @@ export default function ShopProfileView({
       case 'reviews':
         return (
           <ShopReviewsView
-            rating={Number(shop?.rating) || 4.7}
+            rating={Number(shop?.rating) || 0}
             reviewsCount={Number(shop?.reviews_count) || 0}
             reviews={shopReviewsData?.reviews}
           />
@@ -133,22 +152,39 @@ export default function ShopProfileView({
     }
   };
 
+  if (!shopLoading && !shopsLoading && !resolvedShopId) {
+    return (
+      <main className={`mx-auto w-full max-w-[1440px] px-4 py-16 text-center ${className}`}>
+        <div className="mx-auto max-w-md rounded-3xl border border-gray-200 bg-white p-8 space-y-2">
+          <h2 className="text-lg font-black text-gray-950">No shops available yet</h2>
+          <p className="text-xs text-gray-500">
+            Approved stores registered through Bazaario will appear here.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className={`relative mx-auto w-full max-w-[1440px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7 2xl:px-12 ${className}`}>
       <div className="space-y-5 sm:space-y-6">
         <section aria-label="Shop profile">
           <ShopProfileHeader
-            shopName={shop?.name || 'Sharma Electronics'}
+            shopName={shop?.name || (shopLoading ? 'Loading...' : 'Shop')}
             avatarText={avatarInitials}
             isVerified={shop?.status === 'approved'}
-            address={shop?.address ? `${shop.address}, ${shop.city || 'Mumbai'}` : undefined}
-            distance={shop?.distance_label || '1.2 km'}
-            rating={Number(shop?.rating) || 4.7}
-            reviewsCount={`${shop?.reviews_count ?? 342} reviews`}
-            productsCount={mappedProducts?.length ?? shop?.products_count ?? 12}
+            address={shop?.address ? `${shop.address}${shop.city ? `, ${shop.city}` : ''}` : ''}
+            distance={shop?.distance_label || ''}
+            rating={Number(shop?.rating) || 0}
+            reviewsCount={`${shop?.reviews_count ?? 0} reviews`}
+            productsCount={mappedProducts.length}
             coverImage={shop?.photo_url}
             openStatusText={
-              shop?.close_time ? `Open · till ${shop.close_time.slice(0, 5)}` : 'Open · till 9:30 PM'
+              shop?.open_time && shop?.close_time
+                ? `Open · ${shop.open_time.slice(0, 5)} – ${shop.close_time.slice(0, 5)}`
+                : shop?.close_time
+                ? `Open · till ${shop.close_time.slice(0, 5)}`
+                : ''
             }
             onChat={() =>
               router.push(
@@ -164,16 +200,26 @@ export default function ShopProfileView({
         >
           <ShopTabsNav
             activeTab={activeTab}
-            productsCount={mappedProducts?.length ?? shop?.products_count ?? 12}
-            offersCount={shop?.offers?.length ?? 3}
-            reviewsCount={String(shop?.reviews_count ?? 342)}
+            productsCount={mappedProducts.length}
+            offersCount={shop?.offers?.length ?? 0}
+            reviewsCount={String(shop?.reviews_count ?? 0)}
             onTabChange={setActiveTab}
           />
         </section>
 
-        <section aria-label="Shop promotions">
-          <ShopPromoBanner />
-        </section>
+        {shop?.offers && shop.offers.length > 0 && (
+          <section aria-label="Shop promotions">
+            <ShopPromoBanner
+              title={shop.offers[0].title}
+              description={
+                shop.offers[0].discount_type === 'percent'
+                  ? `${shop.offers[0].discount_value}% off (min ₹${shop.offers[0].min_order}) - Code`
+                  : `₹${shop.offers[0].discount_value} off (min ₹${shop.offers[0].min_order}) - Code`
+              }
+              code={shop.offers[0].code}
+            />
+          </section>
+        )}
 
         {activeTab === 'products' && (
           <section aria-label="Product categories" className="lg:hidden">
@@ -215,6 +261,7 @@ export default function ShopProfileView({
           <aside className="hidden lg:flex flex-col gap-5 lg:sticky lg:top-5">
             {activeTab === 'products' && (
               <ShopCategorySidebar
+                categories={shopCategories}
                 selectedCategoryId={selectedCategory}
                 onSelectCategory={setSelectedCategory}
               />

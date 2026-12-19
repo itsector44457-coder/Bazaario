@@ -1,21 +1,9 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCreateProduct } from '@/lib/hooks/useProducts';
-import { uploadProductImage } from '@/lib/api/products';
-import { useSellerSettings } from '@/lib/hooks/useSeller';
+import { uploadImage } from '@/lib/api/products';
+import { useSellerSettings, useSellerCategories, useCreateSellerSubcategory } from '@/lib/hooks/useSeller';
 import { useAuthStore } from '@/lib/store/authStore';
-
-function mapProductCategorySlug(label: string): string {
-  const lower = label.toLowerCase();
-  if (lower.includes('grocer')) return 'grocery';
-  if (lower.includes('fashion')) return 'fashion';
-  if (lower.includes('home')) return 'home';
-  if (lower.includes('health')) return 'health';
-  if (lower.includes('food')) return 'food';
-  if (lower.includes('sport')) return 'sports';
-  if (lower.includes('book')) return 'books';
-  return 'electronics';
-}
 
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -50,9 +38,18 @@ export default function SellerAddProductView() {
 
   // Form State
   const [productName, setProductName] = useState('');
-  const [category, setCategory] = useState('Electronics > Headphones');
+  const [categoryId, setCategoryId] = useState('');
+  const [showNewSub, setShowNewSub] = useState(false);
+  const [newSubParent, setNewSubParent] = useState('');
+  const [newSubName, setNewSubName] = useState('');
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [brand, setBrand] = useState('');
   const [description, setDescription] = useState('');
+
+  const categoriesQuery = useSellerCategories();
+  const createSubcategory = useCreateSellerSubcategory();
+  const platformCategories = categoriesQuery.data?.platform ?? [];
+  const ownSubcategories = categoriesQuery.data?.subcategories ?? [];
 
   // Pricing State
   const [mrp, setMrp] = useState<number>(0);
@@ -127,7 +124,7 @@ export default function SellerAddProductView() {
     setIsUploadingImages(true);
     try {
       for (const file of selectedFiles) {
-        const uploaded = await uploadProductImage(file);
+        const uploaded = await uploadImage(file);
         setImages((current) => [...current, uploaded.url]);
       }
     } catch (err) {
@@ -148,6 +145,10 @@ export default function SellerAddProductView() {
       setSubmitError('Product name is required.');
       return;
     }
+    if (!categoryId) {
+      setSubmitError('Select a platform category or one of your subcategories.');
+      return;
+    }
     if (sellingPrice <= 0) {
       setSubmitError('Selling price must be greater than ₹0.');
       return;
@@ -159,7 +160,7 @@ export default function SellerAddProductView() {
     try {
       await createProductMutation.mutateAsync({
         name: productName.trim(),
-        category: mapProductCategorySlug(category),
+        category_id: categoryId,
         brand: brand.trim() || undefined,
         description: description.trim() || undefined,
         price: Number(sellingPrice),
@@ -277,17 +278,94 @@ export default function SellerAddProductView() {
                 </label>
                 <div className="relative">
                   <select
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
+                    value={categoryId}
+                    onChange={(e) => {
+                      setCategoryId(e.target.value);
+                      setCategoryError(null);
+                    }}
                     className="w-full appearance-none bg-white border border-gray-200 rounded-xl px-4 py-2.5 pr-8 text-xs sm:text-sm font-medium text-gray-800 outline-none focus:border-[#059669] cursor-pointer"
                   >
-                    <option value="Electronics > Headphones">Electronics &gt; Headphones</option>
-                    <option value="Electronics > Smartwatches">Electronics &gt; Smartwatches</option>
-                    <option value="Electronics > Chargers & Cables">Electronics &gt; Chargers & Cables</option>
-                    <option value="Electronics > Speakers">Electronics &gt; Speakers</option>
+                    <option value="">
+                      {categoriesQuery.isLoading ? 'Loading categories…' : 'Select a category'}
+                    </option>
+                    <optgroup label="Platform categories">
+                      {platformCategories.map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {ownSubcategories.length > 0 && (
+                      <optgroup label="Your subcategories">
+                        {ownSubcategories.map((sub) => (
+                          <option key={sub.id} value={sub.id}>
+                            {sub.parent_name ? `${sub.parent_name} › ` : ''}{sub.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                   <ChevronDown className="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewSub((prev) => !prev);
+                    setCategoryError(null);
+                    if (!newSubParent && platformCategories[0]) setNewSubParent(platformCategories[0].id);
+                  }}
+                  className="mt-2 text-[11px] font-bold text-emerald-700 hover:underline"
+                >
+                  {showNewSub ? 'Close subcategory panel' : '+ New subcategory for my shop'}
+                </button>
+                {showNewSub && (
+                  <div className="mt-2 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-3 space-y-2">
+                    <p className="text-[10px] font-black uppercase tracking-wide text-emerald-800">
+                      Subcategories live inside a platform category and stay yours
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        value={newSubParent}
+                        onChange={(e) => setNewSubParent(e.target.value)}
+                        className="flex-1 appearance-none bg-white border border-gray-200 rounded-xl px-3 py-2 text-xs font-medium text-gray-800 outline-none focus:border-[#059669]"
+                      >
+                        {platformCategories.map((category) => (
+                          <option key={category.id} value={category.id}>{category.name}</option>
+                        ))}
+                      </select>
+                      <input
+                        value={newSubName}
+                        onChange={(e) => setNewSubName(e.target.value)}
+                        placeholder="e.g. Headphones"
+                        className="flex-1 px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-900 outline-none focus:border-[#059669]"
+                      />
+                      <button
+                        type="button"
+                        disabled={createSubcategory.isPending || !newSubName.trim() || !newSubParent}
+                        onClick={async () => {
+                          setCategoryError(null);
+                          try {
+                            const created = await createSubcategory.mutateAsync({
+                              parent_id: newSubParent,
+                              name: newSubName.trim(),
+                            });
+                            setCategoryId(created.id);
+                            setNewSubName('');
+                            setShowNewSub(false);
+                          } catch (err) {
+                            setCategoryError(err instanceof Error ? err.message : 'Subcategory could not be created.');
+                          }
+                        }}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition"
+                      >
+                        {createSubcategory.isPending ? 'Creating…' : 'Create'}
+                      </button>
+                    </div>
+                    {categoryError && (
+                      <p className="text-[11px] font-semibold text-rose-700">{categoryError}</p>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
@@ -648,13 +726,9 @@ export default function SellerAddProductView() {
               </div>
 
               <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => alert('Options: Size, RAM, Storage, Material...')}
-                  className="text-xs font-bold text-[#059669] hover:underline cursor-pointer"
-                >
-                  + Add another option (size, storage...)
-                </button>
+                <p className="text-[11px] text-gray-400">
+                  Add colour variants above to help shoppers pick their option.
+                </p>
               </div>
             </div>
           </div>

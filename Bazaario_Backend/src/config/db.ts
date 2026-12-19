@@ -9,6 +9,7 @@ export function buildPoolConfig(connectionString: string): PoolConfig {
   const isLocal =
     connectionString.includes('localhost') ||
     connectionString.includes('127.0.0.1');
+  const isPooled = connectionString.includes('-pooler.');
   const sslDisabled = connectionString.includes('sslmode=disable');
 
   // Strip sslmode from URL when passing explicit ssl config so pg-connection-string
@@ -31,7 +32,8 @@ export function buildPoolConfig(connectionString: string): PoolConfig {
 
   return {
     connectionString: sanitizedUrl,
-    max: 20,
+    // Keep client-side pool small when paired with Neon PgBouncer (-pooler)
+    max: isPooled ? 5 : 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
     ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),

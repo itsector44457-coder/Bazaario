@@ -3,51 +3,22 @@
 import React from 'react';
 import { Check, Bike, Key } from 'lucide-react';
 
-interface TimelineStep {
+export interface TimelineStep {
   title: string;
-  time: string;
+  time?: string;
   subtitle?: string;
   status: 'completed' | 'current' | 'pending';
 }
 
 interface OrderStatusTimelineProps {
+  steps?: TimelineStep[];
   otpCode?: string;
   className?: string;
 }
 
-const DEFAULT_STEPS: TimelineStep[] = [
-  {
-    title: 'Order placed',
-    time: '3:42 PM',
-    subtitle: 'Payment confirmed',
-    status: 'completed',
-  },
-  {
-    title: 'Accepted by shop',
-    time: '3:44 PM',
-    subtitle: 'Sharma Electronics',
-    status: 'completed',
-  },
-  {
-    title: 'Packed & handed over',
-    time: '4:02 PM',
-    status: 'completed',
-  },
-  {
-    title: 'Out for delivery',
-    time: '4:06 PM',
-    subtitle: 'On the way',
-    status: 'current',
-  },
-  {
-    title: 'Delivered',
-    time: 'Expected 4:28 PM',
-    status: 'pending',
-  },
-];
-
 export default function OrderStatusTimeline({
-  otpCode = '4 8 2 1',
+  steps = [],
+  otpCode,
   className = '',
 }: OrderStatusTimelineProps) {
   return (
@@ -59,9 +30,12 @@ export default function OrderStatusTimeline({
       </h3>
 
       {/* Vertical Stepper List */}
+      {steps.length === 0 ? (
+        <p className="text-xs text-gray-400">Status updates will appear here once available.</p>
+      ) : (
       <div className="relative pl-1 space-y-5">
-        {DEFAULT_STEPS.map((step, idx) => {
-          const isLast = idx === DEFAULT_STEPS.length - 1;
+        {steps.map((step, idx) => {
+          const isLast = idx === steps.length - 1;
 
           return (
             <div key={idx} className="relative flex items-start gap-3.5">
@@ -107,27 +81,33 @@ export default function OrderStatusTimeline({
                   {step.title}
                 </h4>
 
-                <p className="text-[11px] text-gray-500 mt-0.5">
-                  {step.time}
-                  {step.subtitle ? ` · ${step.subtitle}` : ''}
-                </p>
+                {(step.time || step.subtitle) && (
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    {step.time || ''}
+                    {step.time && step.subtitle ? ' · ' : ''}
+                    {step.subtitle || ''}
+                  </p>
+                )}
               </div>
             </div>
           );
         })}
       </div>
+      )}
 
       {/* Share OTP Pill Banner */}
-      <div className="bg-[#f0fdf7] text-gray-900 border border-emerald-100 rounded-2xl p-3 sm:p-3.5 flex items-center gap-2.5 text-xs font-medium">
-        <Key className="w-4 h-4 text-[#059669] shrink-0 stroke-[2.2]" />
-        <div>
-          <span>Share OTP </span>
-          <span className="font-black tracking-widest text-[#064e3b] text-sm">
-            {otpCode}
-          </span>
-          <span className="text-gray-600"> with the delivery partner</span>
+      {otpCode && (
+        <div className="bg-[#f0fdf7] text-gray-900 border border-emerald-100 rounded-2xl p-3 sm:p-3.5 flex items-center gap-2.5 text-xs font-medium">
+          <Key className="w-4 h-4 text-[#059669] shrink-0 stroke-[2.2]" />
+          <div>
+            <span>Share OTP </span>
+            <span className="font-black tracking-widest text-[#064e3b] text-sm">
+              {otpCode}
+            </span>
+            <span className="text-gray-600"> with the delivery partner</span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

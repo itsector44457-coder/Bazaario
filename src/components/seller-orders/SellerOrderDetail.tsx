@@ -1,41 +1,49 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import {
   Printer,
   MessageSquare,
   Phone,
   CheckCircle2,
   Check,
-  MapPin,
-  Clock,
   ArrowLeft,
 } from 'lucide-react';
 import { SellerOrderSummary } from './SellerOrdersList';
+import InvoiceModal from '@/components/orders/InvoiceModal';
 
 interface SellerOrderDetailProps {
   order: SellerOrderSummary;
   onAcceptOrder?: (orderId: string) => void;
   onRejectOrder?: (orderId: string) => void;
-  onPrintInvoice?: (orderId: string) => void;
   onBackMobile?: () => void;
   className?: string;
 }
+
+const STATUS_HEADLINE: Record<SellerOrderSummary['status'], string> = {
+  new: 'Awaiting acceptance',
+  preparing: 'Preparing',
+  ready: 'Ready for dispatch',
+  out_for_delivery: 'Out for delivery',
+  completed: 'Delivered',
+  cancelled: 'Cancelled',
+};
 
 export default function SellerOrderDetail({
   order,
   onAcceptOrder,
   onRejectOrder,
-  onPrintInvoice,
   onBackMobile,
   className = '',
 }: SellerOrderDetailProps) {
-  // Live ticking countdown timer
-  const [secondsRemaining, setSecondsRemaining] = useState(order.acceptRemainingSeconds || 192);
+  const router = useRouter();
+  const [secondsRemaining, setSecondsRemaining] = useState(order.acceptRemainingSeconds ?? 0);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   useEffect(() => {
-    setSecondsRemaining(order.acceptRemainingSeconds || 192);
+    setSecondsRemaining(order.acceptRemainingSeconds ?? 0);
   }, [order.id, order.acceptRemainingSeconds]);
 
   useEffect(() => {
@@ -51,6 +59,21 @@ export default function SellerOrderDetail({
     const secs = totalSec % 60;
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
+
+  const initials = order.customerName
+    .split(' ')
+    .map((p) => p[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  const paymentLine =
+    order.paymentMethod === 'COD'
+      ? 'Cash on delivery'
+      : `Paid online via ${order.paymentMethod}`;
+
+  const canAct = order.status === 'new' || order.status === 'preparing' || order.status === 'ready';
 
   return (
     <div className={`bg-white rounded-3xl border border-gray-200/80 shadow-2xs p-5 sm:p-7 space-y-6 select-none ${className}`}>
@@ -81,15 +104,23 @@ export default function SellerOrderDetail({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => onPrintInvoice?.(order.id) || window.print()}
+            onClick={() => setInvoiceOpen(true)}
             className="px-3.5 py-2 rounded-xl border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-700 flex items-center gap-1.5 transition shadow-2xs cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5 text-gray-600" />
             <span>Invoice</span>
           </button>
 
-          <span className="bg-[#fef3c7] text-[#b45309] text-xs font-extrabold px-3 py-2 rounded-xl border border-amber-200/80 shadow-2xs">
-            Awaiting acceptance
+          <span
+            className={`text-xs font-extrabold px-3 py-2 rounded-xl border shadow-2xs ${
+              order.status === 'cancelled'
+                ? 'bg-rose-50 text-rose-700 border-rose-200/80'
+                : order.status === 'completed'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                  : 'bg-[#fef3c7] text-[#b45309] border-amber-200/80'
+            }`}
+          >
+            {STATUS_HEADLINE[order.status]}
           </span>
         </div>
       </div>
@@ -104,22 +135,31 @@ export default function SellerOrderDetail({
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full overflow-hidden relative shrink-0 border border-gray-200">
-                <Image
-                  src={order.customerAvatar}
-                  alt={order.customerName}
-                  fill
-                  className="object-cover"
-                />
+              <div className="w-10 h-10 rounded-full shrink-0 border border-gray-200 bg-emerald-50 flex items-center justify-center text-xs font-black text-[#064e3b] overflow-hidden relative">
+                {order.customerAvatar ? (
+                  <Image
+                    src={order.customerAvatar}
+                    alt={order.customerName}
+                    fill
+                    className="object-cover"
+                  />
+                ) : (
+                  <span>{initials || 'BZ'}</span>
+                )}
               </div>
 
               <div className="min-w-0">
                 <h4 className="text-sm font-extrabold text-gray-900 truncate">
                   {order.customerName}
                 </h4>
-                <p className="text-[11px] text-gray-500 font-medium">
-                  {order.customerOrdersCount} orders from your shop
-                </p>
+                {order.customerPhone ? (
+                  <p className="text-[11px] text-gray-500 font-medium">{order.customerPhone}</p>
+                ) : null}
+                {order.customerOrdersCount ? (
+                  <p className="text-[11px] text-gray-500 font-medium">
+                    {order.customerOrdersCount} order{order.customerOrdersCount > 1 ? 's' : ''} from your shop
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -127,21 +167,22 @@ export default function SellerOrderDetail({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => alert(`Starting live chat with ${order.customerName}...`)}
+                onClick={() => router.push('/seller-messages')}
                 className="w-8 h-8 rounded-xl bg-[#064e3b] text-white flex items-center justify-center hover:bg-[#043d2e] transition shadow-xs cursor-pointer"
                 title="Message Customer"
               >
                 <MessageSquare className="w-4 h-4 fill-white stroke-none" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => alert(`Calling customer ${order.customerPhone || '+91 98201 44518'}...`)}
-                className="w-8 h-8 rounded-xl bg-white border border-gray-200 text-gray-700 flex items-center justify-center hover:bg-gray-100 transition shadow-xs cursor-pointer"
-                title="Call Customer"
-              >
-                <Phone className="w-4 h-4 stroke-[2]" />
-              </button>
+              {order.customerPhone && (
+                <a
+                  href={`tel:${order.customerPhone.replace(/\s+/g, '')}`}
+                  className="w-8 h-8 rounded-xl bg-white border border-gray-200 text-gray-700 flex items-center justify-center hover:bg-gray-100 transition shadow-xs"
+                  title="Call Customer"
+                >
+                  <Phone className="w-4 h-4 stroke-[2]" />
+                </a>
+              )}
             </div>
           </div>
         </div>
@@ -149,7 +190,7 @@ export default function SellerOrderDetail({
         {/* Delivery Address Card */}
         <div className="bg-[#f8faf9] rounded-2xl p-4 border border-gray-100 space-y-1">
           <span className="block text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">
-            DELIVER TO · {order.distanceKm}
+            {order.fulfilmentType === 'delivery' ? 'DELIVER TO' : 'STORE PICKUP'}
           </span>
           <p className="text-xs text-gray-700 font-medium leading-relaxed pt-1">
             {order.deliveryAddress}
@@ -170,12 +211,18 @@ export default function SellerOrderDetail({
           >
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-12 h-12 rounded-xl bg-[#edf5f0] overflow-hidden relative shrink-0 border border-gray-100">
-                <Image
-                  src={item.image}
-                  alt={item.name}
-                  fill
-                  className="object-contain p-1.5"
-                />
+                {item.image ? (
+                  <Image
+                    src={item.image}
+                    alt={item.name}
+                    fill
+                    className="object-contain p-1.5"
+                  />
+                ) : (
+                  <span className="absolute inset-0 flex items-center justify-center text-[10px] font-black text-[#064e3b]">
+                    BZ
+                  </span>
+                )}
               </div>
 
               <div className="min-w-0">
@@ -213,40 +260,49 @@ export default function SellerOrderDetail({
             YOUR EARNINGS
           </span>
 
-          <div className="flex items-center justify-between text-gray-600">
-            <span>Item total</span>
-            <span className="font-bold text-gray-900">
-              ₹{order.earnings.itemTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
+          {order.earnings ? (
+            <>
+              <div className="flex items-center justify-between text-gray-600">
+                <span>Item total</span>
+                <span className="font-bold text-gray-900">
+                  ₹{order.earnings.itemTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
 
-          <div className="flex items-center justify-between text-gray-600">
-            <span>Delivery fee collected</span>
-            <span className="font-bold text-gray-900">
-              ₹{order.earnings.deliveryFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
+              <div className="flex items-center justify-between text-gray-600">
+                <span>Delivery fee collected</span>
+                <span className="font-bold text-gray-900">
+                  ₹{order.earnings.deliveryFee.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
 
-          <div className="flex items-center justify-between text-rose-600">
-            <span>Commission (8%)</span>
-            <span className="font-bold">
-              -₹{order.earnings.commissionAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
+              <div className="flex items-center justify-between text-rose-600">
+                <span>Commission ({(order.earnings.commissionRate * 100).toFixed(0)}%)</span>
+                <span className="font-bold">
+                  -₹{order.earnings.commissionAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
 
-          <div className="flex items-center justify-between text-rose-600">
-            <span>GST on commission</span>
-            <span className="font-bold">
-              -₹{order.earnings.commissionGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
+              <div className="flex items-center justify-between text-rose-600">
+                <span>GST on commission</span>
+                <span className="font-bold">
+                  -₹{order.earnings.commissionGst.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
 
-          <div className="pt-2 border-t border-gray-200 flex items-center justify-between">
-            <span className="font-extrabold text-gray-900">You receive</span>
-            <span className="font-black text-sm sm:text-base text-[#059669]">
-              ₹{order.earnings.netReceived.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
+              <div className="pt-2 border-t border-gray-200 flex items-center justify-between">
+                <span className="font-extrabold text-gray-900">You receive</span>
+                <span className="font-black text-sm sm:text-base text-[#059669]">
+                  ₹{order.earnings.netReceived.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className="text-[11px] text-gray-500 font-medium leading-relaxed">
+              Earnings for this order settle as per your shop&rsquo;s live commission rate. Check the
+              Earnings page for the settled breakdown.
+            </p>
+          )}
         </div>
 
         {/* Payment & Auto-Cancel Timer */}
@@ -257,48 +313,53 @@ export default function SellerOrderDetail({
             </span>
             <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
               <CheckCircle2 className="w-4 h-4 text-[#059669]" />
-              <span>Paid online via {order.paymentMethod}</span>
+              <span>{paymentLine}</span>
             </div>
             <p className="text-[11px] text-gray-400 font-medium">
               {order.payoutDateText}
             </p>
           </div>
 
-          {/* Accept Within Countdown Box */}
-          <div className="space-y-0.5">
-            <span className="block text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">
-              ACCEPT WITHIN
-            </span>
-            <div className="text-2xl font-black text-[#d97706] tracking-tight">
-              {formatCountdown(secondsRemaining)}
+          {/* Accept Within Countdown Box (only for freshly placed orders) */}
+          {(order.acceptRemainingSeconds ?? 0) > 0 && (
+            <div className="space-y-0.5">
+              <span className="block text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">
+                ACCEPT WITHIN
+              </span>
+              <div className="text-2xl font-black text-[#d97706] tracking-tight">
+                {formatCountdown(secondsRemaining)}
+              </div>
+              <p className="text-[10px] text-gray-400">Auto-cancels if not accepted</p>
             </div>
-            <p className="text-[10px] text-gray-400">
-              Auto-cancels if not accepted
-            </p>
-          </div>
+          )}
         </div>
       </div>
 
       {/* 5. Bottom Decision Actions */}
-      <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
-        <button
-          type="button"
-          onClick={() => onRejectOrder?.(order.id) || alert(`Order ${order.orderNumber} rejected`)}
-          className="px-5 py-3 rounded-2xl border border-rose-200 bg-white hover:bg-rose-50 text-xs font-extrabold text-rose-600 transition shadow-2xs cursor-pointer"
-        >
-          Reject order
-        </button>
+      {canAct && (
+        <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+          <button
+            type="button"
+            onClick={() => onRejectOrder?.(order.id)}
+            className="px-5 py-3 rounded-2xl border border-rose-200 bg-white hover:bg-rose-50 text-xs font-extrabold text-rose-600 transition shadow-2xs cursor-pointer"
+          >
+            Reject order
+          </button>
 
-        <button
-          type="button"
-          onClick={() => onAcceptOrder?.(order.id) || alert(`Order ${order.orderNumber} accepted! Delivery partner notified.`)}
-          className="flex-1 max-w-sm px-6 py-3 rounded-2xl bg-[#059669] hover:bg-[#047857] active:scale-98 text-white text-xs sm:text-sm font-extrabold transition shadow-xs flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <Check className="w-4 h-4 stroke-[3]" />
-          <span>Accept order</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => onAcceptOrder?.(order.id)}
+            className="flex-1 max-w-sm px-6 py-3 rounded-2xl bg-[#059669] hover:bg-[#047857] active:scale-98 text-white text-xs sm:text-sm font-extrabold transition shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Check className="w-4 h-4 stroke-[3]" />
+            <span>Accept order</span>
+          </button>
+        </div>
+      )}
+
+      {invoiceOpen && (
+        <InvoiceModal orderId={order.id} onClose={() => setInvoiceOpen(false)} />
+      )}
     </div>
   );
 }
-

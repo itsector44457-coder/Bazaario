@@ -1,8 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { Search, Bell, Menu } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ChevronDown, ExternalLink, LogOut, Menu, Settings } from 'lucide-react';
+import NotificationBell from '@/components/shared/NotificationBell';
+import { useAuthStore } from '@/lib/store/authStore';
+import { useSellerSettings } from '@/lib/hooks/useSeller';
+import { logout } from '@/lib/api/auth';
 
 interface SellerHeaderNavProps {
   onOpenMobileMenu?: () => void;
@@ -13,85 +19,116 @@ export default function SellerHeaderNav({
   onOpenMobileMenu,
   className = '',
 }: SellerHeaderNavProps) {
-  const [isShopOpen, setIsShopOpen] = useState(true);
-  const [searchVal, setSearchVal] = useState('');
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
+  const { data: shop } = useSellerSettings();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const displayName = user?.name || shop?.owner_name || 'Seller';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    if (menuOpen) document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [menuOpen]);
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    await logout();
+    clearAuth();
+    router.push('/seller/login');
+  };
 
   return (
-    <header className={`bg-white/90 backdrop-blur-md border-b border-gray-200/80 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-2xs ${className}`}>
-      {/* Left: Mobile Drawer Trigger + Global Search */}
-      <div className="flex items-center gap-3 flex-1 max-w-xl">
+    <header
+      className={`sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white px-4 sm:px-6 ${className}`}
+    >
+      {/* Left: Mobile trigger + Live Date */}
+      <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileMenu}
-          className="lg:hidden p-2 rounded-xl text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition"
+          className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
           aria-label="Open sidebar menu"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="h-5 w-5" />
         </button>
-
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 stroke-[2.2]" />
-          <input
-            type="text"
-            value={searchVal}
-            onChange={(e) => setSearchVal(e.target.value)}
-            placeholder="Search orders, products, customers..."
-            className="w-full pl-10 pr-4 py-2 bg-[#f8faf9] border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-[#059669] focus:ring-2 focus:ring-[#059669]/15 focus:bg-white transition"
-          />
-        </div>
+        <p className="truncate text-[13px] font-medium text-slate-500">{today}</p>
       </div>
 
-      {/* Right: Shop Open Status + Notification + Profile */}
-      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-        {/* Shop Open Status Pill */}
-        <button
-          type="button"
-          onClick={() => setIsShopOpen(!isShopOpen)}
-          className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition cursor-pointer ${
-            isShopOpen
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-              : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-          }`}
-          title="Click to toggle shop opening hours"
-        >
-          <span
-            className={`w-2 h-2 rounded-full ${
-              isShopOpen ? 'bg-[#10b981] animate-pulse' : 'bg-rose-500'
-            }`}
-          />
-          <span className="hidden sm:inline">
-            {isShopOpen ? 'Shop open' : 'Shop closed'}
-          </span>
-          <span className="sm:hidden">{isShopOpen ? 'Open' : 'Closed'}</span>
-        </button>
+      {/* Right: Notification Bell + User Profile Dropdown */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <NotificationBell />
 
-        {/* Notification Bell */}
-        <button
-          type="button"
-          className="relative p-2 rounded-xl text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer"
-          aria-label="Notifications"
-          onClick={() => alert('You have 4 new incoming orders and 1 low-stock alert')}
-        >
-          <Bell className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
-          <span className="absolute top-1 right-1 w-2 h-2 bg-[#f59e0b] rounded-full ring-2 ring-white" />
-        </button>
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 transition hover:bg-slate-50 cursor-pointer"
+          >
+            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-50 text-xs font-bold text-[#047857]">
+              {user?.avatar_url ? (
+                <Image src={user.avatar_url} alt={displayName} fill unoptimized className="object-cover" />
+              ) : (
+                initials || 'S'
+              )}
+            </div>
+            <div className="hidden text-left leading-tight sm:block">
+              <p className="text-[13px] font-semibold text-slate-900">{displayName}</p>
+              <p className="text-[11px] font-medium text-slate-500">Seller admin</p>
+            </div>
+            <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
+          </button>
 
-        {/* Profile Avatar */}
-        <div className="flex items-center gap-2 pl-1 border-l border-gray-100">
-          <div className="w-8 h-8 rounded-full overflow-hidden relative border border-gray-200 ring-1 ring-emerald-600/20">
-            <Image
-              src="https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=150&q=80"
-              alt="Rajesh Sharma"
-              fill
-              className="object-cover"
-            />
-          </div>
-          <span className="text-xs font-bold text-gray-800 hidden md:inline">
-            Rajesh Sharma
-          </span>
+          {menuOpen && (
+            <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl z-40">
+              <Link
+                href="/seller/settings"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Settings className="h-4 w-4 text-slate-400" />
+                Shop settings
+              </Link>
+              <Link
+                href={shop?.id ? `/shop?id=${encodeURIComponent(shop.id)}` : '/shop'}
+                target="_blank"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <ExternalLink className="h-4 w-4 text-slate-400" />
+                View storefront
+              </Link>
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
   );
 }
-

@@ -29,7 +29,34 @@ export interface Category {
   slug: string;
   icon_name: string;
   description?: string;
+  parent_id?: string | null;
+  owner_id?: string | null;
+  created_by?: 'admin' | 'seller';
+  level?: 'platform' | 'seller';
+  parent_name?: string | null;
+  owner_name?: string | null;
+  owner_shop_name?: string | null;
+  is_active?: boolean;
+  sort_order?: number;
   product_count?: number;
+  sub_count?: number;
+  created_at?: string;
+}
+export interface SellerCategoryOptions {
+  platform: Category[];
+  subcategories: Category[];
+}
+export interface AdminPayout {
+  id: string;
+  shop_id: string;
+  shop_name?: string;
+  shop_city?: string;
+  amount: number;
+  commission: number;
+  net: number;
+  status: string;
+  processed_at?: string | null;
+  created_at: string;
 }
 
 export interface CouponOffer {
@@ -74,7 +101,13 @@ export interface Shop {
   pan_number?: string;
   aadhaar_number?: string;
   bank_account?: string;
+  bank_name?: string;
   ifsc_code?: string;
+  verification_documents?: {
+    doc_type: 'shop_front' | 'pan_card' | 'aadhaar_card' | 'bank_proof';
+    file_url: string | null;
+    status: string;
+  }[];
   created_at: string;
 }
 
@@ -297,6 +330,8 @@ export interface AdminDashboard {
   total_shoppers: number;
   total_orders: number;
   flagged_products: number;
+  pending_payouts: number;
+  pending_payouts_amount: number;
   monthly_chart: { month: string; gmv: number; orders: number }[];
   category_distribution: { name: string; value: number }[];
   top_shops: {
@@ -371,5 +406,12 @@ export interface RentalOrder {
   total: number;
   deposit: number;
   status: string;
+  created_at: string;
+}
+export interface Notification {
+  id: string;
+  type: string;
+  payload: Record<string, unknown>;
+  is_read: boolean;
   created_at: string;
 }

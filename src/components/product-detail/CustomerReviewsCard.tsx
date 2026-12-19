@@ -9,30 +9,11 @@ import { useAuthStore } from '@/lib/store/authStore';
 export interface ReviewItem {
   id: string;
   author: string;
-  avatar: string;
+  avatar?: string;
   verified: boolean;
   rating: number;
   comment: string;
 }
-
-const DEFAULT_REVIEWS: ReviewItem[] = [
-  {
-    id: 'rev-1',
-    author: 'Priya M.',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80',
-    verified: true,
-    rating: 5,
-    comment: 'Delivered in 35 minutes! Sound is amazing and the shop owner helped me pair it over chat.',
-  },
-  {
-    id: 'rev-2',
-    author: 'Arjun K.',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
-    verified: false,
-    rating: 5,
-    comment: 'Great ANC for the price. Picked it up from the store, very genuine product.',
-  },
-];
 
 interface CustomerReviewsCardProps {
   productId?: string;
@@ -45,8 +26,9 @@ interface CustomerReviewsCardProps {
 
 export default function CustomerReviewsCard({
   productId,
-  averageRating = 4.5,
-  reviews = DEFAULT_REVIEWS,
+  averageRating,
+  totalRatingsCount,
+  reviews = [],
   onWriteReview,
   className = '',
 }: CustomerReviewsCardProps) {
@@ -56,6 +38,22 @@ export default function CustomerReviewsCard({
   const [statusMsg, setStatusMsg] = useState('');
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const addReview = useAddProductReview(productId || '');
+
+  const computedAverage =
+    reviews.length > 0
+      ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length
+      : null;
+  const displayRating =
+    typeof averageRating === 'number' && averageRating > 0
+      ? averageRating
+      : computedAverage;
+  const ratingsCount = totalRatingsCount ?? reviews.length;
+
+  const distribution = [5, 4, 3, 2, 1].map((star) => ({
+    star,
+    count: reviews.filter((r) => Math.round(r.rating) === star).length,
+  }));
+  const maxCount = Math.max(1, ...distribution.map((d) => d.count));
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,90 +93,94 @@ export default function CustomerReviewsCard({
         </button>
       </div>
 
-      {/* 2. Rating Score & Breakdown Bars */}
-      <div className="flex items-center gap-6">
-        {/* Score & Stars */}
-        <div className="space-y-1">
-          <div className="text-3xl sm:text-4xl font-extrabold text-gray-950">
-            {averageRating}
-          </div>
-          <div className="flex items-center gap-0.5 text-amber-500">
-            {[...Array(5)].map((_, i) => (
-              <Star key={i} className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-            ))}
-          </div>
+      {displayRating === null ? (
+        <div className="py-6 text-center space-y-1.5 border-t border-gray-50">
+          <Star className="w-8 h-8 text-gray-200 mx-auto" />
+          <p className="text-sm font-bold text-gray-800">No reviews yet</p>
+          <p className="text-xs text-gray-400">
+            Ratings from verified buyers of this product will appear here.
+          </p>
         </div>
-
-        {/* Breakdown bars */}
-        <div className="flex-1 space-y-1.5 text-xs text-gray-500">
-          {/* 5 star */}
-          <div className="flex items-center gap-2">
-            <span className="w-3 text-right font-medium">5</span>
-            <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div className="h-full bg-[#059669] rounded-full w-[78%]" />
-            </div>
-          </div>
-          {/* 4 star */}
-          <div className="flex items-center gap-2">
-            <span className="w-3 text-right font-medium">4</span>
-            <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div className="h-full bg-[#059669] rounded-full w-[45%]" />
-            </div>
-          </div>
-          {/* 3 star */}
-          <div className="flex items-center gap-2">
-            <span className="w-3 text-right font-medium">3</span>
-            <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div className="h-full bg-gray-300 rounded-full w-[15%]" />
-            </div>
-          </div>
-          {/* 2 star */}
-          <div className="flex items-center gap-2">
-            <span className="w-3 text-right font-medium">2</span>
-            <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
-              <div className="h-full bg-amber-400 rounded-full w-[6%]" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Review Items */}
-      <div className="space-y-4 pt-2">
-        {reviews.map((rev) => (
-          <div key={rev.id} className="space-y-1.5 border-t border-gray-50 pt-3">
-            {/* Author row */}
-            <div className="flex items-center gap-2">
-              <div className="relative w-6 h-6 rounded-full overflow-hidden shrink-0 border border-gray-200">
-                <Image
-                  src={rev.avatar}
-                  alt={rev.author}
-                  fill
-                  className="object-cover"
-                />
+      ) : (
+        <>
+          {/* 2. Rating Score & Breakdown Bars */}
+          <div className="flex items-center gap-6">
+            <div className="space-y-1">
+              <div className="text-3xl sm:text-4xl font-extrabold text-gray-950">
+                {displayRating.toFixed(1)}
               </div>
-              <span className="text-xs font-bold text-gray-900">{rev.author}</span>
-              {rev.verified && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669]">
-                  <CheckCircle2 className="w-3 h-3 text-[#059669]" />
-                  <span>Verified buyer</span>
-                </span>
-              )}
+              <div className="flex items-center gap-0.5 text-amber-500">
+                {[...Array(5)].map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`w-3.5 h-3.5 ${
+                      i < Math.round(displayRating) ? 'fill-amber-500' : 'text-gray-200'
+                    }`}
+                  />
+                ))}
+              </div>
+              <p className="text-[11px] text-gray-400 font-medium pt-0.5">
+                {ratingsCount} rating{ratingsCount === 1 ? '' : 's'}
+              </p>
             </div>
 
-            {/* Stars */}
-            <div className="flex items-center gap-0.5 text-amber-500">
-              {[...Array(rev.rating)].map((_, i) => (
-                <Star key={i} className="w-3 h-3 fill-amber-500 text-amber-500" />
+            {/* Breakdown bars */}
+            <div className="flex-1 space-y-1.5 text-xs text-gray-500">
+              {distribution.map(({ star, count }) => (
+                <div key={star} className="flex items-center gap-2">
+                  <span className="w-3 text-right font-medium">{star}</span>
+                  <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#059669] rounded-full"
+                      style={{ width: `${(count / maxCount) * 100}%` }}
+                    />
+                  </div>
+                </div>
               ))}
             </div>
-
-            {/* Comment */}
-            <p className="text-xs text-gray-600 leading-relaxed font-normal">
-              {rev.comment}
-            </p>
           </div>
-        ))}
-      </div>
+
+          {/* 3. Review Items */}
+          <div className="space-y-4 pt-2">
+            {reviews.length === 0 ? (
+              <p className="text-xs text-gray-400 font-medium border-t border-gray-50 pt-3">
+                Written reviews will appear here once buyers start sharing their experience.
+              </p>
+            ) : (
+              reviews.map((rev) => (
+                <div key={rev.id} className="space-y-1.5 border-t border-gray-50 pt-3">
+                  <div className="flex items-center gap-2">
+                    <div className="relative w-6 h-6 rounded-full overflow-hidden shrink-0 border border-gray-200 bg-emerald-50 flex items-center justify-center">
+                      {rev.avatar ? (
+                        <Image src={rev.avatar} alt={rev.author} fill className="object-cover" />
+                      ) : (
+                        <span className="text-[9px] font-black text-[#064e3b]">
+                          {rev.author.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs font-bold text-gray-900">{rev.author}</span>
+                    {rev.verified && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669]">
+                        <CheckCircle2 className="w-3 h-3 text-[#059669]" />
+                        <span>Verified buyer</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-0.5 text-amber-500">
+                    {[...Array(Math.max(0, Math.min(5, Math.round(rev.rating))))].map((_, i) => (
+                      <Star key={i} className="w-3 h-3 fill-amber-500 text-amber-500" />
+                    ))}
+                  </div>
+
+                  <p className="text-xs text-gray-600 leading-relaxed font-normal">{rev.comment}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </>
+      )}
 
       {/* Write Review Modal */}
       {isModalOpen && (
@@ -237,4 +239,3 @@ export default function CustomerReviewsCard({
     </div>
   );
 }
-

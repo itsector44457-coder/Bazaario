@@ -150,7 +150,7 @@ src/
 | `/checkout` | `CheckoutView` | 3-step: Address → Payment → Confirm |
 | `/order-success` | `OrderSuccessView` | Confirmation card, split by shops, actions |
 | `/order-tracking` | `OrderTrackingView` | Live status timeline + map + shop contact |
-| `/orders` | `OrdersListView` | My orders with filter bar + stats grid |
+| `/orders` | `OrdersListView` + `WishlistSectionView` + `FollowedShopsSectionView` + `AddressesSectionView` + `PaymentMethodsSectionView` + `AccountSettingsSectionView` | My orders, wishlist, your shops (from real order history), address book CRUD, payment method records and account settings — all record-driven, no placeholders |
 | `/messages` | `MessagesView` | Chat with shops: conversation sidebar + message thread |
 | `/rental` | `RentalProductDetailView` | Rental marketplace landing |
 | `/rental/:id` | `RentalProductDetailView` | Rental item detail |
@@ -528,6 +528,9 @@ Header → 3D floating cards scene (all products always shown) → Category filt
 | `/order-success` | GET | `/api/v1/orders/:id` |
 | `/order-tracking` | GET | `/api/v1/orders/:id/track` |
 | `/orders` | GET | `/api/v1/orders` |
+| `/orders` wishlist section | GET/DELETE | `/api/v1/wishlist` |
+| `/orders` addresses section | GET/POST/DELETE | `/api/v1/users/me/addresses` |
+| `/orders` settings section | PATCH | `/api/v1/users/me` + `POST /api/v1/auth/logout` |
 | `/messages` | GET + WS | `/api/v1/messages/conversations` + Socket.io `/chat` |
 | `/seller-registration` | POST | `/api/v1/shops` |
 | `/seller-verification` | POST | `/api/v1/seller/verification/upload` |

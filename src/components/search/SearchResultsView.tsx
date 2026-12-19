@@ -87,17 +87,15 @@ export default function SearchResultsView({
       return {
         id: p.id,
         name: p.name,
-        storeName: p.shop_name || 'Local Bazaario Store',
-        storeDistance: p.store_distance || '1.2 km',
+        storeName: p.shop_name || '',
+        storeDistance: p.store_distance || undefined,
         price: Number(p.price),
         originalPrice: orig,
         discountPercentage: pct > 0 ? `-${pct}%` : undefined,
         badge,
-        rating: Number(p.rating) || 4.5,
+        rating: Number(p.rating) > 0 ? Number(p.rating) : undefined,
         reviewsCount: Number(p.reviews_count) || 0,
-        image:
-          p.images?.[0] ||
-          'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80',
+        image: p.images?.[0] || undefined,
         bgColor: '#edf5f0',
       };
     });
@@ -107,16 +105,14 @@ export default function SearchResultsView({
     return (shopsData?.shops ?? []).map((s) => ({
       id: s.id,
       name: s.name,
-      category: s.category_name || 'Local Store',
-      distance: s.distance_label || '1.2 km',
-      deliveryTime: s.has_delivery ? '35 min' : 'Pickup only',
-      rating: Number(s.rating) || 4.6,
-      productsCount: Number(s.products_count) || 12,
+      category: s.category_name || '',
+      distance: s.distance_label || undefined,
+      deliveryTime: s.has_delivery ? 'Same-day delivery' : 'Pickup only',
+      rating: Number(s.rating) > 0 ? Number(s.rating) : undefined,
+      productsCount: Number(s.products_count) || 0,
       isOpen: true,
       verified: s.status === 'approved',
-      image:
-        s.photo_url ||
-        'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=600&q=80',
+      image: s.photo_url || undefined,
     }));
   }, [shopsData]);
 

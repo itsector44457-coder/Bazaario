@@ -36,14 +36,22 @@ docker compose up -d postgres redis
 npm run migrate:up
 ```
 
+Migrations seed the canonical shop categories and add the KYC asset metadata required for private document delivery, including on existing deployments. Apply all migrations before deploying the updated API.
+
 ### 5. Seed reference data
 
 ```bash
-# Add canonical product categories. This does not create demo users, shops, or orders.
+# Refresh canonical reference categories. This does not create demo users, shops, or orders.
 npm run db:seed
 ```
 
 To provision the first administrator, set `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, and a unique `BOOTSTRAP_ADMIN_PASSWORD` (12-72 UTF-8 bytes) in a secure environment, then run `npm run admin:bootstrap`. The command refuses to run once any admin exists; do not keep bootstrap credentials in deployment environments after provisioning.
+
+### Google sign-in and image uploads
+
+Set `GOOGLE_CLIENT_ID` in the backend environment and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in the frontend environment to the same Google OAuth Web client ID. Add each frontend origin (for example `http://localhost:3000` and your production domain) to the OAuth client's authorized JavaScript origins. The Google client secret is not used by this ID-token flow and must never be exposed to the browser.
+
+Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in the backend environment to enable image uploads. Keep the API secret server-side only. Product, shop-cover, and seller-verification image uploads are validated and sent to Cloudinary by the backend. Seller identity and bank-proof documents use authenticated Cloudinary delivery; admin review links are signed and expire after five minutes. Older sensitive documents without private asset metadata require re-upload. Rotate any OAuth or Cloudinary secret that has been shared publicly.
 
 ### 6. Start dev server
 

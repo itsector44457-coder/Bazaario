@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
 
 interface BusinessCtaBannerProps {
   onRegisterShop?: () => void;
@@ -16,13 +15,8 @@ export default function BusinessCtaBanner({
     <div
       className={`relative rounded-3xl overflow-hidden shadow-sm p-6 sm:p-8 md:p-10 select-none ${className}`}
     >
-      {/* Background Image: Indian local shopkeeper */}
-      <Image
-        src="https://images.unsplash.com/photo-1556742049-0a67c5574f73?auto=format&fit=crop&w=1400&q=80"
-        alt="Bazaario For Business Shop Owner"
-        fill
-        className="object-cover object-center brightness-[0.70]"
-      />
+      {/* Decorative brand background */}
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_85%_30%,rgba(245,158,11,0.2),transparent_45%),radial-gradient(circle_at_15%_80%,rgba(16,185,129,0.25),transparent_50%)] bg-[#053628] pointer-events-none" />
 
       {/* Dark Forest Green Tint Overlay matching screenshot */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#063a2b] via-[#052e22]/90 to-black/40 pointer-events-none" />

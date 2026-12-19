@@ -8,6 +8,7 @@ import { Eye, EyeOff, ArrowRight, Store, AlertCircle } from 'lucide-react';
 import * as authApi from '@/lib/api/auth';
 import { useAuthStore } from '@/lib/store/authStore';
 import { syncGuestCartToServer } from '@/lib/hooks/useCart';
+import GoogleAuthButton from './GoogleAuthButton';
 
 interface SignUpFormProps {
   initialRole?: UserRole;
@@ -121,7 +122,7 @@ export default function SignUpForm({
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
-            placeholder="e.g. Rahul Verma"
+            placeholder="Your full name"
             className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-gray-200 rounded-2xl focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15 transition bg-white text-gray-900 placeholder-gray-400"
           />
         </div>
@@ -152,7 +153,7 @@ export default function SignUpForm({
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="rahul@example.com"
+            placeholder="you@example.com"
             className="w-full px-3.5 py-2.5 text-xs sm:text-sm border border-gray-200 rounded-2xl focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15 transition bg-white text-gray-900 placeholder-gray-400"
           />
         </div>
@@ -171,7 +172,7 @@ export default function SignUpForm({
                 required
                 value={shopName}
                 onChange={(e) => setShopName(e.target.value)}
-                placeholder="e.g. Sharma General Store"
+                placeholder="Your shop name"
                 className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl bg-white focus:outline-none focus:border-emerald-600"
               />
             </div>
@@ -239,6 +240,17 @@ export default function SignUpForm({
           <ArrowRight className="w-4 h-4 stroke-[2.5]" />
         </button>
       </form>
+
+      {role !== 'admin' && (
+        <>
+          <div className="flex items-center gap-3 text-xs text-gray-400">
+            <span className="h-px flex-1 bg-gray-200" />
+            <span>or sign up with</span>
+            <span className="h-px flex-1 bg-gray-200" />
+          </div>
+          <GoogleAuthButton role={role} intent="signup" onSuccess={onSuccess} />
+        </>
+      )}
 
       <div className="text-center">
         <p className="text-xs text-gray-500 font-medium">

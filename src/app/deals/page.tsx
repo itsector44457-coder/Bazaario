@@ -24,9 +24,7 @@ export default function DealsPage() {
     price: Number(item.price),
     originalPrice: item.original_price ? Number(item.original_price) : undefined,
     quantity: item.quantity,
-    image:
-      item.image ||
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=400&q=80',
+    image: item.image || undefined,
     seller: item.shop_name,
   }));
 

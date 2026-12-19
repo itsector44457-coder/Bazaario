@@ -3,7 +3,7 @@
 import React from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { MessageSquare, MapPin } from 'lucide-react';
+import { MessageSquare, MapPin, Package } from 'lucide-react';
 
 export interface SplitShopOrder {
   id: string;
@@ -12,7 +12,7 @@ export interface SplitShopOrder {
   itemTitle: string;
   eta: string;
   status: 'Accepted' | 'Awaiting shop' | 'Packing' | 'Out for delivery';
-  image: string;
+  image?: string;
   bgColor?: string;
 }
 
@@ -24,43 +24,10 @@ interface OrderSplitShopsCardProps {
   className?: string;
 }
 
-const DEFAULT_SPLIT_ORDERS: SplitShopOrder[] = [
-  {
-    id: 'shop-1',
-    subOrderId: '#BZ-48213-A',
-    shopName: 'Sharma Electronics',
-    itemTitle: 'Wireless ANC Headphones',
-    eta: 'Arriving by 4:30 PM',
-    status: 'Accepted',
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
-    bgColor: '#edf5f0',
-  },
-  {
-    id: 'shop-2',
-    subOrderId: '#BZ-48213-B',
-    shopName: 'Libas Boutique',
-    itemTitle: 'Hand-block Cotton Kurta',
-    eta: 'Arriving by 4:25 PM',
-    status: 'Awaiting shop',
-    image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=300&q=80',
-    bgColor: '#f7f6f2',
-  },
-  {
-    id: 'shop-3',
-    subOrderId: '#BZ-48213-C',
-    shopName: 'Gupta Kirana Store',
-    itemTitle: 'Basmati Rice 5 kg',
-    eta: 'Arriving by 4:10 PM',
-    status: 'Packing',
-    image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=300&q=80',
-    bgColor: '#fcf8ee',
-  },
-];
-
 export default function OrderSplitShopsCard({
-  orders = DEFAULT_SPLIT_ORDERS,
-  deliveryAddressTitle = 'Delivering to Home',
-  deliveryAddressText = 'B-702, Silver Oak Apartments, Lokhandwala, Andheri West, Mumbai 400053',
+  orders = [],
+  deliveryAddressTitle = 'Delivery address',
+  deliveryAddressText = '',
   onChatWithShop,
   className = '',
 }: OrderSplitShopsCardProps) {
@@ -101,7 +68,9 @@ export default function OrderSplitShopsCard({
     >
       {/* Title */}
       <h2 className="text-base sm:text-lg font-bold text-gray-900 tracking-tight">
-        Your order is split across {orders.length} shops
+        {orders.length > 0
+          ? `Your order covers ${orders.length} ${orders.length === 1 ? 'item' : 'items'}`
+          : 'Order items'}
       </h2>
 
       {/* Shop items list */}
@@ -114,15 +83,19 @@ export default function OrderSplitShopsCard({
             {/* Left: Thumbnail & Details */}
             <div className="flex items-center gap-3.5 min-w-0">
               <div
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden shrink-0 relative border border-gray-100"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden shrink-0 relative border border-gray-100 flex items-center justify-center"
                 style={{ backgroundColor: order.bgColor || '#f3f4f6' }}
               >
-                <Image
-                  src={order.image}
-                  alt={order.itemTitle}
-                  fill
-                  className="object-cover"
-                />
+                {order.image ? (
+                  <Image
+                    src={order.image}
+                    alt={order.itemTitle}
+                    fill
+                    className="object-cover"
+                  />
+                ) : (
+                  <Package className="w-5 h-5 text-emerald-700/35" />
+                )}
               </div>
 
               <div className="min-w-0">
@@ -162,17 +135,19 @@ export default function OrderSplitShopsCard({
       </div>
 
       {/* Bottom Delivery Address Container */}
-      <div className="bg-[#f8faf9] border border-gray-100 rounded-2xl p-4 flex items-start gap-3">
-        <MapPin className="w-4 h-4 text-[#059669] shrink-0 mt-0.5 stroke-[2.5]" />
-        <div>
-          <h4 className="text-xs font-bold text-gray-900 mb-0.5">
-            {deliveryAddressTitle}
-          </h4>
-          <p className="text-xs text-gray-500 leading-relaxed">
-            {deliveryAddressText}
-          </p>
+      {deliveryAddressText && (
+        <div className="bg-[#f8faf9] border border-gray-100 rounded-2xl p-4 flex items-start gap-3">
+          <MapPin className="w-4 h-4 text-[#059669] shrink-0 mt-0.5 stroke-[2.5]" />
+          <div>
+            <h4 className="text-xs font-bold text-gray-900 mb-0.5">
+              {deliveryAddressTitle}
+            </h4>
+            <p className="text-xs text-gray-500 leading-relaxed">
+              {deliveryAddressText}
+            </p>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

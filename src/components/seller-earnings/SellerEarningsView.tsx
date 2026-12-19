@@ -9,6 +9,7 @@ import { useAuthStore } from '@/lib/store/authStore';
 import type { Order } from '@/lib/api/types';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Download,
   Percent,
@@ -16,11 +17,8 @@ import {
   CheckCircle2,
   Calendar,
   TrendingUp,
-  ArrowUpRight,
   Search,
-  Filter,
   X,
-  CreditCard,
   Building2,
   FileSpreadsheet,
 } from 'lucide-react';
@@ -40,140 +38,16 @@ interface PayoutHistoryItem {
   id: string;
   payoutDate: string;
   amount: number;
-  ordersCount: number;
   bankAccount: string;
-  utrNumber: string;
+  reference: string;
   status: 'Paid' | 'Processing';
 }
-
-const TRANSACTIONS_DATA: TransactionItem[] = [
-  {
-    id: 'tx-1',
-    orderId: '#BZ-48213-A',
-    date: '29 Oct',
-    gross: 2499,
-    commission: -199.92,
-    gst: -35.99,
-    net: 2263.09,
-    status: 'Pending',
-  },
-  {
-    id: 'tx-2',
-    orderId: '#BZ-48190',
-    date: '29 Oct',
-    gross: 4290,
-    commission: -343.20,
-    gst: -61.78,
-    net: 3885.02,
-    status: 'In next payout',
-  },
-  {
-    id: 'tx-3',
-    orderId: '#BZ-48102',
-    date: '28 Oct',
-    gross: 3499,
-    commission: -279.92,
-    gst: -50.39,
-    net: 3168.69,
-    status: 'In next payout',
-  },
-  {
-    id: 'tx-4',
-    orderId: '#BZ-47988',
-    date: '27 Oct',
-    gross: 1599,
-    commission: -127.92,
-    gst: -23.03,
-    net: 1448.05,
-    status: 'Paid',
-  },
-  {
-    id: 'tx-5',
-    orderId: '#BZ-47820',
-    date: '26 Oct',
-    gross: 2199,
-    commission: 0,
-    gst: 0,
-    net: 0,
-    status: 'Refunded',
-  },
-  {
-    id: 'tx-6',
-    orderId: '#BZ-47741',
-    date: '25 Oct',
-    gross: 3890,
-    commission: -311.20,
-    gst: -56.02,
-    net: 3522.78,
-    status: 'Paid',
-  },
-  {
-    id: 'tx-7',
-    orderId: '#BZ-47602',
-    date: '24 Oct',
-    gross: 1299,
-    commission: -103.92,
-    gst: -18.71,
-    net: 1176.37,
-    status: 'Paid',
-  },
-];
-
-const PAYOUT_HISTORY_DATA: PayoutHistoryItem[] = [
-  {
-    id: '#PAY-2024-43',
-    payoutDate: '27 Oct 2024',
-    amount: 64210,
-    ordersCount: 48,
-    bankAccount: 'HDFC Bank ••••8823',
-    utrNumber: 'HDFC948201742',
-    status: 'Paid',
-  },
-  {
-    id: '#PAY-2024-42',
-    payoutDate: '20 Oct 2024',
-    amount: 68500,
-    ordersCount: 52,
-    bankAccount: 'HDFC Bank ••••8823',
-    utrNumber: 'HDFC931084221',
-    status: 'Paid',
-  },
-  {
-    id: '#PAY-2024-41',
-    payoutDate: '13 Oct 2024',
-    amount: 55200,
-    ordersCount: 41,
-    bankAccount: 'HDFC Bank ••••8823',
-    utrNumber: 'HDFC919402518',
-    status: 'Paid',
-  },
-  {
-    id: '#PAY-2024-40',
-    payoutDate: '06 Oct 2024',
-    amount: 49800,
-    ordersCount: 37,
-    bankAccount: 'HDFC Bank ••••8823',
-    utrNumber: 'HDFC908123991',
-    status: 'Paid',
-  },
-];
-
-const WEEKLY_DATA = [
-  { label: '8 Sep', earned: 42100, commission: 3660, total: 45760 },
-  { label: '15 Sep', earned: 46800, commission: 4070, total: 50870 },
-  { label: '22 Sep', earned: 44200, commission: 3840, total: 48040 },
-  { label: '29 Sep', earned: 52400, commission: 4550, total: 56950 },
-  { label: '6 Oct', earned: 49800, commission: 4330, total: 54130 },
-  { label: '13 Oct', earned: 55200, commission: 4800, total: 60000 },
-  { label: '20 Oct', earned: 68500, commission: 5960, total: 74460 },
-  { label: '27 Oct', earned: 64210, commission: 5580, total: 69790 },
-];
-
-const MAX_CHART_VALUE = 80000;
 
 interface SellerEarningsViewProps {
   className?: string;
 }
+
+const EXAMPLE_SALE = 2499;
 
 export default function SellerEarningsView({ className = '' }: SellerEarningsViewProps) {
   const [activeTab, setActiveTab] = useState<'transactions' | 'payouts'>('transactions');
@@ -182,17 +56,16 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
   const [isBankModalOpen, setIsBankModalOpen] = useState(false);
   const [isDownloadToast, setIsDownloadToast] = useState(false);
 
-  // Bank Account State
+  // Bank Account State (populated from seller settings; never hardcoded)
   const [bankDetails, setBankDetails] = useState({
-    bankName: 'HDFC Bank',
-    accountNumber: '•••• •••• •••• 8823',
-    accountHolder: 'Sharma Electronics / Rajesh Sharma',
-    ifsc: 'HDFC0000128',
-    branch: 'Lokhandwala, Mumbai',
+    bankName: '',
+    accountNumber: '',
+    accountHolder: '',
+    ifsc: '',
   });
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const { data: earningsData } = useSellerEarnings();
+  const { data: earningsData, isLoading: earningsLoading } = useSellerEarnings();
   const { data: sellerOrdersData } = useSellerOrders({ limit: 50 });
   const { data: sellerShop } = useSellerSettings();
   const updateSettingsMutation = useUpdateSellerSettings();
@@ -201,23 +74,21 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
   React.useEffect(() => {
     if (!sellerShop) return;
     setBankDetails((prev) => ({
-      ...prev,
+      bankName: sellerShop.bank_name || '',
       accountNumber: sellerShop.bank_account || prev.accountNumber,
       ifsc: sellerShop.ifsc_code || prev.ifsc,
-      accountHolder:
-        sellerShop.owner_name || sellerShop.name || prev.accountHolder,
+      accountHolder: sellerShop.owner_name || sellerShop.name || prev.accountHolder,
     }));
   }, [sellerShop]);
 
-  const commissionRate = isAuthenticated && earningsData
-    ? Number(earningsData.commission_rate ?? 8)
-    : 8;
+  const commissionRate = earningsData ? Number(earningsData.commission_rate ?? 0) : null;
 
   const liveTransactions: TransactionItem[] = React.useMemo(() => {
-    if (!isAuthenticated || !sellerOrdersData?.orders) return TRANSACTIONS_DATA;
-    return sellerOrdersData.orders.map((o: Order) => {
+    const raw = sellerOrdersData?.orders ?? [];
+    return raw.map((o: Order) => {
+      const rate = commissionRate ?? 0;
       const gross = Number(o.subtotal ?? o.total ?? 0);
-      const comm = o.status === 'cancelled' ? 0 : Math.round(gross * (commissionRate / 100) * 100) / 100;
+      const comm = o.status === 'cancelled' ? 0 : Math.round(gross * rate * 100) / 100;
       const gst = o.status === 'cancelled' ? 0 : Math.round(comm * 0.18 * 100) / 100;
       const net = o.status === 'cancelled' ? 0 : Math.max(0, Math.round((gross - comm - gst) * 100) / 100);
       const status: TransactionItem['status'] =
@@ -230,8 +101,8 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
               : 'Pending';
       return {
         id: o.id,
-        orderId: `#BZ-${o.id.slice(0, 6).toUpperCase()}`,
-        date: new Date(o.created_at).toLocaleDateString('en-IN', {
+        orderId: `#BZ-${o.id.slice(0, 8).toUpperCase()}`,
+        date: new Date(o.created_at).toLocaleString('en-IN', {
           day: '2-digit',
           month: 'short',
           hour: '2-digit',
@@ -244,30 +115,27 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
         status,
       };
     });
-  }, [isAuthenticated, sellerOrdersData, commissionRate]);
+  }, [sellerOrdersData, commissionRate]);
 
   const livePayouts: PayoutHistoryItem[] = React.useMemo(() => {
-    if (!isAuthenticated || !earningsData?.payouts) return PAYOUT_HISTORY_DATA;
-    return earningsData.payouts.map((p) => ({
-      id: `#PAY-${p.id.slice(0, 6).toUpperCase()}`,
+    return (earningsData?.payouts ?? []).map((p) => ({
+      id: `#PAY-${p.id.slice(0, 8).toUpperCase()}`,
       payoutDate: new Date(p.processed_at || p.created_at).toLocaleDateString('en-IN', {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
       }),
       amount: Number(p.net ?? p.amount ?? 0),
-      ordersCount: 1,
       bankAccount: sellerShop?.bank_account
         ? `Bank ••••${sellerShop.bank_account.slice(-4)}`
-        : bankDetails.bankName,
-      utrNumber: p.id.slice(0, 12).toUpperCase(),
+        : 'Payout account on file',
+      reference: p.id.slice(0, 12).toUpperCase(),
       status: p.status === 'completed' || p.status === 'paid' ? 'Paid' : 'Processing',
     }));
-  }, [isAuthenticated, earningsData, sellerShop, bankDetails.bankName]);
+  }, [earningsData, sellerShop]);
 
   const chartData = React.useMemo(() => {
-    if (!isAuthenticated || !earningsData?.monthly?.length) return WEEKLY_DATA;
-    return [...earningsData.monthly]
+    return [...(earningsData?.monthly ?? [])]
       .reverse()
       .map((m) => {
         const earned = Number(m.net_payout ?? 0);
@@ -280,21 +148,30 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
           total,
         };
       });
-  }, [isAuthenticated, earningsData]);
+  }, [earningsData]);
 
-  const dynamicMaxChart = Math.max(
-    MAX_CHART_VALUE,
-    ...chartData.map((d) => Math.ceil(d.total * 1.15))
-  );
+  const dynamicMaxChart = Math.max(1, ...chartData.map((d) => Math.ceil(d.total * 1.15)));
+  const chartGridlineValues = [dynamicMaxChart, Math.round(dynamicMaxChart * 2 / 3), Math.round(dynamicMaxChart / 3), 0];
 
   const summary = earningsData?.summary;
-  const settledVal = isAuthenticated && summary ? Math.round(Number(summary.settled_earnings ?? 0)) : 58420;
-  const pendingVal =
-    isAuthenticated && summary
-      ? Math.max(0, Math.round(Number(summary.net_earnings ?? 0) - Number(summary.settled_earnings ?? 0)))
-      : 12860;
-  const netVal = isAuthenticated && summary ? Math.round(Number(summary.net_earnings ?? 0)) : 261574;
-  const commVal = isAuthenticated && summary ? Math.round(Number(summary.total_commission ?? 0)) : 22746;
+  const settledVal = Math.round(Number(summary?.settled_earnings ?? 0));
+  const pendingVal = Math.max(
+    0,
+    Math.round(Number(summary?.net_earnings ?? 0) - Number(summary?.settled_earnings ?? 0))
+  );
+  const netVal = Math.round(Number(summary?.net_earnings ?? 0));
+  const commVal = Math.round(Number(summary?.total_commission ?? 0));
+
+  const exampleCommission =
+    commissionRate !== null
+      ? Math.round(EXAMPLE_SALE * commissionRate * 100) / 100
+      : null;
+  const exampleGst =
+    exampleCommission !== null ? Math.round(exampleCommission * 0.18 * 100) / 100 : null;
+  const exampleNet =
+    exampleCommission !== null && exampleGst !== null
+      ? Math.round((EXAMPLE_SALE - exampleCommission - exampleGst) * 100) / 100
+      : null;
 
   const filteredTransactions = liveTransactions.filter((tx) =>
     tx.orderId.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -303,27 +180,74 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
   );
 
   const handleSaveBankDetails = async () => {
-    if (isAuthenticated) {
-      try {
-        await updateSettingsMutation.mutateAsync({
-          bank_account: bankDetails.accountNumber,
-          ifsc_code: bankDetails.ifsc,
-        });
-        setBankToast('Bank details updated successfully!');
-      } catch (err) {
-        setBankToast(err instanceof Error ? err.message : 'Unable to save bank details');
-      }
-    } else {
-      setBankToast('Bank details updated locally.');
+    try {
+      await updateSettingsMutation.mutateAsync({
+        bank_account: bankDetails.accountNumber,
+        ifsc_code: bankDetails.ifsc,
+        bank_name: bankDetails.bankName,
+      });
+      setBankToast('Bank details updated successfully!');
+    } catch (err) {
+      setBankToast(err instanceof Error ? err.message : 'Unable to save bank details');
     }
     setIsBankModalOpen(false);
     setTimeout(() => setBankToast(null), 3000);
   };
 
   const handleDownloadStatement = () => {
+    const rows = [
+      ['Type', 'Reference', 'Date', 'Gross (INR)', 'Commission (INR)', 'GST (INR)', 'Net (INR)', 'Status'],
+      ...liveTransactions.map((tx) => [
+        'Order',
+        tx.orderId,
+        tx.date,
+        String(tx.gross),
+        String(tx.commission),
+        String(tx.gst),
+        String(tx.net),
+        tx.status,
+      ]),
+      ...livePayouts.map((p) => [
+        'Payout',
+        p.id,
+        p.payoutDate,
+        '',
+        '',
+        '',
+        String(p.amount),
+        p.status,
+      ]),
+    ];
+    const csv = rows.map((r) => r.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bazaario-earnings-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     setIsDownloadToast(true);
     setTimeout(() => setIsDownloadToast(false), 3000);
   };
+
+  if (!isAuthenticated) {
+    return (
+      <div className={`bg-white rounded-3xl border border-gray-100 p-10 text-center space-y-3 ${className}`}>
+        <h2 className="text-xl font-extrabold text-gray-900">Sign in to view your earnings</h2>
+        <p className="text-xs text-gray-500">
+          Revenue, commission breakdown and payout history are tied to your seller account.
+        </p>
+        <Link
+          href="/login?role=seller"
+          className="inline-flex items-center px-6 py-2.5 rounded-xl bg-[#059669] text-white text-xs font-bold hover:bg-[#047857]"
+        >
+          Sign In as Seller
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className={`w-full space-y-6 select-none ${className}`}>
@@ -360,7 +284,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
           <div className="absolute -right-6 -bottom-6 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
           <div className="space-y-1">
             <span className="text-xs font-semibold text-emerald-200 tracking-wide uppercase">
-              {isAuthenticated ? 'Settled payout' : 'Next payout'}
+              Settled payout
             </span>
             <div className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight pt-1">
               ₹{settledVal.toLocaleString('en-IN')}
@@ -400,7 +324,9 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
           </div>
           <div className="flex items-center gap-1 text-xs font-bold text-[#059669] mt-4">
             <TrendingUp className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>After {commissionRate}% commission</span>
+            <span>
+              {commissionRate !== null ? `After ${commissionRate}% commission` : 'Net of platform commission'}
+            </span>
           </div>
         </div>
 
@@ -415,7 +341,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
             </div>
           </div>
           <p className="text-xs text-gray-400 mt-4 font-medium">
-            {commissionRate}% across {liveTransactions.length} orders
+            {commissionRate !== null ? `${commissionRate}% across ${liveTransactions.length} orders` : `${liveTransactions.length} settled orders`}
           </p>
         </div>
       </div>
@@ -428,10 +354,10 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-base sm:text-lg font-black text-gray-950">
-                Weekly earnings
+                Earnings trend
               </h2>
               <p className="text-xs text-gray-500 font-medium">
-                Your net share vs Bazaario commission
+                Monthly net share vs Bazaario commission
               </p>
             </div>
 
@@ -451,17 +377,22 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
           <div className="relative pt-6 pb-2">
             {/* Horizontal Grid lines with Y-Axis Values */}
             <div className="absolute inset-x-0 inset-y-6 flex flex-col justify-between pointer-events-none">
-              {[60000, 40000, 20000, 0].map((val) => (
+              {chartGridlineValues.map((val) => (
                 <div key={val} className="w-full flex items-center gap-2">
                   <span className="text-[10px] font-bold text-gray-400 w-12 text-right">
-                    ₹{val.toLocaleString('en-IN')}
+                    {val >= 1000 ? `₹${Math.round(val / 1000)}k` : `₹${val}`}
                   </span>
                   <div className="flex-1 border-b border-gray-100" />
                 </div>
               ))}
             </div>
 
-            {/* Bars Container */}
+            {/* Bars Container (or empty state before any earnings) */}
+            {chartData.length === 0 ? (
+              <div className="pl-14 pr-2 pt-2 h-56 sm:h-64 flex items-center justify-center text-xs text-gray-400 font-semibold">
+                {earningsLoading ? 'Loading your earnings trend…' : 'No earnings recorded yet — they will appear here after your first settled order.'}
+              </div>
+            ) : (
             <div className="pl-14 pr-2 pt-2 h-56 sm:h-64 flex items-end justify-between gap-2 sm:gap-4 relative z-10">
               {chartData.map((item, idx) => {
                 const totalPct = Math.max(6, (item.total / dynamicMaxChart) * 100);
@@ -513,6 +444,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
                 );
               })}
             </div>
+            )}
           </div>
         </div>
 
@@ -530,44 +462,51 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
                     Your commission rate
                   </h3>
                   <p className="text-xs text-gray-400 font-medium">
-                    Electronics & Mobiles
+                    Deducted per order
                   </p>
                 </div>
               </div>
 
               <div className="text-2xl font-black text-gray-950 tracking-tight">
-                {commissionRate}%
+                {commissionRate !== null ? `${commissionRate}%` : '—'}
               </div>
             </div>
 
             {/* Example Calculation Box */}
+            {exampleNet !== null ? (
             <div className="bg-[#fcfdfd] border border-gray-150 rounded-2xl p-4 space-y-2 text-xs">
               <span className="block text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                EXAMPLE · ₹2,499 SALE
+                EXAMPLE · ₹{EXAMPLE_SALE.toLocaleString('en-IN')} SALE
               </span>
 
               <div className="flex justify-between text-gray-700 font-semibold pt-1">
                 <span>Sale price</span>
-                <span className="text-gray-950">₹2,499.00</span>
+                <span className="text-gray-950">₹{EXAMPLE_SALE.toLocaleString('en-IN')}.00</span>
               </div>
 
               <div className="flex justify-between text-gray-700 font-semibold">
-                <span>Commission 8%</span>
-                <span className="text-rose-600 font-bold">-₹199.92</span>
+                <span>Commission {commissionRate}%</span>
+                <span className="text-rose-600 font-bold">-₹{exampleCommission!.toFixed(2)}</span>
               </div>
 
               <div className="flex justify-between text-gray-700 font-semibold">
                 <span>GST 18% on commission</span>
-                <span className="text-rose-600 font-bold">-₹35.99</span>
+                <span className="text-rose-600 font-bold">-₹{exampleGst!.toFixed(2)}</span>
               </div>
 
               <div className="border-t border-gray-200/80 pt-2.5 flex justify-between items-center font-black">
                 <span className="text-gray-900">You receive</span>
                 <span className="text-[#059669] text-sm sm:text-base font-black">
-                  ₹2,263.09
+                  ₹{exampleNet!.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </span>
               </div>
             </div>
+            ) : (
+              <div className="bg-[#fcfdfd] border border-gray-150 rounded-2xl p-4 text-xs text-gray-500 font-semibold">
+                Your live commission rate and a worked payout example will appear here once your
+                shop earnings load.
+              </div>
+            )}
           </div>
 
           {/* Card 2: Verified Payout Bank Account */}
@@ -578,11 +517,19 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
               </div>
               <div className="min-w-0">
                 <h4 className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                  {bankDetails.bankName} {bankDetails.accountNumber.slice(-8)}
+                  {bankDetails.accountNumber
+                    ? `${bankDetails.bankName || 'Bank'} ••••${bankDetails.accountNumber.slice(-4)}`
+                    : 'Add your payout bank account'}
                 </h4>
-                <div className="flex items-center gap-1.5 text-[11px] text-[#059669] font-bold mt-0.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
-                  <span>Verified payout account</span>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold mt-0.5">
+                  {bankDetails.accountNumber ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
+                      <span className="text-[#059669]">Verified payout account</span>
+                    </>
+                  ) : (
+                    <span className="text-gray-400">Tap “Change” to add your settlement account</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -717,24 +664,29 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
                   <th className="py-3 px-5">PAYOUT ID</th>
                   <th className="py-3 px-5">DATE</th>
                   <th className="py-3 px-5">AMOUNT</th>
-                  <th className="py-3 px-5">ORDERS</th>
                   <th className="py-3 px-5">BANK ACCOUNT</th>
                   <th className="py-3 px-5">UTR / REF</th>
                   <th className="py-3 px-5">STATUS</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 font-semibold text-gray-800">
-                {livePayouts.map((p) => (
+                {livePayouts.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-gray-400 text-xs">
+                      No payouts recorded yet. Settled earnings are paid out every Monday.
+                    </td>
+                  </tr>
+                ) : (
+                livePayouts.map((p) => (
                   <tr key={p.id} className="hover:bg-gray-50/70 transition">
                     <td className="py-3.5 px-5 font-black text-gray-950">{p.id}</td>
                     <td className="py-3.5 px-5 text-gray-500">{p.payoutDate}</td>
                     <td className="py-3.5 px-5 font-black text-[#059669] text-sm">
                       ₹{p.amount.toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-5 text-gray-600">{p.ordersCount} orders</td>
                     <td className="py-3.5 px-5 text-gray-700">{p.bankAccount}</td>
                     <td className="py-3.5 px-5 font-mono text-[11px] text-gray-500">
-                      {p.utrNumber}
+                      {p.reference}
                     </td>
                     <td className="py-3.5 px-5">
                       <span className="inline-block px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -742,7 +694,8 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
                       </span>
                     </td>
                   </tr>
-                ))}
+                ))
+                )}
               </tbody>
             </table>
           </div>
@@ -859,7 +812,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
           <FileSpreadsheet className="w-5 h-5 text-[#10b981]" />
           <div className="text-xs">
             <p className="font-bold">Statement downloaded</p>
-            <p className="text-gray-400">Sharma_Electronics_Oct_2024.csv</p>
+            <p className="text-gray-400">bazaario-earnings-{new Date().toISOString().slice(0, 10)}.csv</p>
           </div>
         </div>
       )}

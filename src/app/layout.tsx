@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import MobileBottomNavClient from "@/components/navbar/MobileBottomNavClient";
 import QueryProvider from "@/providers/QueryProvider";
+import AuthProvider from "@/providers/AuthProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -88,10 +89,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col pb-16 md:pb-0">
-        <QueryProvider>
-          {children}
-          <MobileBottomNavClient />
-        </QueryProvider>
+        <AuthProvider>
+          <QueryProvider>
+            {children}
+            <MobileBottomNavClient />
+          </QueryProvider>
+        </AuthProvider>
       </body>
     </html>
   );

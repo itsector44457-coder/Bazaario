@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Tag } from 'lucide-react';
 
 interface ProductOffersCardProps {
@@ -8,26 +8,19 @@ interface ProductOffersCardProps {
   className?: string;
 }
 
-const DEFAULT_OFFERS = [
-  {
-    id: 'off-1',
-    text: 'Flat ₹150 off with code LOCAL150 on orders above ₹1,999',
-    code: 'LOCAL150',
-  },
-  {
-    id: 'off-2',
-    text: '5% cashback on UPI payments',
-  },
-];
-
 export default function ProductOffersCard({
-  offers = DEFAULT_OFFERS,
+  offers = [],
   className = '',
 }: ProductOffersCardProps) {
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  if (offers.length === 0) return null;
+
   const handleCopyCode = (code: string) => {
     if (typeof window !== 'undefined') {
       navigator.clipboard.writeText(code);
-      alert(`Coupon code "${code}" copied!`);
+      setCopiedCode(code);
+      setTimeout(() => setCopiedCode(null), 2000);
     }
   };
 
@@ -37,7 +30,7 @@ export default function ProductOffersCard({
     >
       <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
         <Tag className="w-3.5 h-3.5 text-amber-700" />
-        <span>Offers</span>
+        <span>Offers from this shop</span>
       </div>
 
       <div className="space-y-2 text-xs text-amber-900/90 leading-relaxed font-medium">
@@ -52,7 +45,7 @@ export default function ProductOffersCard({
                   onClick={() => handleCopyCode(offer.code!)}
                   className="ml-1.5 font-bold text-emerald-800 underline hover:text-emerald-950 cursor-pointer"
                 >
-                  Copy
+                  {copiedCode === offer.code ? 'Copied!' : 'Copy code'}
                 </button>
               )}
             </div>
@@ -62,4 +55,3 @@ export default function ProductOffersCard({
     </div>
   );
 }
-

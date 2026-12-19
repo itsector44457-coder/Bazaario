@@ -3,7 +3,7 @@
 import React from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Star, ShoppingCart } from 'lucide-react';
+import { Star, ShoppingCart, Package } from 'lucide-react';
 
 export interface ShopCatalogProduct {
   id: string;
@@ -18,7 +18,7 @@ export interface ShopCatalogProduct {
   };
   rating: number;
   reviewsCount: number;
-  image: string;
+  image?: string;
   bgColor?: string;
 }
 
@@ -60,12 +60,16 @@ export default function ShopProductCard({
         className="relative h-52 sm:h-56 w-full overflow-hidden flex items-center justify-center p-4 transition-colors"
         style={{ backgroundColor: product.bgColor || '#f3f7f5' }}
       >
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          className="object-contain p-3 group-hover:scale-105 transition-transform duration-500"
-        />
+        {product.image ? (
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            className="object-contain p-3 group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <Package className="w-12 h-12 text-emerald-700/25" aria-hidden="true" />
+        )}
 
         {/* Top-Left Badge */}
         {product.badge && (

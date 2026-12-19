@@ -3,22 +3,23 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import Logo from '@/components/navbar/Logo';
-import { useAuthStore } from '@/lib/store/authStore';
-import { logout } from '@/lib/api/auth';
 import {
-  LayoutDashboard,
-  Store,
   Building2,
-  ShieldAlert,
-  Package,
-  Users,
-  Percent,
-  FolderTree,
   ExternalLink,
+  FolderTree,
+  LayoutDashboard,
   LogOut,
+  Package,
+  Percent,
+  ShieldAlert,
+  ShieldCheck,
+  Store,
+  Users,
   X,
 } from 'lucide-react';
+import { useAuthStore } from '@/lib/store/authStore';
+import { useAdminDashboard } from '@/lib/hooks/useAdmin';
+import { logout } from '@/lib/api/auth';
 
 interface AdminSidebarProps {
   activeTab?: string;
@@ -33,7 +34,6 @@ interface NavItem {
   href: string;
   icon: React.ElementType;
   badge?: number;
-  badgeColor?: string;
 }
 
 export default function AdminSidebar({
@@ -45,157 +45,148 @@ export default function AdminSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const clearAuth = useAuthStore((state) => state.clearAuth);
+  const { data: dashboard } = useAdminDashboard();
 
   const overviewItems: NavItem[] = [
-    {
-      id: 'dashboard',
-      label: 'Dashboard',
-      href: '/admin',
-      icon: LayoutDashboard,
-    },
+    { id: 'dashboard', label: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   ];
 
   const marketplaceItems: NavItem[] = [
     {
       id: 'approvals',
-      label: 'Shop Approvals',
+      label: 'Shop approvals',
       href: '/admin/approvals',
       icon: Store,
+      badge: dashboard?.pending_shops,
     },
-    {
-      id: 'shops',
-      label: 'Shops',
-      href: '/admin/shops',
-      icon: Building2,
-    },
+    { id: 'shops', label: 'Shops', href: '/admin/shops', icon: Building2 },
     {
       id: 'moderation',
-      label: 'Product Moderation',
+      label: 'Moderation',
       href: '/admin/moderation',
       icon: ShieldAlert,
+      badge: dashboard?.flagged_products,
     },
-    {
-      id: 'orders',
-      label: 'Orders',
-      href: '/admin/orders',
-      icon: Package,
-    },
-    {
-      id: 'users',
-      label: 'Users',
-      href: '/admin/users',
-      icon: Users,
-    },
+    { id: 'orders', label: 'Orders', href: '/admin/orders', icon: Package },
+    { id: 'users', label: 'Users', href: '/admin/users', icon: Users },
   ];
 
   const financeItems: NavItem[] = [
-    {
-      id: 'finance',
-      label: 'Commission & Payouts',
-      href: '/admin/commission',
-      icon: Percent,
-    },
-    {
-      id: 'categories',
-      label: 'Categories',
-      href: '/admin/categories',
-      icon: FolderTree,
-    },
+    { id: 'finance', label: 'Commission & payouts', href: '/admin/commission', icon: Percent },
+    { id: 'categories', label: 'Categories', href: '/admin/categories', icon: FolderTree },
   ];
 
-  const renderNavGroup = (title: string, items: NavItem[]) => (
-    <div className="space-y-1 pt-3 first:pt-0">
-      <span className="block px-3.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
-        {title}
-      </span>
-      <div className="space-y-1">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const isActive =
-            activeTab === item.id ||
-            (item.id === 'dashboard' && (pathname === '/admin' || pathname === '/admin/dashboard')) ||
-            (item.id === 'approvals' && (pathname === '/admin/approvals' || pathname === '/admin/shop-approvals')) ||
-            (item.id === 'shops' && pathname === '/admin/shops') ||
-            (item.id === 'moderation' && pathname === '/admin/moderation') ||
-            (item.id === 'orders' && pathname === '/admin/orders') ||
-            (item.id === 'users' && pathname === '/admin/users') ||
-            (item.id === 'finance' && pathname === '/admin/commission') ||
-            (item.id === 'categories' && pathname === '/admin/categories');
+  const renderNavGroup = (title: string | null, items: NavItem[]) => (
+    <div className="space-y-1">
+      {title && (
+        <span className="block px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          {title}
+        </span>
+      )}
+      {items.map((item) => {
+        const Icon = item.icon;
+        const isActive =
+          activeTab === item.id ||
+          (item.id === 'dashboard' && (pathname === '/admin' || pathname === '/admin/dashboard')) ||
+          (item.id === 'approvals' && (pathname === '/admin/approvals' || pathname === '/admin/shop-approvals')) ||
+          (item.id === 'shops' && pathname === '/admin/shops') ||
+          (item.id === 'moderation' && pathname === '/admin/moderation') ||
+          (item.id === 'orders' && pathname === '/admin/orders') ||
+          (item.id === 'users' && pathname === '/admin/users') ||
+          (item.id === 'finance' && pathname === '/admin/commission') ||
+          (item.id === 'categories' && pathname === '/admin/categories');
 
-          return (
-            <Link
-              key={item.id}
-              href={item.href}
-              onClick={onCloseMobile}
-              className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition ${
-                isActive
-                  ? 'bg-[#10b981] text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-slate-900 hover:text-white'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <Icon
-                  className={`w-4 h-4 stroke-[2.2] ${
-                    isActive ? 'text-white' : 'text-slate-400'
-                  }`}
-                />
-                <span>{item.label}</span>
-              </div>
+        return (
+          <Link
+            key={item.id}
+            href={item.href}
+            onClick={onCloseMobile}
+            className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] transition ${
+              isActive
+                ? 'bg-emerald-50 font-semibold text-[#047857]'
+                : 'font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Icon
+                className={`h-[18px] w-[18px] stroke-[1.9] ${
+                  isActive ? 'text-[#059669]' : 'text-slate-400'
+                }`}
+              />
+              <span>{item.label}</span>
+            </span>
 
-              {item.badge !== undefined && (
-                <span
-                  className={`${item.badgeColor || 'bg-amber-500'} text-white text-[10px] font-black px-2 py-0.5 rounded-full`}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </div>
+            {item.badge !== undefined && item.badge > 0 && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                {item.badge}
+              </span>
+            )}
+          </Link>
+        );
+      })}
     </div>
   );
 
   const sidebarContent = (
-    <div className="flex flex-col h-full justify-between bg-[#080d1a] text-white p-5 select-none w-64 lg:w-72">
-      {/* 1. Brand Logo with ADMIN Badge */}
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Logo variant="dark" size="sm" href="/admin" />
-            <span className="bg-[#fbbf24] text-gray-950 text-[10px] font-black px-1.5 py-0.5 rounded-md tracking-wider">
-              ADMIN
+    <div className="flex h-full w-[252px] flex-col border-r border-slate-200/80 bg-white select-none">
+      {/* Brand Header */}
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-100 px-5">
+        <Link href="/admin" className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#059669] text-white shadow-xs">
+            <ShieldCheck className="h-5 w-5 stroke-[2.2]" />
+          </div>
+          <div className="leading-none">
+            <span className="text-[15px] font-black tracking-tight text-slate-900">
+              Bazaario{' '}
+            </span>
+            <span className="text-[15px] font-bold tracking-tight text-[#059669]">
+              Admin
             </span>
           </div>
+        </Link>
 
-          {onCloseMobile && (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-              aria-label="Close sidebar"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
+        {onCloseMobile && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
+            aria-label="Close sidebar"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+
+      {/* Scrollable Nav */}
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+        {/* Platform Portal Card */}
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-2.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[#047857]">
+            <Store className="h-5 w-5 stroke-[2]" />
+          </div>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate text-[13px] font-bold text-slate-900">Bazaario</p>
+            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-500">
+              Admin portal
+            </p>
+          </div>
         </div>
 
-        {/* 2. Navigation Groups */}
-        <nav className="space-y-4" aria-label="Admin Navigation">
-          {renderNavGroup('OVERVIEW', overviewItems)}
-          {renderNavGroup('MARKETPLACE', marketplaceItems)}
-          {renderNavGroup('FINANCE & SETUP', financeItems)}
+        <nav className="space-y-1" aria-label="Admin Navigation">
+          {renderNavGroup(null, overviewItems)}
+          {renderNavGroup('Marketplace', marketplaceItems)}
+          {renderNavGroup('Finance & setup', financeItems)}
         </nav>
       </div>
 
-      {/* 3. Bottom Links: View marketplace & Log out */}
-      <div className="pt-6 border-t border-slate-800/80 space-y-2">
+      {/* Footer */}
+      <div className="shrink-0 border-t border-slate-100 px-3 py-3 space-y-1">
         <Link
           href="/"
           target="_blank"
-          className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-slate-400 hover:text-white hover:bg-slate-900 transition"
+          className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[12.5px] font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
         >
-          <ExternalLink className="w-4 h-4" />
+          <ExternalLink className="h-4 w-4 text-slate-400" />
           <span>View marketplace</span>
         </Link>
 
@@ -206,30 +197,30 @@ export default function AdminSidebar({
             clearAuth();
             router.push('/admin/login');
           }}
-          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-950/30 transition text-left cursor-pointer"
+          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[12.5px] font-medium text-rose-600 transition hover:bg-rose-50 cursor-pointer"
         >
-          <LogOut className="w-4 h-4" />
+          <LogOut className="h-4 w-4" />
           <span>Log out</span>
         </button>
+
+        <p className="px-3 pt-2 text-[11px] text-slate-400">© {new Date().getFullYear()} Bazaario</p>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Persistent Sidebar */}
-      <aside className={`hidden lg:block shrink-0 min-h-screen ${className}`}>
+      <aside className={`hidden shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen ${className}`}>
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {isOpenMobile && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px]"
             onClick={onCloseMobile}
           />
-          <div className="relative z-10 w-64 max-w-[80vw] h-full shadow-2xl animate-in slide-in-from-left duration-200">
+          <div className="relative z-10 h-full shadow-2xl">
             {sidebarContent}
           </div>
         </div>
@@ -237,4 +228,3 @@ export default function AdminSidebar({
     </>
   );
 }
-

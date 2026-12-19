@@ -15,12 +15,7 @@ interface ActiveFiltersBarProps {
   className?: string;
 }
 
-export const DEFAULT_ACTIVE_FILTERS: ActiveFilterItem[] = [
-  { id: 'distance', label: 'Within 5 km' },
-  { id: 'price', label: '₹1,000 – ₹5,000' },
-  { id: 'rating', label: '4★ & above' },
-  { id: 'open-now', label: 'Open now' },
-];
+export const DEFAULT_ACTIVE_FILTERS: ActiveFilterItem[] = [];
 
 export default function ActiveFiltersBar({
   filters = DEFAULT_ACTIVE_FILTERS,

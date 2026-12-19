@@ -1,23 +1,23 @@
 'use client';
 
 import React from 'react';
-import { Bike, ShoppingBag, Banknote, CreditCard, Smartphone } from 'lucide-react';
+import { Bike, ShoppingBag } from 'lucide-react';
 
 export interface SellerOrderSummary {
   id: string;
   orderNumber: string;
   customerName: string;
   customerPhone?: string;
-  customerOrdersCount: number;
-  customerAvatar: string;
+  customerOrdersCount?: number;
+  customerAvatar?: string;
   timeAgo: string;
   fulfilmentType: 'delivery' | 'pickup';
-  paymentMethod: 'UPI' | 'Card' | 'COD';
+  paymentMethod: 'UPI' | 'Card' | 'COD' | 'Razorpay';
+  paymentStatusLabel?: string;
   itemCount: number;
   totalAmount: number;
   status: 'new' | 'preparing' | 'ready' | 'out_for_delivery' | 'completed' | 'cancelled';
   deliveryAddress: string;
-  distanceKm: string;
   customerNote?: string;
   items: {
     name: string;
@@ -25,25 +25,35 @@ export interface SellerOrderSummary {
     variant: string;
     quantity: number;
     price: number;
-    image: string;
+    image?: string;
   }[];
-  earnings: {
+  earnings?: {
     itemTotal: number;
     deliveryFee: number;
+    commissionRate: number;
     commissionAmount: number;
     commissionGst: number;
     netReceived: number;
   };
   payoutDateText: string;
-  acceptRemainingSeconds: number; // e.g. 192 (03:12)
+  acceptRemainingSeconds?: number;
 }
 
 interface SellerOrdersListProps {
   orders: SellerOrderSummary[];
-  selectedOrderId: string;
+  selectedOrderId?: string | null;
   onSelectOrder: (orderId: string) => void;
   className?: string;
 }
+
+const STATUS_BADGE_LABELS: Record<SellerOrderSummary['status'], string> = {
+  new: 'New',
+  preparing: 'Preparing',
+  ready: 'Ready',
+  out_for_delivery: 'On the way',
+  completed: 'Delivered',
+  cancelled: 'Cancelled',
+};
 
 export default function SellerOrdersList({
   orders,
@@ -79,14 +89,22 @@ export default function SellerOrdersList({
                   : 'border-gray-200/80 hover:border-gray-300 hover:shadow-xs shadow-2xs'
               }`}
             >
-              {/* Order Number & New Badge */}
+              {/* Order Number & Status Badge */}
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <span className="font-extrabold text-sm sm:text-base text-gray-950 tracking-tight">
                   {order.orderNumber}
                 </span>
 
-                <span className="bg-[#fef3c7] text-[#b45309] text-[10px] font-extrabold px-2 py-0.5 rounded-md border border-amber-200/60 shadow-2xs">
-                  NEW · {order.timeAgo}
+                <span
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border shadow-2xs ${
+                    order.status === 'cancelled'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200/60'
+                      : order.status === 'completed'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/60'
+                        : 'bg-[#fef3c7] text-[#b45309] border-amber-200/60'
+                  }`}
+                >
+                  {STATUS_BADGE_LABELS[order.status].toUpperCase()} · {order.timeAgo}
                 </span>
               </div>
 
@@ -115,4 +133,3 @@ export default function SellerOrdersList({
     </div>
   );
 }
-

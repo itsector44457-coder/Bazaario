@@ -1,412 +1,443 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  Plus,
   CheckCircle2,
-  ChevronRight,
   ChevronDown,
+  ChevronRight,
   Edit2,
-  Package,
-  Layers,
-  FileText,
-  ShieldCheck,
-  Check,
+  Plus,
+  Search,
+  Trash2,
 } from 'lucide-react';
 import AdminSidebar from './AdminSidebar';
 import AdminHeaderNav from './AdminHeaderNav';
+import {
+  useAdminCategories,
+  useCreateAdminCategory,
+  useDeleteAdminCategory,
+  useUpdateAdminCategory,
+} from '@/lib/hooks/useAdmin';
+import type { Category } from '@/lib/api/types';
 
-interface CategoryItem {
-  id: string;
-  name: string;
-  icon: string;
-  shopsCount: number;
-  productsCount: number;
-  commission: number;
-  badgeDoc?: 'FSSAI' | 'GST' | 'Drug license';
-  active: boolean;
-  expanded?: boolean;
-  subcategories: string[];
+const ICON_CHOICES = ['shopping-basket', 'shirt', 'smartphone', 'pill', 'sofa', 'book-open', 'car', 'paw-print', 'baby', 'sparkles'];
+const EMOJI_BY_ICON: Record<string, string> = {
+  'shopping-basket': '🧺', shirt: '👕', smartphone: '📱', pill: '💊', sofa: '🛋️',
+  'book-open': '📚', car: '🚗', 'paw-print': '🐾', baby: '👶', sparkles: '✨', tag: '🏷️',
+};
+
+function slugify(value: string): string {
+  return value.toLowerCase().trim().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
+
+function categoryIcon(iconName: string | undefined, name: string): string {
+  const icon = EMOJI_BY_ICON[iconName ?? 'tag'];
+  return icon ?? (name.trim().charAt(0).toUpperCase() || '🏷️');
+}
+
+interface CategoryFormState {
+  name: string;
+  slug: string;
+  icon_name: string;
+  description: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+const EMPTY_FORM: CategoryFormState = {
+  name: '',
+  slug: '',
+  icon_name: 'shopping-basket',
+  description: '',
+  sort_order: 0,
+  is_active: true,
+};
 
 export default function AdminCategoriesView() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [toastTone, setToastTone] = useState<'success' | 'error'>('success');
+  const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [form, setForm] = useState<CategoryFormState>(EMPTY_FORM);
+  const [editing, setEditing] = useState<Category | null>(null);
 
-  const [categories, setCategories] = useState<CategoryItem[]>([
-    {
-      id: '1',
-      name: 'Grocery & Staples',
-      icon: '🥕',
-      shopsCount: 412,
-      productsCount: 3210,
-      commission: 5,
-      badgeDoc: 'FSSAI',
-      active: true,
-      expanded: true,
-      subcategories: ['Fruits & Vegetables', 'Rice, Atta & Dal', 'Dairy & Bakery', 'Snacks', 'Beverages'],
-    },
-    {
-      id: '2',
-      name: 'Fashion & Ethnic',
-      icon: '👗',
-      shopsCount: 231,
-      productsCount: 2854,
-      commission: 12,
-      badgeDoc: 'GST',
-      active: true,
-      expanded: false,
-      subcategories: ['Women Ethnic', 'Men Casuals', 'Kids Wear', 'Footwear'],
-    },
-    {
-      id: '3',
-      name: 'Electronics',
-      icon: '📱',
-      shopsCount: 196,
-      productsCount: 1920,
-      commission: 8,
-      badgeDoc: 'GST',
-      active: true,
-      expanded: false,
-      subcategories: ['Smartphones', 'Audio & Headphones', 'Accessories', 'Smartwatches'],
-    },
-    {
-      id: '4',
-      name: 'Pharmacy & Beauty',
-      icon: '💊',
-      shopsCount: 148,
-      productsCount: 988,
-      commission: 6,
-      badgeDoc: 'Drug license',
-      active: true,
-      expanded: false,
-      subcategories: ['Medicines', 'Personal Care', 'Baby Care', 'Vitamins & Supplements'],
-    },
-    {
-      id: '5',
-      name: 'Home & Kitchen',
-      icon: '🛋️',
-      shopsCount: 184,
-      productsCount: 1402,
-      commission: 10,
-      badgeDoc: 'GST',
-      active: true,
-      expanded: false,
-      subcategories: ['Cookware', 'Storage & Containers', 'Decor & Lighting', 'Bedding'],
-    },
-  ]);
+  const query = useAdminCategories();
+  const createCategory = useCreateAdminCategory();
+  const updateCategory = useUpdateAdminCategory();
+  const deleteCategory = useDeleteAdminCategory();
 
-  // Add Category form state
-  const [newCatName, setNewCatName] = useState('Stationery & Books');
-  const [newCatCommission, setNewCatCommission] = useState(7);
-  const [selectedIconIdx, setSelectedIconIdx] = useState(0);
-  const [requireGst, setRequireGst] = useState(true);
-  const [requireFssai, setRequireFssai] = useState(false);
-  const [requireDrug, setRequireDrug] = useState(false);
-  const [showHomepage, setShowHomepage] = useState(true);
+  const rows = query.data ?? [];
+  const platformCategories = useMemo(() => rows.filter((row) => !row.parent_id), [rows]);
+  const subcategoriesByParent = useMemo(() => {
+    const map = new Map<string, Category[]>();
+    rows.filter((row) => row.parent_id).forEach((sub) => {
+      const bucket = map.get(sub.parent_id as string) ?? [];
+      bucket.push(sub);
+      map.set(sub.parent_id as string, bucket);
+    });
+    return map;
+  }, [rows]);
+  const sellerSubcategories = rows.filter((row) => row.parent_id);
 
-  const iconsList = ['📗', '✒️', '🎁', '🐾', '👶', '🏋️'];
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
-
-  const toggleExpand = (id: string) => {
-    setCategories((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, expanded: !c.expanded } : c))
+  const filteredPlatform = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return platformCategories;
+    const subsFor = (parentId: string) => (subcategoriesByParent.get(parentId) ?? [])
+      .some((sub) => sub.name.toLowerCase().includes(term) || (sub.owner_shop_name ?? '').toLowerCase().includes(term));
+    return platformCategories.filter(
+      (category) =>
+        category.name.toLowerCase().includes(term) ||
+        category.slug.toLowerCase().includes(term) ||
+        subsFor(category.id)
     );
+  }, [platformCategories, subcategoriesByParent, search]);
+
+  const notify = (message: string, tone: 'success' | 'error' = 'success') => {
+    setToastTone(tone);
+    setToast(message);
+    setTimeout(() => setToast(null), 3200);
   };
 
-  const toggleActive = (id: string) => {
-    setCategories((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, active: !c.active } : c))
-    );
-    showToast('Category visibility updated');
+  const openCreate = () => {
+    setEditing(null);
+    setForm(EMPTY_FORM);
   };
 
-  const handleCreateCategory = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCatName.trim()) return;
-    const newCat: CategoryItem = {
-      id: String(Date.now()),
-      name: newCatName,
-      icon: iconsList[selectedIconIdx] || '📦',
-      shopsCount: 0,
-      productsCount: 0,
-      commission: newCatCommission,
-      badgeDoc: requireGst ? 'GST' : undefined,
-      active: true,
-      expanded: false,
-      subcategories: ['General'],
+  const openEdit = (category: Category) => {
+    setEditing(category);
+    setForm({
+      name: category.name,
+      slug: category.slug,
+      icon_name: category.icon_name || 'shopping-basket',
+      description: category.description ?? '',
+      sort_order: category.sort_order ?? 0,
+      is_active: category.is_active !== false,
+    });
+  };
+
+  const submitForm = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form.name.trim()) {
+      notify('Category name is required.', 'error');
+      return;
+    }
+    const payload = {
+      name: form.name.trim(),
+      slug: form.slug.trim() || undefined,
+      icon_name: form.icon_name,
+      description: form.description.trim() || undefined,
+      sort_order: Number(form.sort_order) || 0,
     };
-    setCategories((prev) => [...prev, newCat]);
-    showToast(`Category "${newCatName}" created successfully!`);
+    if (editing) {
+      updateCategory.mutate(
+        { id: editing.id, data: { ...payload, is_active: form.is_active } },
+        {
+          onSuccess: () => { notify(`Updated "${payload.name}".`); setEditing(null); },
+          onError: (error) => notify(error instanceof Error ? error.message : 'Update failed.', 'error'),
+        }
+      );
+      return;
+    }
+    createCategory.mutate(payload, {
+      onSuccess: () => { notify(`Category "${payload.name}" created.`); setForm(EMPTY_FORM); },
+      onError: (error) => notify(error instanceof Error ? error.message : 'Creation failed.', 'error'),
+    });
   };
+
+  const toggleActive = (category: Category) => {
+    updateCategory.mutate(
+      { id: category.id, data: { is_active: category.is_active === false } },
+      {
+        onSuccess: () => notify(`"${category.name}" is now ${category.is_active === false ? 'active' : 'hidden'}.`),
+        onError: (error) => notify(error instanceof Error ? error.message : 'Update failed.', 'error'),
+      }
+    );
+  };
+
+  const removeCategory = (category: Category) => {
+    deleteCategory.mutate(category.id, {
+      onSuccess: () => notify(`Deleted "${category.name}".`),
+      onError: (error) => notify(error instanceof Error ? error.message : 'Delete failed.', 'error'),
+    });
+  };
+
+  const formBusy = createCategory.isPending || updateCategory.isPending;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex antialiased">
-      {/* Sidebar */}
+    <div className="min-h-screen bg-[#F5F7FA] text-slate-900 flex antialiased">
       <AdminSidebar
         activeTab="categories"
         isOpenMobile={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <AdminHeaderNav onOpenSidebar={() => setMobileSidebarOpen(true)} />
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
-                Categories
-              </h1>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">Category taxonomy</h1>
               <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1">
-                8 main categories · 46 sub-categories
+                Admins maintain platform categories · sellers create their own subcategories
               </p>
             </div>
-          </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-xl border border-gray-200/80 bg-white px-3 py-2 text-[11px] font-bold text-slate-600">
+                {platformCategories.length} platform
+              </span>
+              <span className="rounded-xl border border-gray-200/80 bg-white px-3 py-2 text-[11px] font-bold text-slate-600">
+                {sellerSubcategories.length} seller subs
+              </span>
+            </div>
+          </header>
 
-          {/* 2-Column Layout */}
+          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Taxonomy metrics">
+            {[
+              { label: 'Platform categories', value: platformCategories.length },
+              { label: 'Seller subcategories', value: sellerSubcategories.length },
+              { label: 'Products filed', value: rows.reduce((total, row) => total + (row.product_count ?? 0), 0) },
+              { label: 'Hidden records', value: rows.filter((row) => row.is_active === false).length },
+            ].map((metric) => (
+              <article key={metric.label} className="rounded-2xl border border-gray-200/80 bg-white p-4 shadow-2xs">
+                <p className="text-[11px] font-bold text-slate-400">{metric.label}</p>
+                <p className="mt-1 text-2xl font-black text-slate-900">{metric.value.toLocaleString('en-IN')}</p>
+              </article>
+            ))}
+          </section>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left 7 cols: Category List */}
             <div className="lg:col-span-7 space-y-3">
-              {categories.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden transition"
-                >
-                  <div className="p-4 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => toggleExpand(cat.id)}
-                        className="text-slate-400 hover:text-slate-600 transition"
-                      >
-                        {cat.expanded ? (
-                          <ChevronDown className="w-4 h-4" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4" />
-                        )}
-                      </button>
+              <label className="relative block">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search categories or seller subcategories"
+                  className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-500"
+                />
+              </label>
 
-                      {/* Icon */}
-                      <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-lg shadow-2xs">
-                        {cat.icon}
-                      </div>
-
-                      {/* Title & Stats */}
-                      <div>
-                        <h4 className="font-bold text-xs sm:text-sm text-slate-900">
-                          {cat.name}
-                        </h4>
-                        <p className="text-[11px] text-slate-400 font-medium">
-                          {cat.shopsCount} shops · {cat.productsCount.toLocaleString('en-IN')} products
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Right Meta and Actions */}
-                    <div className="flex items-center gap-3">
-                      <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/80">
-                        {cat.commission}%
-                      </span>
-
-                      {cat.badgeDoc && (
-                        <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                          <FileText className="w-3 h-3 text-slate-400" />
-                          <span>{cat.badgeDoc}</span>
-                        </span>
-                      )}
-
-                      {/* Toggle Switch */}
-                      <button
-                        onClick={() => toggleActive(cat.id)}
-                        className={`w-9 h-5 rounded-full transition relative flex items-center ${
-                          cat.active ? 'bg-[#10b981]' : 'bg-slate-300'
-                        }`}
-                      >
-                        <span
-                          className={`w-4 h-4 rounded-full bg-white shadow-xs transition transform ${
-                            cat.active ? 'translate-x-4.5' : 'translate-x-0.5'
-                          }`}
-                        />
-                      </button>
-
-                      <button
-                        onClick={() => showToast(`Edit category ${cat.name}`)}
-                        className="text-slate-400 hover:text-slate-700 p-1"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Expanded Subcategories */}
-                  {cat.expanded && (
-                    <div className="px-4 pb-4 pt-1 bg-slate-50/50 border-t border-gray-100 flex flex-wrap gap-2 items-center">
-                      {cat.subcategories.map((sub, idx) => (
-                        <span
-                          key={idx}
-                          className="text-xs font-semibold px-3 py-1 rounded-full bg-white border border-gray-200/80 text-slate-700 shadow-2xs"
-                        >
-                          {sub}
-                        </span>
-                      ))}
-
-                      <button
-                        onClick={() => showToast(`Add subcategory to ${cat.name}`)}
-                        className="text-xs font-bold px-3 py-1 rounded-full border border-dashed border-emerald-500 text-emerald-600 hover:bg-emerald-50 transition flex items-center gap-1"
-                      >
-                        <span>+ Sub</span>
-                      </button>
-                    </div>
-                  )}
+              {query.isLoading ? (
+                <p className="rounded-2xl border border-gray-200/80 bg-white p-8 text-center text-sm text-slate-500">Loading taxonomy…</p>
+              ) : query.isError ? (
+                <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+                  <p>{query.error instanceof Error ? query.error.message : 'Categories could not be loaded.'}</p>
+                  <button type="button" onClick={() => query.refetch()} className="mt-2 font-bold underline">Try again</button>
                 </div>
-              ))}
+              ) : filteredPlatform.length ? (
+                filteredPlatform.map((category) => {
+                  const subs = subcategoriesByParent.get(category.id) ?? [];
+                  const isOpen = expanded[category.id] ?? false;
+                  return (
+                    <article key={category.id} className="bg-white rounded-2xl border border-gray-200/80 shadow-2xs overflow-hidden">
+                      <div className="p-4 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setExpanded((prev) => ({ ...prev, [category.id]: !isOpen }))}
+                            className="text-slate-400 hover:text-slate-600 transition"
+                            aria-label={isOpen ? `Collapse ${category.name}` : `Expand ${category.name}`}
+                          >
+                            {isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                          </button>
+                          <div className="w-9 h-9 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-lg shadow-2xs">
+                            {categoryIcon(category.icon_name, category.name)}
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="font-bold text-xs sm:text-sm text-slate-900 truncate">{category.name}</h4>
+                            <p className="text-[11px] text-slate-400 font-medium truncate">
+                              {subs.length} seller subs · {(category.product_count ?? 0).toLocaleString('en-IN')} products
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="hidden sm:inline text-[10px] font-mono text-slate-400 max-w-28 truncate">{category.slug}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleActive(category)}
+                            disabled={updateCategory.isPending}
+                            className={`w-9 h-5 rounded-full transition relative flex items-center ${category.is_active !== false ? 'bg-emerald-600' : 'bg-slate-300'}`}
+                            aria-label={`Toggle visibility for ${category.name}`}
+                          >
+                            <span className={`w-4 h-4 rounded-full bg-white shadow-xs transition transform ${category.is_active !== false ? 'translate-x-4.5' : 'translate-x-0.5'}`} />
+                          </button>
+                          <button type="button" onClick={() => openEdit(category)} className="text-slate-400 hover:text-slate-700 p-1" aria-label={`Edit ${category.name}`}>
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeCategory(category)}
+                            disabled={deleteCategory.isPending}
+                            className="text-slate-400 hover:text-rose-600 p-1 disabled:opacity-50"
+                            aria-label={`Delete ${category.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isOpen && (
+                        <div className="px-4 pb-4 pt-1 bg-slate-50/60 border-t border-gray-100 space-y-2">
+                          <p className="text-[10px] font-black uppercase tracking-wide text-slate-400">Seller subcategory records (read-only)</p>
+                          {subs.length ? (
+                            <div className="flex flex-wrap gap-2">
+                              {subs.map((sub) => (
+                                <span key={sub.id} className="text-xs font-semibold px-3 py-1 rounded-full bg-white border border-gray-200/80 text-slate-700 shadow-2xs">
+                                  {sub.name}
+                                  <span className="text-slate-400"> · {sub.owner_shop_name ?? sub.owner_name ?? 'seller'} · {sub.product_count ?? 0} products</span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-500">No seller subcategories yet. Sellers can create their own under this category from the product listing flow.</p>
+                          )}
+                        </div>
+                      )}
+                    </article>
+                  );
+                })
+              ) : (
+                <p className="rounded-2xl border border-gray-200/80 bg-white p-8 text-center text-sm text-slate-500">No categories match this search.</p>
+              )}
             </div>
 
-            {/* Right 5 cols: Add Category Form */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-gray-200/80 shadow-2xs p-6 space-y-4">
-              <h3 className="font-black text-slate-900 text-base tracking-tight">
-                Add category
-              </h3>
+            <aside className="lg:col-span-5 bg-white rounded-2xl border border-gray-200/80 shadow-2xs p-6 space-y-4 lg:sticky lg:top-6">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-black text-slate-900 text-base tracking-tight">
+                  {editing ? `Edit "${editing.name}"` : 'Add platform category'}
+                </h3>
+                {editing && (
+                  <button type="button" onClick={() => { setEditing(null); setForm(EMPTY_FORM); }} className="text-xs font-bold text-emerald-700 hover:underline">
+                    + New instead
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Platform categories are the shared storefront taxonomy. Subcategories are owned by sellers.
+              </p>
 
-              <form onSubmit={handleCreateCategory} className="space-y-4 text-xs">
+              <form onSubmit={submitForm} className="space-y-4 text-xs">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    Category name
-                  </label>
+                  <label className="text-[11px] font-bold text-slate-500 block mb-1">Category name</label>
                   <input
-                    type="text"
-                    value={newCatName}
-                    onChange={(e) => setNewCatName(e.target.value)}
-                    className="w-full bg-white border border-gray-200/80 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#10b981]/20"
+                    value={form.name}
+                    onChange={(event) => setForm((prev) => ({
+                      ...prev,
+                      name: event.target.value,
+                      slug: editing ? prev.slug : slugify(event.target.value),
+                    }))}
                     placeholder="e.g. Stationery & Books"
+                    className="w-full bg-white border border-gray-200/80 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-200"
                   />
                 </div>
-
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    Parent
-                  </label>
-                  <select className="w-full bg-white border border-gray-200/80 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-[#10b981]/20">
-                    <option>None (main category)</option>
-                    <option>Grocery & Staples</option>
-                    <option>Fashion & Ethnic</option>
-                    <option>Electronics</option>
-                  </select>
+                  <label className="text-[11px] font-bold text-slate-500 block mb-1">Slug</label>
+                  <input
+                    value={form.slug}
+                    onChange={(event) => setForm((prev) => ({ ...prev, slug: slugify(event.target.value) }))}
+                    placeholder="auto-generated"
+                    className="w-full bg-white border border-gray-200/80 rounded-xl px-3 py-2 font-mono text-[11px] text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-emerald-200"
+                  />
                 </div>
-
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1.5">
-                    Icon
-                  </label>
-                  <div className="grid grid-cols-6 gap-2">
-                    {iconsList.map((ic, i) => (
+                  <label className="text-[11px] font-bold text-slate-500 block mb-1.5">Icon</label>
+                  <div className="grid grid-cols-5 gap-2">
+                    {ICON_CHOICES.map((icon) => (
                       <button
-                        key={i}
+                        key={icon}
                         type="button"
-                        onClick={() => setSelectedIconIdx(i)}
+                        onClick={() => setForm((prev) => ({ ...prev, icon_name: icon }))}
                         className={`h-9 rounded-xl border text-base flex items-center justify-center transition ${
-                          selectedIconIdx === i
-                            ? 'border-[#10b981] bg-emerald-50/50 shadow-2xs ring-1 ring-[#10b981]'
+                          form.icon_name === icon
+                            ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-600'
                             : 'border-gray-200 hover:bg-slate-50'
                         }`}
+                        aria-label={`Choose icon ${icon}`}
                       >
-                        {ic}
+                        {categoryIcon(icon, icon)}
                       </button>
                     ))}
                   </div>
                 </div>
-
                 <div>
-                  <label className="text-[11px] font-bold text-slate-500 block mb-1">
-                    Commission
-                  </label>
-                  <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-bold text-slate-500 block mb-1">Description</label>
+                  <textarea
+                    value={form.description}
+                    onChange={(event) => setForm((prev) => ({ ...prev, description: event.target.value }))}
+                    rows={2}
+                    placeholder="What belongs in this category"
+                    className="w-full bg-white border border-gray-200/80 rounded-xl px-3 py-2 text-xs font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-emerald-200"
+                  />
+                </div>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1">
+                    <label className="text-[11px] font-bold text-slate-500 block mb-1">Sort order</label>
                     <input
                       type="number"
-                      value={newCatCommission}
-                      onChange={(e) => setNewCatCommission(Number(e.target.value))}
-                      className="w-20 bg-white border border-gray-200/80 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#10b981]/20 text-center"
+                      value={form.sort_order}
+                      onChange={(event) => setForm((prev) => ({ ...prev, sort_order: Number(event.target.value) }))}
+                      className="w-24 bg-white border border-gray-200/80 rounded-xl px-3 py-2 text-xs font-bold text-center text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-200"
                     />
-                    <span className="font-bold text-slate-400">%</span>
                   </div>
-                </div>
-
-                {/* Required seller documents */}
-                <div className="space-y-2 pt-1">
-                  <label className="text-[11px] font-bold text-slate-500 block">
-                    Required seller documents
-                  </label>
-                  <div className="space-y-1.5 font-semibold text-slate-700">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={requireGst}
-                        onChange={(e) => setRequireGst(e.target.checked)}
-                        className="rounded text-[#10b981] focus:ring-0"
-                      />
-                      <span>GSTIN</span>
-                    </label>
-
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={requireFssai}
-                        onChange={(e) => setRequireFssai(e.target.checked)}
-                        className="rounded text-[#10b981] focus:ring-0"
-                      />
-                      <span>FSSAI license</span>
-                    </label>
-
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={requireDrug}
-                        onChange={(e) => setRequireDrug(e.target.checked)}
-                        className="rounded text-[#10b981] focus:ring-0"
-                      />
-                      <span>Drug license</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="pt-1">
-                  <label className="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                  <label className="flex items-center gap-2 pt-4 font-bold text-slate-800 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={showHomepage}
-                      onChange={(e) => setShowHomepage(e.target.checked)}
-                      className="rounded text-[#10b981] focus:ring-0"
+                      checked={form.is_active}
+                      onChange={(event) => setForm((prev) => ({ ...prev, is_active: event.target.checked }))}
+                      className="rounded text-emerald-600 focus:ring-0"
                     />
-                    <span>Show on homepage</span>
+                    <span>Visible</span>
                   </label>
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded-xl bg-[#10b981] hover:bg-[#059669] text-white font-black text-xs shadow-xs transition mt-2"
-                >
-                  + Create category
-                </button>
+                {(createCategory.isError || updateCategory.isError) && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">
+                    {(createCategory.error instanceof Error && createCategory.error.message) ||
+                      (updateCategory.error instanceof Error && updateCategory.error.message) ||
+                      'Request failed.'}
+                  </p>
+                )}
+
+                <div className="flex gap-2">
+                  {editing && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditing(null); setForm(EMPTY_FORM); }}
+                      className="flex-1 py-2.5 rounded-xl border border-gray-200 text-slate-700 font-black text-xs transition hover:bg-slate-50"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={formBusy}
+                    className={`flex-1 py-2.5 rounded-xl text-white font-black text-xs shadow-xs transition flex items-center justify-center gap-1.5 ${
+                      editing ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-emerald-600 hover:bg-emerald-700'
+                    } disabled:opacity-50`}
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{formBusy ? 'Saving…' : editing ? 'Save changes' : 'Create category'}</span>
+                  </button>
+                </div>
               </form>
-            </div>
+            </aside>
           </div>
         </main>
       </div>
 
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          className={`fixed bottom-6 right-6 z-50 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl flex items-center gap-2 ${
+            toastTone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
+          }`}
+          role="status"
+        >
+          <CheckCircle2 className={`w-4 h-4 ${toastTone === 'error' ? 'text-rose-200' : 'text-emerald-400'}`} />
+          <span>{toast}</span>
         </div>
       )}
     </div>
   );
 }
-

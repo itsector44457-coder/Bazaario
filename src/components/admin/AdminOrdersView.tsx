@@ -46,6 +46,27 @@ function formatStatus(status: string) {
   return status.replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+const ORDER_STATUS_TONE: Record<string, string> = {
+  placed: 'bg-sky-50 text-sky-700 border-sky-200',
+  confirmed: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  packed: 'bg-violet-50 text-violet-700 border-violet-200',
+  shipped: 'bg-blue-50 text-blue-700 border-blue-200',
+  out_for_delivery: 'bg-amber-50 text-amber-700 border-amber-200',
+  delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  cancelled: 'bg-rose-50 text-rose-700 border-rose-200',
+};
+
+const PAYMENT_STATUS_TONE: Record<string, string> = {
+  paid: 'bg-emerald-600/10 text-emerald-700',
+  pending: 'bg-amber-500/10 text-amber-700',
+  failed: 'bg-rose-500/10 text-rose-700',
+  refunded: 'bg-slate-500/10 text-slate-700',
+};
+
+function shortId(id: string) {
+  return `#${id.slice(0, 8).toUpperCase()}`;
+}
+
 export default function AdminOrdersView() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<OrderTab>('all');
@@ -62,7 +83,7 @@ export default function AdminOrdersView() {
   const meta = data?.meta;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex antialiased">
+    <div className="min-h-screen bg-[#F5F7FA] text-slate-900 flex antialiased">
       <AdminSidebar
         activeTab="orders"
         isOpenMobile={mobileSidebarOpen}
@@ -157,7 +178,7 @@ export default function AdminOrdersView() {
                   <tbody className="divide-y divide-gray-100 text-slate-800">
                     {orders.map((order) => (
                       <tr key={order.id} className="hover:bg-slate-50/80 transition">
-                        <td className="py-3 px-4 font-bold text-slate-900">{order.id}</td>
+                        <td className="py-3 px-4 font-bold text-slate-900">{shortId(order.id)}</td>
                         <td className="py-3 px-4">
                           <span className="block font-semibold">{order.shopper_name || '—'}</span>
                           {order.shopper_phone && <span className="text-slate-500">{order.shopper_phone}</span>}
@@ -166,10 +187,16 @@ export default function AdminOrdersView() {
                         <td className="py-3 px-4 font-black">₹{Number(order.total).toLocaleString('en-IN')}</td>
                         <td className="py-3 px-4">
                           <span className="block">{formatStatus(order.payment_method)}</span>
-                          <span className="text-slate-500">{formatStatus(order.payment_status)}</span>
+                          <span className={`inline-block mt-1 rounded-full px-2 py-0.5 text-[10px] font-black ${PAYMENT_STATUS_TONE[order.payment_status] ?? 'bg-slate-100 text-slate-600'}`}>
+                            {formatStatus(order.payment_status)}
+                          </span>
                         </td>
-                        <td className="py-3 px-4">{formatStatus(order.status)}</td>
-                        <td className="py-3 px-4 text-slate-500">{new Date(order.created_at).toLocaleString()}</td>
+                        <td className="py-3 px-4">
+                        <span className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-black capitalize ${ORDER_STATUS_TONE[order.status] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                          {formatStatus(order.status)}
+                        </span>
+                      </td>
+                        <td className="py-3 px-4 text-slate-500">{new Date(order.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</td>
                       </tr>
                     ))}
                   </tbody>

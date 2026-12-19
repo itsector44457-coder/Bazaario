@@ -66,6 +66,9 @@ Bazaario_Backend/
 │   │   ├── messages/
 │   │   │   └── messages.gateway.ts  # Socket.io namespace
 │   │   ├── notifications/
+│   │   │   ├── notifications.routes.ts
+│   │   │   ├── notifications.controller.ts
+│   │   │   ├── notifications.service.ts
 │   │   │   └── notifications.gateway.ts
 │   │   ├── payments/
 │   │   │   ├── payments.service.ts  # Razorpay integration
@@ -99,7 +102,10 @@ Bazaario_Backend/
 │   │   ├── 005_cart.sql
 │   │   ├── 006_messages.sql
 │   │   ├── 007_payments.sql
-│   │   └── 008_rental.sql
+│   │   ├── 008_rental.sql
+│   │   ├── 009_product_service.sql
+│   │   ├── 010_notifications.sql
+│   │   └── 011_category_tree.sql
 │   └── seeds/
 │       └── dev.sql
 │
@@ -239,7 +245,15 @@ name        VARCHAR(100)
 slug        VARCHAR(100) UNIQUE
 icon_name   VARCHAR(100)
 description TEXT
+parent_id   UUID REFERENCES categories(id)   -- NULL = platform category
+owner_id    UUID REFERENCES users(id)         -- NULL = platform, else seller-owned subcategory
+is_active   BOOLEAN DEFAULT true
+sort_order  INT DEFAULT 0
+created_by  VARCHAR(20) DEFAULT 'admin'      -- 'admin' | 'seller'
+created_at  TIMESTAMPTZ DEFAULT NOW()
 ```
+
+**Taxonomy rule:** admins create/patch platform categories only (`parent_id IS NULL`). Sellers create their own subcategories under a platform category (`POST /api/v1/seller/categories`, owner-scoped, slug namespaced as `<parent>-<name>`). Product category filters resolve a platform category to itself plus its subcategories, so storefront filters keep working when products are filed under seller subs.
 
 ### `rental_items`
 ```sql
@@ -267,6 +281,8 @@ is_active       BOOLEAN DEFAULT true
 | POST | `/login/otp/send` | Send OTP to phone/email |
 | POST | `/login/otp/verify` | Verify OTP → JWT |
 | POST | `/login/google` | Google OAuth token verify |
+| POST | `/register/google/seller` | Google seller onboarding — user + shop + KYC docs in one submit |
+| POST | `/register/google/seller/document` | Upload a KYC doc (multipart) before final seller submit |
 | POST | `/refresh` | Refresh access token |
 | POST | `/logout` | Revoke refresh token |
 | POST | `/forgot-password` | Send reset link |
@@ -301,6 +317,7 @@ is_active       BOOLEAN DEFAULT true
 | DELETE | `/:id` | Remove product (seller) |
 | GET | `/trending` | Trending products |
 | GET | `/deals` | Deals of the day |
+| POST | `/images/upload` | Upload product image (seller, R2/S3) |
 
 ### Search — `/api/v1/search`
 | Method | Route | Description |
@@ -341,6 +358,16 @@ is_active       BOOLEAN DEFAULT true
 | POST | `/conversations/:shopId` | Send message (REST fallback) |
 | PATCH | `/conversations/:shopId/read` | Mark as read |
 
+### Notifications — `/api/v1/notifications`
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/?unread=&page=&limit=` | My notification feed (paginated) |
+| GET | `/unread-count` | Unread badge count |
+| PATCH | `/:id/read` | Mark one notification read |
+| PATCH | `/read-all` | Mark all read |
+
+> Every socket emit via `notifyUser()` also persists a row in `notifications`, so the REST feed replays history a client missed while offline.
+
 ### Seller — `/api/v1/seller`
 | Method | Route | Description |
 |--------|-------|-------------|
@@ -351,6 +378,9 @@ is_active       BOOLEAN DEFAULT true
 | GET | `/settings` | Shop settings |
 | PATCH | `/settings` | Update shop settings |
 | POST | `/verification/upload` | Upload KYC docs |
+| GET | `/categories` | Platform categories + own subcategories |
+| POST | `/categories` | Create own subcategory under a platform category |
+| DELETE | `/categories/:id` | Delete own subcategory (blocked if products attached) |
 
 ### Rental — `/api/v1/rental`
 | Method | Route | Description |
@@ -374,13 +404,14 @@ is_active       BOOLEAN DEFAULT true
 | GET | `/products/flagged` | Flagged products |
 | POST | `/products/:id/moderate` | Approve/remove product |
 | GET | `/orders` | All orders + disputes |
-| GET | `/categories` | Manage categories |
-| POST | `/categories` | Create category |
-| PATCH | `/categories/:id` | Update category |
+| GET | `/categories` | Full taxonomy — platform rows + seller subcategory records with owners/counts |
+| POST | `/categories` | Create platform category |
+| PATCH | `/categories/:id` | Update platform category (rename, icon, visibility, sort) |
+| DELETE | `/categories/:id` | Delete platform category (blocked while subs/products attached) |
 | GET | `/commission` | Commission rules |
 | PATCH | `/commission` | Update commission rate |
-| GET | `/payouts` | Seller payout queue |
-| POST | `/payouts/process` | Trigger batch payouts |
+| GET | `/payouts` | Seller payout queue (filter: status, q) |
+| POST | `/payouts/process` | Trigger batch payouts (returns processed_count) |
 
 ---
 
@@ -880,6 +911,8 @@ docker compose logs -f api
 | `/orders` | `GET /api/v1/orders` |
 | `/order-tracking` | `GET /api/v1/orders/:id/track` |
 | `/messages` | `GET /api/v1/messages/conversations` + Socket.io `/chat` |
+| notifications badge/feed | `GET /api/v1/notifications` + Socket.io `/notifications` |
+| `/seller-registration` (Google flow) | `POST /api/v1/auth/register/google/seller/document` then `/auth/register/google/seller` |
 | `/seller-registration` | `POST /api/v1/shops` |
 | `/seller-verification` | `POST /api/v1/seller/verification/upload` |
 | `/seller-products` | `GET/POST/PATCH/DELETE /api/v1/products` |

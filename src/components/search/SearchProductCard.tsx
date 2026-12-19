@@ -3,13 +3,13 @@
 import React from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Store, Star, ShoppingCart } from 'lucide-react';
+import { Store, Star, ShoppingCart, Package } from 'lucide-react';
 
 export interface SearchProductItem {
   id: string;
   name: string;
   storeName: string;
-  storeDistance: string;
+  storeDistance?: string;
   price: number;
   originalPrice?: number;
   discountPercentage?: string;
@@ -17,9 +17,9 @@ export interface SearchProductItem {
     text: string;
     variant: 'discount' | 'bestseller' | 'stock';
   };
-  rating: number;
+  rating?: number;
   reviewsCount: number;
-  image: string;
+  image?: string;
   bgColor?: string;
 }
 
@@ -61,12 +61,16 @@ export default function SearchProductCard({
         className="relative h-56 w-full overflow-hidden flex items-center justify-center p-4 transition-colors"
         style={{ backgroundColor: product.bgColor || '#f3f7f5' }}
       >
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          className="object-contain p-4 group-hover:scale-105 transition-transform duration-500"
-        />
+        {product.image ? (
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            className="object-contain p-4 group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <Package className="w-12 h-12 text-emerald-700/25" aria-hidden="true" />
+        )}
 
         {/* Top-Left Badge */}
         {product.badge && (
@@ -91,7 +95,7 @@ export default function SearchProductCard({
           <div className="flex items-center gap-1.5 text-xs text-gray-500 mb-1">
             <Store className="w-3.5 h-3.5 text-[#059669] shrink-0" />
             <span className="truncate font-medium text-gray-700">
-              {product.storeName} · {product.storeDistance}
+              {product.storeName}{product.storeDistance ? ` · ${product.storeDistance}` : ''}
             </span>
           </div>
 

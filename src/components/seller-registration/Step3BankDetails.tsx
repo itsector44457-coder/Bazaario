@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import RegistrationImageUpload from './RegistrationImageUpload';
 
 export interface BankDetailsFormData {
   accountNumber: string;
@@ -14,6 +15,12 @@ interface Step3BankDetailsProps {
   onChange: (updates: Partial<BankDetailsFormData>) => void;
   onNext: () => void;
   onBack: () => void;
+  bankProofFile?: File | null;
+  isUploadingBankProof?: boolean;
+  isBankProofUploaded?: boolean;
+  bankProofUploadError?: string;
+  onBankProofSelect?: (file: File) => void;
+  onBankProofClear?: () => void;
   className?: string;
 }
 
@@ -22,6 +29,12 @@ export default function Step3BankDetails({
   onChange,
   onNext,
   onBack,
+  bankProofFile = null,
+  isUploadingBankProof = false,
+  isBankProofUploaded = false,
+  bankProofUploadError,
+  onBankProofSelect,
+  onBankProofClear,
   className = '',
 }: Step3BankDetailsProps) {
   const [formError, setFormError] = useState<string | null>(null);
@@ -59,6 +72,9 @@ export default function Step3BankDetails({
             <input
               type="password"
               required
+              inputMode="numeric"
+              maxLength={30}
+              pattern="[0-9]{6,30}"
               value={data.accountNumber}
               onChange={(e) => onChange({ accountNumber: e.target.value })}
               placeholder="Enter bank account number"
@@ -73,6 +89,9 @@ export default function Step3BankDetails({
             <input
               type="password"
               required
+              inputMode="numeric"
+              maxLength={30}
+              pattern="[0-9]{6,30}"
               value={data.confirmAccountNumber}
               onChange={(e) => onChange({ confirmAccountNumber: e.target.value })}
               placeholder="Re-enter bank account number"
@@ -103,6 +122,17 @@ export default function Step3BankDetails({
         <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-xs text-gray-600">
           Bank account verification and payout setup are not completed by this application step.
         </div>
+        {onBankProofSelect && (
+          <RegistrationImageUpload
+            label="Bank passbook or cancelled cheque photo (optional)"
+            file={bankProofFile}
+            isUploading={isUploadingBankProof}
+            isUploaded={isBankProofUploaded}
+            error={bankProofUploadError}
+            onSelect={onBankProofSelect}
+            onClear={onBankProofClear}
+          />
+        )}
       </div>
 
       {formError && <p role="alert" className="text-xs font-semibold text-rose-700">{formError}</p>}

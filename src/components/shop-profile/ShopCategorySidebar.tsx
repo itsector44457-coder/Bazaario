@@ -8,13 +8,7 @@ export interface ShopCategoryItem {
   count: number;
 }
 
-const DEFAULT_SHOP_CATEGORIES: ShopCategoryItem[] = [
-  { id: 'all', name: 'All', count: 185 },
-  { id: 'headphones', name: 'Headphones', count: 38 },
-  { id: 'smartwatches', name: 'Smartwatches', count: 24 },
-  { id: 'mobiles', name: 'Mobiles', count: 52 },
-  { id: 'chargers', name: 'Chargers & Cables', count: 71 },
-];
+const DEFAULT_SHOP_CATEGORIES: ShopCategoryItem[] = [{ id: 'all', name: 'All', count: 0 }];
 
 interface ShopCategorySidebarProps {
   categories?: ShopCategoryItem[];

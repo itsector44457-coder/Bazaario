@@ -13,11 +13,11 @@ interface OrderSuccessConfirmationCardProps {
 }
 
 export default function OrderSuccessConfirmationCard({
-  orderId = '#BZ-48213',
-  customerName = 'Rahul',
-  amountPaid = 3896,
-  paymentMethod = 'UPI · HDFC',
-  placedOn = '29 Oct, 3:42 PM',
+  orderId = '',
+  customerName = 'Customer',
+  amountPaid = 0,
+  paymentMethod = '—',
+  placedOn = '—',
   className = '',
 }: OrderSuccessConfirmationCardProps) {
   return (

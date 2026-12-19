@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as sellerController from './seller.controller';
 import { verifyToken } from '../../middleware/auth';
-import { handleFileUpload } from '../../middleware/upload';
+import { parseSingleFile } from '../../middleware/upload';
 
 const router = Router();
 router.use(verifyToken('seller'));
@@ -14,6 +14,9 @@ router.patch('/orders/:id/status', sellerController.updateOrderStatus);
 router.get('/earnings', sellerController.getEarnings);
 router.get('/settings', sellerController.getSettings);
 router.patch('/settings', sellerController.updateSettings);
-router.post('/verification/upload', handleFileUpload, sellerController.uploadVerification);
+router.post('/verification/upload', parseSingleFile, sellerController.uploadVerification);
+router.get('/categories', sellerController.getCategories);
+router.post('/categories', sellerController.createSubcategory);
+router.delete('/categories/:id', sellerController.deleteSubcategory);
 
 export default router;

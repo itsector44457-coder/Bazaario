@@ -15,6 +15,8 @@ function ShopApplicationCard({
   onAction: (shopId: string, action: 'approve' | 'reject') => void;
   isPending: boolean;
 }) {
+  const documents = shop.verification_documents ?? [];
+
   return (
     <article className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-xs">
       <div className="relative h-44 bg-slate-100">
@@ -44,6 +46,33 @@ function ShopApplicationCard({
           <div><dt className="text-slate-400">Application received</dt><dd className="font-semibold text-slate-700">{new Date(shop.created_at).toLocaleDateString()}</dd></div>
           <div><dt className="text-slate-400">Products</dt><dd className="font-semibold text-slate-700">{shop.products_count ?? 0}</dd></div>
         </dl>
+        <div className="border-t border-slate-100 pt-4">
+          <h3 className="text-xs font-black text-slate-800">Submitted documents</h3>
+          {documents.length ? (
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {documents.map((document) => (
+                <li key={document.doc_type}>
+                  {document.file_url ? (
+                    <a
+                      href={document.file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-emerald-700 underline underline-offset-2 hover:text-emerald-900"
+                    >
+                      {document.doc_type.replaceAll('_', ' ')} ({document.status})
+                    </a>
+                  ) : (
+                    <span className="text-slate-500">
+                      {document.doc_type.replaceAll('_', ' ')} — secure re-upload required
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-slate-500">No documents uploaded yet.</p>
+          )}
+        </div>
         <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-4">
           <button
             type="button"

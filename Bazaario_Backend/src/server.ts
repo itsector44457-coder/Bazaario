@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { checkDbConnection } from './config/db';
+import { verifyEmailTransport } from './services/email.service';
 import { initSocket } from './socket/index';
 import { startOrderTimeoutJob } from './jobs/orderTimeoutJob';
 import { startPayoutJob } from './jobs/payoutJob';
@@ -11,6 +12,9 @@ import { startReportJob } from './jobs/reportJob';
 async function bootstrap(): Promise<void> {
   // Verify DB
   await checkDbConnection();
+
+  // Verify SMTP (non-blocking warning if offline)
+  void verifyEmailTransport();
 
   const app = createApp();
   const httpServer = http.createServer(app);

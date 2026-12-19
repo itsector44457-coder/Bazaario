@@ -12,16 +12,21 @@ interface ShopPromoBannerProps {
 }
 
 export default function ShopPromoBanner({
-  title = 'Diwali Dhamaka:',
-  description = 'Extra 10% off on all audio products - Code',
-  code = 'SHARMA10',
-  expiryText = 'Ends in 3 days',
+  title = '',
+  description = '',
+  code = '',
+  expiryText = '',
   className = '',
 }: ShopPromoBannerProps) {
+  const [copied, setCopied] = React.useState(false);
+
+  if (!code) return null;
+
   const handleCopyCode = () => {
-    if (typeof window !== 'undefined') {
-      navigator.clipboard.writeText(code);
-      alert(`Coupon code "${code}" copied to clipboard!`);
+    if (typeof window !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(code).catch(() => {});
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -42,7 +47,7 @@ export default function ShopPromoBanner({
             className="font-black text-amber-950 hover:underline cursor-pointer"
             title="Click to copy code"
           >
-            {code}
+            {copied ? `${code} (Copied!)` : code}
           </button>
         </div>
       </div>

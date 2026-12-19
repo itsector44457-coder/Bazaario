@@ -2,7 +2,6 @@
 
 import React, { ReactNode } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import Logo from '@/components/navbar/Logo';
 
 interface AuthLayoutProps {
@@ -33,14 +32,8 @@ export default function AuthLayout({ children, activeTab, role = 'shopper' }: Au
     <div className="min-h-screen w-full flex flex-col md:flex-row bg-white">
       {/* Left Column: Atmospheric Indian Bazaar Visuals & Stats */}
       <div className="relative md:w-1/2 lg:w-[48%] min-h-[460px] md:min-h-screen bg-[#032a1d] text-white p-8 sm:p-12 lg:p-16 flex flex-col justify-between overflow-hidden">
-        {/* Background photo: Indian ethnic boutique and local bazaar */}
-        <Image
-          src="https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=1400&q=80"
-          alt="Bazaario Neighbourhood Market"
-          fill
-          priority
-          className="object-cover object-center opacity-30 mix-blend-luminosity brightness-[0.8]"
-        />
+        {/* Decorative emerald pattern background */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(16,185,129,0.22),transparent_45%),radial-gradient(circle_at_80%_75%,rgba(245,158,11,0.14),transparent_40%)] pointer-events-none" />
 
         {/* Emerald Gradient Overlay for High Contrast Text */}
         <div className="absolute inset-0 bg-gradient-to-t from-[#021f15] via-[#043324]/85 to-[#043324]/90 pointer-events-none" />

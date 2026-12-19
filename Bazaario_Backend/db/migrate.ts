@@ -6,7 +6,8 @@ import { buildPoolConfig } from '../src/config/db';
 
 dotenv.config();
 
-const db = new Pool(buildPoolConfig(process.env.DATABASE_URL ?? ''));
+// Neon best practice: run DDL migrations over the direct (unpooled) connection when available
+const db = new Pool(buildPoolConfig(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL || ''));
 
 async function migrate(direction: 'up' | 'down'): Promise<void> {
   await db.query(`

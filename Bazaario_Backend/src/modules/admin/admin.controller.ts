@@ -47,7 +47,7 @@ export async function getOrders(req: Request, res: Response, next: NextFunction)
 }
 
 export async function getCategories(_req: Request, res: Response, next: NextFunction): Promise<void> {
-  try { success(res, await categoriesService.getAllCategories()); } catch (err) { next(err); }
+  try { success(res, await categoriesService.listAdminCategories()); } catch (err) { next(err); }
 }
 
 export async function createCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -56,6 +56,10 @@ export async function createCategory(req: Request, res: Response, next: NextFunc
 
 export async function updateCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await categoriesService.updateCategory(req.params.id, req.body)); } catch (err) { next(err); }
+}
+
+export async function deleteCategory(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await categoriesService.deleteCategory(req.params.id)); } catch (err) { next(err); }
 }
 
 export async function getCommission(_req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -71,5 +75,5 @@ export async function getPayouts(req: Request, res: Response, next: NextFunction
 }
 
 export async function processPayouts(_req: Request, res: Response, next: NextFunction): Promise<void> {
-  try { await adminService.processPayouts(); success(res, { processed: true }); } catch (err) { next(err); }
+  try { success(res, await adminService.processPayouts()); } catch (err) { next(err); }
 }

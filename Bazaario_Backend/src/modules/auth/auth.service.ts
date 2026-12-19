@@ -2,13 +2,30 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { db } from '../../config/db';
-import { kvGet, kvSet, kvDel } from '../../config/redis';
+import { kvGet, kvSet, kvDel, cacheDel } from '../../config/redis';
 import { signAccessToken, signRefreshToken, verifyAccessToken, JwtPayload } from '../../utils/jwt';
 import { sendOtp, verifyOtp } from '../../utils/otp';
 import { AppError } from '../../middleware/errorHandler';
 import { env, isConfiguredSecret } from '../../config/env';
 import { logger } from '../../config/logger';
-import type { RegisterInput, LoginInput } from './auth.schema';
+import { uploadPrivateToCloudinary, uploadToCloudinary } from '../../middleware/upload';
+import {
+  sendAdminNewShopAlertEmail,
+  sendLoginAlertEmail,
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+  sendShopApplicationReceivedEmail,
+  sendWelcomeEmail,
+  fireAndForget,
+} from '../../services/email.service';
+import { createNotification, notifyAdmins } from '../notifications/notifications.service';
+import type {
+  RegisterInput,
+  LoginInput,
+  googleSellerRegistrationSchema,
+  GoogleSellerDocumentType,
+} from './auth.schema';
+import type { z } from 'zod';
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 const REFRESH_TTL = 30 * 24 * 60 * 60; // 30 days in seconds
@@ -18,6 +35,25 @@ async function generateTokenPair(payload: JwtPayload): Promise<{ accessToken: st
   const refreshToken = signRefreshToken(payload);
   await kvSet(`session:${refreshToken}`, JSON.stringify(payload), REFRESH_TTL);
   return { accessToken, refreshToken };
+}
+
+async function verifyGoogleSellerToken(idToken: string) {
+  if (!isConfiguredSecret(env.GOOGLE_CLIENT_ID)) {
+    throw new AppError(503, 'GOOGLE_AUTH_DISABLED', 'Google auth not configured');
+  }
+
+  let ticket;
+  try {
+    ticket = await googleClient.verifyIdToken({ idToken, audience: env.GOOGLE_CLIENT_ID });
+  } catch {
+    throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google sign-in credential is invalid or expired');
+  }
+
+  const payload = ticket.getPayload();
+  if (!payload?.email || !payload.sub || payload.email_verified !== true) {
+    throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'A verified Google email is required');
+  }
+  return payload;
 }
 
 export async function register(input: RegisterInput) {
@@ -45,8 +81,25 @@ export async function register(input: RegisterInput) {
     [name, email ?? null, phone ?? null, passwordHash, role]
   );
 
-  const user = result.rows[0] as { id: string; role: 'shopper' | 'seller' | 'admin' };
+  const user = result.rows[0] as { id: string; name?: string; email?: string; role: 'shopper' | 'seller' | 'admin' };
   const tokens = await generateTokenPair({ id: user.id, role: user.role });
+
+  sendWelcomeEmail({ to: user.email, name: user.name, role: user.role });
+  fireAndForget(
+    createNotification({
+      userId: user.id,
+      type: 'welcome',
+      payload: {
+        title: 'Welcome to Bazaario!',
+        message:
+          user.role === 'seller'
+            ? 'Your seller account is ready. Complete shop setup to start selling.'
+            : 'Explore verified local shops and deals near you.',
+        href: user.role === 'seller' ? '/seller/products' : '/',
+      },
+    }),
+    'register.notification'
+  );
 
   return { user: result.rows[0], ...tokens };
 }
@@ -86,6 +139,20 @@ export async function login(input: LoginInput) {
 
   const tokens = await generateTokenPair({ id: user.id, role: user.role });
   const { password_hash: _, ...safeUser } = user;
+
+  sendLoginAlertEmail({ to: user.email, name: user.name, role: user.role, method: 'password' });
+  fireAndForget(
+    createNotification({
+      userId: user.id,
+      type: 'login_alert',
+      payload: {
+        title: 'New sign-in detected',
+        message: `Signed in to your ${user.role} account via password.`,
+      },
+    }),
+    'login.notification'
+  );
+
   return { user: safeUser, ...tokens };
 }
 
@@ -127,6 +194,7 @@ export async function verifyLoginOtp(phone: string, otp: string, role: 'shopper'
 
   const { is_active: _, ...user } = row;
   const tokens = await generateTokenPair({ id: user.id, role: user.role });
+  sendLoginAlertEmail({ to: user.email, name: user.name, role: user.role, method: 'otp' });
   return { user, ...tokens };
 }
 
@@ -135,11 +203,57 @@ export async function googleLogin(idToken: string, role: 'shopper' | 'seller') {
     throw new AppError(503, 'GOOGLE_AUTH_DISABLED', 'Google auth not configured');
   }
 
-  const ticket = await googleClient.verifyIdToken({ idToken, audience: env.GOOGLE_CLIENT_ID });
+  let ticket;
+  try {
+    ticket = await googleClient.verifyIdToken({ idToken, audience: env.GOOGLE_CLIENT_ID });
+  } catch {
+    throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google sign-in credential is invalid or expired');
+  }
   const payload = ticket.getPayload();
   if (!payload?.email) throw new AppError(400, 'INVALID_GOOGLE_TOKEN', 'Could not verify Google token');
 
   const { email, name, sub: googleId, picture } = payload;
+
+  if (role === 'seller') {
+    const existing = await db.query(
+      `SELECT u.id, u.name, u.email, u.phone, u.role, u.avatar_url, u.is_active, u.created_at, u.google_id
+       FROM users u
+       WHERE LOWER(u.email) = LOWER($1)
+         AND u.role = 'seller'
+         AND EXISTS (SELECT 1 FROM shops s WHERE s.owner_id = u.id)`,
+      [email]
+    );
+
+    if (!existing.rowCount) {
+      throw new AppError(
+        401,
+        'SELLER_REGISTRATION_INCOMPLETE',
+        'Complete seller registration before signing in to the seller portal'
+      );
+    }
+
+    const seller = existing.rows[0] as {
+      id: string; name: string; email: string; phone?: string; role: 'seller';
+      avatar_url?: string; is_active: boolean; created_at: string; google_id?: string;
+    };
+    if (!seller.is_active) throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
+    if (seller.google_id && seller.google_id !== googleId) {
+      throw new AppError(401, 'INVALID_CREDENTIALS', 'This Google account cannot sign in to this seller account');
+    }
+
+    const updated = await db.query(
+      `UPDATE users
+       SET google_id = COALESCE(google_id, $1),
+           avatar_url = COALESCE(avatar_url, $2)
+       WHERE id = $3
+       RETURNING id, name, email, phone, role, avatar_url, created_at`,
+      [googleId, picture ?? null, seller.id]
+    );
+    const user = updated.rows[0];
+    const tokens = await generateTokenPair({ id: seller.id, role: 'seller' });
+    sendLoginAlertEmail({ to: seller.email, name: seller.name, role: 'seller', method: 'google' });
+    return { user, ...tokens };
+  }
 
   const result = await db.query(
     `INSERT INTO users (email, name, google_id, avatar_url, role)
@@ -167,7 +281,268 @@ export async function googleLogin(idToken: string, role: 'shopper' | 'seller') {
 
   const { is_active: _, ...user } = row;
   const tokens = await generateTokenPair({ id: user.id, role: user.role });
+  sendLoginAlertEmail({ to: user.email, name: user.name, role: user.role, method: 'google' });
   return { user, ...tokens };
+}
+
+type GoogleSellerRegistrationInput = z.infer<typeof googleSellerRegistrationSchema>;
+
+export async function registerGoogleSeller(input: GoogleSellerRegistrationInput) {
+  const payload = await verifyGoogleSellerToken(input.idToken);
+
+  const email = payload.email?.toLowerCase();
+  if (!email) throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'A verified Google email is required');
+  const name = payload.name?.trim();
+  if (!name) throw new AppError(400, 'INVALID_GOOGLE_PROFILE', 'Google profile must include your name');
+
+  const client = await db.connect();
+  let transactionStarted = false;
+  let existingShopId: string | null = null;
+  let shopId: string | null = null;
+  let applicationCreated = true;
+  let user: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    role: 'seller';
+    avatar_url?: string;
+    created_at: string;
+  };
+
+  try {
+    await client.query('BEGIN');
+    transactionStarted = true;
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [payload.sub]);
+
+    const existing = await client.query(
+      `SELECT id, name, email, phone, role, google_id, is_active
+       FROM users WHERE LOWER(email) = $1 OR google_id = $2 FOR UPDATE`,
+      [email, payload.sub]
+    );
+
+    if (existing.rowCount) {
+      if (existing.rowCount > 1) {
+        throw new AppError(409, 'ACCOUNT_ROLE_CONFLICT', 'This Google account is linked to another account');
+      }
+      const current = existing.rows[0] as {
+        id: string; name: string | null; email: string; phone: string | null;
+        role: 'shopper' | 'seller' | 'admin'; google_id: string | null; is_active: boolean;
+      };
+      if (!current.is_active) throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
+      if (current.role === 'admin') {
+        throw new AppError(409, 'ACCOUNT_ROLE_CONFLICT', 'This email is already registered as an admin');
+      }
+      if (current.google_id && current.google_id !== payload.sub) {
+        throw new AppError(409, 'GOOGLE_ACCOUNT_MISMATCH', 'This email is linked to a different Google account');
+      }
+      if (current.phone && current.phone !== input.ownerPhone) {
+        throw new AppError(
+          409,
+          'OWNER_PHONE_MISMATCH',
+          'Use the mobile number already registered on this account'
+        );
+      }
+
+      const existingShop = await client.query(
+        'SELECT id, status FROM shops WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+        [current.id]
+      );
+      if (existingShop.rowCount) {
+        if (existingShop.rows[0].status !== 'pending') {
+          throw new AppError(
+            409,
+            'SELLER_ALREADY_REGISTERED',
+            'This application has already been reviewed and cannot be submitted again'
+          );
+        }
+        existingShopId = existingShop.rows[0].id as string;
+        shopId = existingShopId;
+        applicationCreated = false;
+      }
+
+      if (!current.phone) {
+        const phoneOwner = await client.query('SELECT id FROM users WHERE phone = $1', [input.ownerPhone]);
+        if (phoneOwner.rowCount) {
+          throw new AppError(409, 'PHONE_TAKEN', 'Phone number already registered');
+        }
+      }
+
+      const updated = await client.query(
+        `UPDATE users
+         SET email = CASE WHEN google_id = $3 THEN $4 ELSE email END,
+             name = COALESCE(name, $1),
+             phone = COALESCE(phone, $2),
+             google_id = COALESCE(google_id, $3),
+             avatar_url = COALESCE(avatar_url, $5),
+             role = 'seller'
+         WHERE id = $6
+         RETURNING id, name, email, phone, role, avatar_url, created_at`,
+        [name, input.ownerPhone, payload.sub, email, payload.picture ?? null, current.id]
+      );
+      user = updated.rows[0] as typeof user;
+    } else {
+      const phoneOwner = await client.query('SELECT id FROM users WHERE phone = $1', [input.ownerPhone]);
+      if (phoneOwner.rowCount) {
+        throw new AppError(409, 'PHONE_TAKEN', 'Phone number already registered');
+      }
+
+      const inserted = await client.query(
+        `INSERT INTO users (email, name, phone, google_id, avatar_url, role)
+         VALUES ($1, $2, $3, $4, $5, 'seller')
+         RETURNING id, name, email, phone, role, avatar_url, created_at`,
+        [email, name, input.ownerPhone, payload.sub, payload.picture ?? null]
+      );
+      user = inserted.rows[0] as typeof user;
+    }
+
+    const category = await client.query('SELECT id FROM categories WHERE slug = $1 LIMIT 1', [
+      input.shop.category,
+    ]);
+    const categoryId = category.rows[0]?.id;
+    if (!categoryId) {
+      throw new AppError(400, 'INVALID_CATEGORY', 'Selected shop category is unavailable');
+    }
+
+    const shopValues = [
+      input.shop.name,
+      categoryId,
+      input.shop.phone,
+      input.shop.address,
+      input.shop.city,
+      input.shop.pincode,
+      input.shop.open_time,
+      input.shop.close_time,
+      input.shop.has_delivery,
+      input.shop.has_pickup,
+      input.documents?.shop_front ?? null,
+      input.shop.gstin ?? null,
+      input.shop.pan_number,
+      input.shop.aadhaar_number,
+      input.shop.bank_account,
+      input.shop.ifsc_code,
+    ];
+
+    if (existingShopId) {
+      const updatedShop = await client.query(
+        `UPDATE shops
+         SET name = $1, category_id = $2, phone = $3, address = $4, city = $5,
+             pincode = $6, open_time = $7, close_time = $8, has_delivery = $9,
+             has_pickup = $10, photo_url = COALESCE($11, photo_url), gstin = $12,
+             pan_number = $13, aadhaar_number = $14, bank_account = $15, ifsc_code = $16
+         WHERE id = $17 AND owner_id = $18 AND status = 'pending'
+         RETURNING id`,
+        [...shopValues, existingShopId, user.id]
+      );
+      if (!updatedShop.rowCount) {
+        throw new AppError(409, 'SELLER_APPLICATION_CHANGED', 'The application status changed; refresh and try again');
+      }
+    } else {
+      const insertedShop = await client.query(
+        `INSERT INTO shops (
+           owner_id, name, category_id, phone, address, city, pincode,
+           open_time, close_time, has_delivery, has_pickup, photo_url, gstin,
+           pan_number, aadhaar_number, bank_account, ifsc_code, status
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'pending')
+         RETURNING id`,
+        [user.id, ...shopValues]
+      );
+      shopId = insertedShop.rows[0].id as string;
+    }
+
+    if (!shopId) {
+      throw new AppError(500, 'SHOP_APPLICATION_NOT_SAVED', 'Seller application could not be saved');
+    }
+
+    for (const [docType, fileUrl] of Object.entries(input.documents ?? {})) {
+      if (!fileUrl) continue;
+      await client.query(
+        `INSERT INTO kyc_documents (shop_id, doc_type, file_url, cloudinary_public_id, status)
+         VALUES ($1, $2, $3, $4, 'pending')
+         ON CONFLICT (shop_id, doc_type)
+         DO UPDATE SET file_url = EXCLUDED.file_url,
+                       cloudinary_public_id = EXCLUDED.cloudinary_public_id,
+                       status = 'pending'`,
+        [shopId, docType, fileUrl, input.document_public_ids?.[docType as GoogleSellerDocumentType] ?? null]
+      );
+    }
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+    await cacheDel('admin:dashboard:stats');
+    if (existingShopId) {
+      await cacheDel(`shop:${existingShopId}`);
+    }
+  } catch (error) {
+    if (transactionStarted) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (rollbackError) {
+        logger.error('Failed to roll back seller registration transaction', {
+          error: rollbackError instanceof Error ? rollbackError.message : String(rollbackError),
+        });
+      }
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  const tokens = await generateTokenPair({ id: user.id, role: 'seller' });
+
+  sendWelcomeEmail({ to: user.email, name: user.name, role: 'seller' });
+  sendShopApplicationReceivedEmail({ to: user.email, ownerName: user.name, shopName: input.shop.name });
+  fireAndForget(
+    createNotification({
+      userId: user.id,
+      type: 'shop_application_submitted',
+      payload: {
+        title: applicationCreated ? 'Shop application submitted' : 'Shop application updated',
+        message: `${input.shop.name} is under review by our team.`,
+        href: '/seller/verification',
+      },
+    }),
+    'registerGoogleSeller.notification'
+  );
+  fireAndForget(
+    notifyAdmins({
+      type: 'new_shop_application',
+      payload: {
+        title: 'New shop awaiting approval',
+        message: `${input.shop.name} (${input.shop.city}) submitted KYC documents.`,
+        shopId,
+        href: '/admin/approvals',
+      },
+    }).then((admins) => {
+      for (const admin of admins) {
+        sendAdminNewShopAlertEmail({
+          to: admin.email,
+          shopName: input.shop.name,
+          ownerName: user.name,
+          ownerEmail: user.email,
+          city: input.shop.city,
+        });
+      }
+    }),
+    'registerGoogleSeller.adminNotify'
+  );
+
+  return { user, ...tokens, applicationCreated };
+}
+
+export async function uploadGoogleSellerDocument(
+  idToken: string,
+  docType: GoogleSellerDocumentType,
+  file?: Express.Multer.File
+) {
+  await verifyGoogleSellerToken(idToken);
+  if (!file) throw new AppError(400, 'FILE_REQUIRED', 'Choose an image to upload');
+  if (docType === 'shop_front') {
+    return { file_url: await uploadToCloudinary(file.buffer, file.originalname, file.mimetype) };
+  }
+  const uploaded = await uploadPrivateToCloudinary(file.buffer, file.mimetype);
+  return { file_url: uploaded.fileUrl, public_id: uploaded.publicId };
 }
 
 export async function refreshToken(token: string) {
@@ -191,13 +566,15 @@ export async function logout(refreshToken: string): Promise<void> {
 }
 
 export async function forgotPassword(email: string): Promise<void> {
-  const result = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+  const result = await db.query('SELECT id, name, email FROM users WHERE email = $1', [email]);
   if (!result.rowCount || result.rowCount === 0) return;
 
+  const user = result.rows[0] as { id: string; name?: string; email: string };
   const token = crypto.randomBytes(32).toString('hex');
-  await kvSet(`reset:${token}`, result.rows[0].id as string, 900);
+  await kvSet(`reset:${token}`, user.id, 900);
 
-  logger.info(`Password reset token generated for ${email}: ${token}`);
+  sendPasswordResetEmail({ to: user.email, name: user.name, token });
+  logger.info(`Password reset email dispatched for ${email}`);
 }
 
 export async function resetPassword(token: string, newPassword: string): Promise<void> {
@@ -205,6 +582,23 @@ export async function resetPassword(token: string, newPassword: string): Promise
   if (!userId) throw new AppError(400, 'INVALID_RESET_TOKEN', 'Reset token is invalid or expired');
 
   const hash = await bcrypt.hash(newPassword, 12);
-  await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, userId]);
+  const updated = await db.query(
+    'UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING name, email',
+    [hash, userId]
+  );
   await kvDel(`reset:${token}`);
+
+  const user = updated.rows[0] as { name?: string; email?: string } | undefined;
+  sendPasswordChangedEmail({ to: user?.email, name: user?.name });
+  fireAndForget(
+    createNotification({
+      userId,
+      type: 'password_changed',
+      payload: {
+        title: 'Password updated',
+        message: 'Your account password was changed successfully.',
+      },
+    }),
+    'resetPassword.notification'
+  );
 }

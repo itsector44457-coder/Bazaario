@@ -4,26 +4,27 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
+interface ShopTab {
+  id: string;
+  name: string;
+}
+
 interface OrderTrackingHeaderProps {
   orderId?: string;
   orderTime?: string;
   shopsCount?: number;
+  shops?: ShopTab[];
   activeShopTab?: string;
   onSelectShopTab?: (shopId: string) => void;
   className?: string;
 }
 
-const SHOPS = [
-  { id: 'sharma', name: 'Sharma Electronics' },
-  { id: 'libas', name: 'Libas Boutique' },
-  { id: 'gupta', name: 'Gupta Kirana' },
-];
-
 export default function OrderTrackingHeader({
-  orderId = '#BZ-48213',
-  orderTime = '3:42 PM',
-  shopsCount = 3,
-  activeShopTab = 'sharma',
+  orderId = '',
+  orderTime = '',
+  shopsCount = 0,
+  shops = [],
+  activeShopTab = '',
   onSelectShopTab,
   className = '',
 }: OrderTrackingHeaderProps) {
@@ -32,7 +33,7 @@ export default function OrderTrackingHeader({
       {/* Back to Orders Link */}
       <div>
         <Link
-          href="/order-success"
+          href="/orders"
           className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-gray-500 hover:text-emerald-700 transition"
         >
           <ArrowLeft className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -45,16 +46,21 @@ export default function OrderTrackingHeader({
         {/* Title + Meta */}
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-950 tracking-tight">
-            Track order {orderId}
+            {orderId ? `Track order ${orderId}` : 'Track order'}
           </h1>
-          <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
-            Placed today at {orderTime} · {shopsCount} shops
-          </p>
+          {(orderTime || shopsCount > 0) && (
+            <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+              {orderTime ? `Placed ${orderTime}` : ''}
+              {orderTime && shopsCount > 0 ? ' · ' : ''}
+              {shopsCount > 0 ? `${shopsCount} ${shopsCount === 1 ? 'item' : 'items'}` : ''}
+            </p>
+          )}
         </div>
 
         {/* Shop Switcher Pills */}
-        <div className="flex items-center gap-1.5 bg-gray-100/80 p-1 rounded-xl self-start sm:self-auto overflow-x-auto">
-          {SHOPS.map((shop) => {
+        {shops.length > 1 && (
+          <div className="flex items-center gap-1.5 bg-gray-100/80 p-1 rounded-xl self-start sm:self-auto overflow-x-auto">
+            {shops.map((shop) => {
             const isActive = shop.id === activeShopTab;
             return (
               <button
@@ -71,7 +77,8 @@ export default function OrderTrackingHeader({
               </button>
             );
           })}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

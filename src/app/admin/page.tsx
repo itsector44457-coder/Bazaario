@@ -9,7 +9,7 @@ export default function AdminPage() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#fcfdfd] text-gray-900 flex">
+    <div className="min-h-screen bg-[#F5F7FA] text-slate-900 flex">
       {/* 1. Left Admin Sidebar */}
       <AdminSidebar
         activeTab="dashboard"

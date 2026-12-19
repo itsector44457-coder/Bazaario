@@ -6,11 +6,49 @@ import Navbar from '@/components/navbar/Navbar';
 import UserProfileCard from '@/components/orders/UserProfileCard';
 import OrdersSidebarNav, { OrdersNavSection } from '@/components/orders/OrdersSidebarNav';
 import OrdersListView from '@/components/orders/OrdersListView';
+import WishlistSectionView from '@/components/orders/WishlistSectionView';
+import FollowedShopsSectionView from '@/components/orders/FollowedShopsSectionView';
+import AddressesSectionView from '@/components/orders/AddressesSectionView';
+import PaymentMethodsSectionView from '@/components/orders/PaymentMethodsSectionView';
+import AccountSettingsSectionView from '@/components/orders/AccountSettingsSectionView';
 import ShopFooter from '@/components/shop-profile/ShopFooter';
+import { useConversations } from '@/lib/hooks/useMessages';
+import { useWishlist } from '@/lib/hooks/useWishlist';
+import { useAuthStore } from '@/lib/store/authStore';
+
+function SectionContent({ section }: { section: OrdersNavSection }) {
+  switch (section) {
+    case 'orders':
+      return <OrdersListView />;
+    case 'wishlist':
+      return <WishlistSectionView />;
+    case 'followed-shops':
+      return <FollowedShopsSectionView />;
+    case 'addresses':
+      return <AddressesSectionView />;
+    case 'payment-methods':
+      return <PaymentMethodsSectionView />;
+    case 'settings':
+      return <AccountSettingsSectionView />;
+    case 'messages':
+      return null; // handled by navigation to /messages
+    default:
+      return null;
+  }
+}
 
 export default function MyOrdersPage() {
   const [activeSection, setActiveSection] = useState<OrdersNavSection>('orders');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const wishlist = useWishlist();
+  const conversations = useConversations();
+
+  const wishlistCount = wishlist.data?.length ?? 0;
+  const unreadMessages = (conversations.data ?? []).reduce(
+    (total, conversation) => total + (conversation.unread_count ?? 0),
+    0
+  );
 
   return (
     <div className="min-h-screen flex flex-col justify-between bg-[#fcfdfd] text-gray-900">
@@ -24,7 +62,7 @@ export default function MyOrdersPage() {
         <div className="flex items-center justify-between mb-4 lg:hidden">
           <div>
             <p className="text-xs text-gray-500 font-medium">Signed in as</p>
-            <p className="text-sm font-bold text-gray-900">Rahul Verma</p>
+            <p className="text-sm font-bold text-gray-900">{user?.name ?? 'Bazaario Shopper'}</p>
           </div>
           <button
             onClick={() => setSidebarOpen(true)}
@@ -58,6 +96,8 @@ export default function MyOrdersPage() {
                 <UserProfileCard />
                 <OrdersSidebarNav
                   activeSection={activeSection}
+                  wishlistCount={wishlistCount}
+                  unreadMessages={unreadMessages}
                   onSelectSection={(s) => {
                     setActiveSection(s);
                     setSidebarOpen(false);
@@ -75,22 +115,15 @@ export default function MyOrdersPage() {
             <UserProfileCard />
             <OrdersSidebarNav
               activeSection={activeSection}
+              wishlistCount={wishlistCount}
+              unreadMessages={unreadMessages}
               onSelectSection={setActiveSection}
             />
           </aside>
 
           {/* Right Main Content */}
           <section className="min-w-0">
-            {activeSection === 'orders' ? (
-              <OrdersListView />
-            ) : (
-              <div className="bg-white rounded-3xl p-8 sm:p-10 text-center border border-gray-100 text-gray-400">
-                <h2 className="text-base font-bold text-gray-900 capitalize">
-                  {activeSection.replace('-', ' ')}
-                </h2>
-                <p className="text-xs text-gray-400 mt-1">Section view under development.</p>
-              </div>
-            )}
+            <SectionContent section={activeSection} />
           </section>
         </div>
       </main>

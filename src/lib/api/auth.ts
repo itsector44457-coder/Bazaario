@@ -15,6 +15,37 @@ export interface LoginInput {
   role: 'shopper' | 'seller' | 'admin';
 }
 
+export type SellerApplicationDocumentType =
+  | 'shop_front'
+  | 'pan_card'
+  | 'aadhaar_card'
+  | 'bank_proof';
+
+export interface GoogleSellerRegistrationInput {
+  idToken: string;
+  ownerPhone: string;
+  termsAccepted: true;
+  documents?: Partial<Record<SellerApplicationDocumentType, string>>;
+  document_public_ids?: Partial<Record<SellerApplicationDocumentType, string>>;
+  shop: {
+    name: string;
+    category: string;
+    phone: string;
+    address: string;
+    city: string;
+    pincode: string;
+    open_time: string;
+    close_time: string;
+    has_delivery: boolean;
+    has_pickup: boolean;
+    pan_number: string;
+    aadhaar_number: string;
+    gstin?: string;
+    bank_account: string;
+    ifsc_code: string;
+  };
+}
+
 export async function register(input: RegisterInput): Promise<AuthTokens> {
   const data = await apiFetch<AuthTokens>('/auth/register', {
     method: 'POST',
@@ -63,6 +94,32 @@ export async function googleLogin(
   });
   setToken(data.accessToken);
   return data;
+}
+
+export async function registerGoogleSeller(
+  input: GoogleSellerRegistrationInput
+): Promise<AuthTokens> {
+  const data = await apiFetch<AuthTokens>('/auth/register/google/seller', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  setToken(data.accessToken);
+  return data;
+}
+
+export async function uploadGoogleSellerDocument(
+  idToken: string,
+  docType: SellerApplicationDocumentType,
+  file: File
+): Promise<{ file_url: string; public_id?: string }> {
+  const form = new FormData();
+  form.append('idToken', idToken);
+  form.append('doc_type', docType);
+  form.append('file', file);
+  return apiFetch<{ file_url: string; public_id?: string }>('/auth/register/google/seller/document', {
+    method: 'POST',
+    body: form,
+  });
 }
 
 export async function logout(): Promise<void> {

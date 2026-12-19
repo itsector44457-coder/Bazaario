@@ -45,19 +45,19 @@ interface ShopProfileHeaderProps {
 }
 
 export default function ShopProfileHeader({
-  shopName = 'Sharma Electronics',
-  avatarText = 'SE',
-  isVerified = true,
-  isTopRated = true,
-  address = 'Shop 14, Lokhandwala Market, Andheri West, Mumbai',
-  distance = '1.2 km',
-  rating = 4.6,
-  reviewsCount = '1.2k reviews',
-  productsCount = 185,
-  followersCount = '3.4k followers',
-  responseRate = '98% response rate',
-  coverImage = 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=1600&q=85',
-  openStatusText = 'Open · till 9:30 PM',
+  shopName = 'Local Shop',
+  avatarText = 'BZ',
+  isVerified = false,
+  isTopRated = false,
+  address = '',
+  distance = '',
+  rating = 0,
+  reviewsCount = '0 reviews',
+  productsCount = 0,
+  followersCount = '',
+  responseRate = '',
+  coverImage,
+  openStatusText = '',
   onChat,
   onWhatsApp,
   onCall,
@@ -95,18 +95,22 @@ export default function ShopProfileHeader({
         lg:h-[300px]
         lg:rounded-[28px]
       ">
-        <Image
-          src={coverImage}
-          alt={`${shopName} storefront`}
-          fill
-          priority
-          sizes="(max-width: 768px) 100vw, 1400px"
-          className="
-            object-cover
-            transition-transform duration-1000
-            group-hover:scale-[1.03]
-          "
-        />
+        {coverImage ? (
+          <Image
+            src={coverImage}
+            alt={`${shopName} storefront`}
+            fill
+            priority
+            sizes="(max-width: 768px) 100vw, 1400px"
+            className="
+              object-cover
+              transition-transform duration-1000
+              group-hover:scale-[1.03]
+            "
+          />
+        ) : (
+          <div className="absolute inset-0 bg-gradient-to-br from-[#064e3b] via-[#065f46] to-[#047857]" />
+        )}
 
         {/* IMAGE OVERLAY */}
         <div className="

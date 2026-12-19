@@ -93,3 +93,33 @@ export function useUpdateSellerSettings() {
     },
   });
 }
+export function useSellerCategories() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['seller', 'categories'],
+    queryFn: sellerApi.getSellerCategories,
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+}
+export function useCreateSellerSubcategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: sellerApi.createSellerSubcategory,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['seller', 'categories'] });
+      qc.invalidateQueries({ queryKey: ['categories'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'categories'] });
+    },
+  });
+}
+export function useDeleteSellerSubcategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: sellerApi.deleteSellerSubcategory,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['seller', 'categories'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'categories'] });
+    },
+  });
+}

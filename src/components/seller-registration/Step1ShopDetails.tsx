@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Check, Lock } from 'lucide-react';
+import RegistrationImageUpload from './RegistrationImageUpload';
 
 export interface ShopDetailsFormData {
   shopName: string;
@@ -20,6 +21,12 @@ interface Step1ShopDetailsProps {
   data: ShopDetailsFormData;
   onChange: (updates: Partial<ShopDetailsFormData>) => void;
   onNext: () => void;
+  shopFrontFile?: File | null;
+  isUploadingShopFront?: boolean;
+  isShopFrontUploaded?: boolean;
+  shopFrontUploadError?: string;
+  onShopFrontSelect?: (file: File) => void;
+  onShopFrontClear?: () => void;
   className?: string;
 }
 
@@ -37,6 +44,12 @@ export default function Step1ShopDetails({
   data,
   onChange,
   onNext,
+  shopFrontFile = null,
+  isUploadingShopFront = false,
+  isShopFrontUploaded = false,
+  shopFrontUploadError,
+  onShopFrontSelect,
+  onShopFrontClear,
   className = '',
 }: Step1ShopDetailsProps) {
   const [fulfillmentError, setFulfillmentError] = React.useState<string | null>(null);
@@ -78,6 +91,18 @@ export default function Step1ShopDetails({
             className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
           />
         </div>
+
+        {onShopFrontSelect && (
+          <RegistrationImageUpload
+            label="Shop front photo"
+            file={shopFrontFile}
+            isUploading={isUploadingShopFront}
+            isUploaded={isShopFrontUploaded}
+            error={shopFrontUploadError}
+            onSelect={onShopFrontSelect}
+            onClear={onShopFrontClear}
+          />
+        )}
 
         {/* Primary Category & Shop Phone */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

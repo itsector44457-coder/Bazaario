@@ -18,6 +18,7 @@ router.get('/orders', adminController.getOrders);
 router.get('/categories', adminController.getCategories);
 router.post('/categories', adminController.createCategory);
 router.patch('/categories/:id', adminController.updateCategory);
+router.delete('/categories/:id', adminController.deleteCategory);
 router.get('/commission', adminController.getCommission);
 router.patch('/commission', adminController.updateCommission);
 router.get('/payouts', adminController.getPayouts);

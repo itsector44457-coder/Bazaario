@@ -87,7 +87,7 @@ export default function AdminUsersView() {
   const totalPages = userPage?.meta.totalPages ?? 1;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex antialiased">
+    <div className="min-h-screen bg-[#F5F7FA] text-slate-900 flex antialiased">
       {/* Sidebar */}
       <AdminSidebar
         activeTab="users"

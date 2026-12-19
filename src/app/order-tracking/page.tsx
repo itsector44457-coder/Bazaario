@@ -5,7 +5,7 @@ import OrderTrackingView from '@/components/order-tracking/OrderTrackingView';
 import ShopFooter from '@/components/shop-profile/ShopFooter';
 
 export const metadata: Metadata = {
-  title: 'Track Order #BZ-48213 | Bazaario',
+  title: 'Track Order | Bazaario',
   description: 'Live hyperlocal order tracking with real-time ETA and status updates.',
 };
 

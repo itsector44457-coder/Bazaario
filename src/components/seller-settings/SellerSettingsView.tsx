@@ -13,17 +13,12 @@ import {
   Bell,
   Camera,
   Pencil,
-  ArrowRight,
-  ExternalLink,
   CheckCircle2,
-  AlertCircle,
-  Calendar,
   X,
-  Plus,
   Umbrella,
-  ShieldCheck,
-  Check,
 } from 'lucide-react';
+import { uploadImage } from '@/lib/api/products';
+import { useSellerSettings, useUpdateSellerSettings } from '@/lib/hooks/useSeller';
 
 interface SellerSettingsViewProps {
   className?: string;
@@ -33,16 +28,18 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
   const [activeSection, setActiveSection] = useState('storefront');
   const [isSavedToast, setIsSavedToast] = useState(false);
   const [isHolidayModalOpen, setIsHolidayModalOpen] = useState(false);
+  const [coverUploadError, setCoverUploadError] = useState<string | null>(null);
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [uploadedCoverUrl, setUploadedCoverUrl] = useState<string | null>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+  const { data: sellerShop } = useSellerSettings();
+  const updateSellerSettings = useUpdateSellerSettings();
+  const coverPhoto = uploadedCoverUrl ?? sellerShop?.photo_url;
 
   // Storefront Form State
-  const [shopName, setShopName] = useState('Sharma Electronics');
-  const [category, setCategory] = useState('Electronics & Mobiles');
-  const [aboutShop, setAboutShop] = useState(
-    'Trusted electronics store in Lokhandwala since 2009. Genuine products with shop bill & brand warranty. Mobiles, audio, smartwatches & accessories.'
-  );
-  const [coverPhoto, setCoverPhoto] = useState(
-    'https://images.unsplash.com/photo-1550009158-9ebf69173e03?auto=format&fit=crop&w=1400&q=80'
-  );
+  const [shopName, setShopName] = useState('');
+  const [category, setCategory] = useState('');
+  const [aboutShop, setAboutShop] = useState('');
 
   // Contact Options State
   const [inAppChat, setInAppChat] = useState(true);
@@ -74,16 +71,23 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
   const [notifWeeklySummary, setNotifWeeklySummary] = useState(false);
 
   // Section references for scrolling
-  const sectionRefs: Record<string, React.RefObject<HTMLDivElement | null>> = {
-    storefront: useRef<HTMLDivElement>(null),
-    contact: useRef<HTMLDivElement>(null),
-    hours: useRef<HTMLDivElement>(null),
-    delivery: useRef<HTMLDivElement>(null),
-    bank: useRef<HTMLDivElement>(null),
-    notifications: useRef<HTMLDivElement>(null),
+  const storefrontRef = useRef<HTMLDivElement>(null);
+  const contactRef = useRef<HTMLDivElement>(null);
+  const hoursRef = useRef<HTMLDivElement>(null);
+  const deliveryRef = useRef<HTMLDivElement>(null);
+  const bankRef = useRef<HTMLDivElement>(null);
+  const notificationsRef = useRef<HTMLDivElement>(null);
+  const sectionRefs = {
+    storefront: storefrontRef,
+    contact: contactRef,
+    hours: hoursRef,
+    delivery: deliveryRef,
+    bank: bankRef,
+    notifications: notificationsRef,
   };
+  type SettingsSection = keyof typeof sectionRefs;
 
-  const navItems = [
+  const navItems: { id: SettingsSection; label: string; icon: typeof Store }[] = [
     { id: 'storefront', label: 'Storefront', icon: Store },
     { id: 'contact', label: 'Contact options', icon: MessageSquare },
     { id: 'hours', label: 'Business hours', icon: Clock },
@@ -92,7 +96,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
     { id: 'notifications', label: 'Notifications', icon: Bell },
   ];
 
-  const scrollToSection = (id: string) => {
+  const scrollToSection = (id: SettingsSection) => {
     setActiveSection(id);
     const targetRef = sectionRefs[id];
     if (targetRef && targetRef.current) {
@@ -106,12 +110,27 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
   };
 
   const handleDiscard = () => {
-    setShopName('Sharma Electronics');
-    setCategory('Electronics & Mobiles');
-    setAboutShop(
-      'Trusted electronics store in Lokhandwala since 2009. Genuine products with shop bill & brand warranty. Mobiles, audio, smartwatches & accessories.'
-    );
+    setShopName(sellerShop?.name ?? '');
+    setCategory(sellerShop?.category_name ?? '');
+    setAboutShop(sellerShop?.description ?? '');
     setDeliveryRadius(6);
+  };
+
+  const handleCoverUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    setCoverUploadError(null);
+    setIsUploadingCover(true);
+    try {
+      const { url } = await uploadImage(file);
+      await updateSellerSettings.mutateAsync({ photo_url: url });
+      setUploadedCoverUrl(url);
+    } catch (error) {
+      setCoverUploadError(error instanceof Error ? error.message : 'Cover image upload failed.');
+    } finally {
+      setIsUploadingCover(false);
+    }
   };
 
   return (
@@ -180,31 +199,46 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
         <div className="lg:col-span-9 space-y-6">
           {/* ── SECTION 1: STOREFRONT ── */}
           <div
-            ref={sectionRefs.storefront}
+            ref={storefrontRef}
             className="bg-white rounded-3xl border border-gray-200/80 shadow-2xs overflow-hidden"
           >
             {/* Cover Photo Banner */}
             <div className="relative h-44 sm:h-56 w-full bg-gray-100 overflow-hidden">
-              <Image
-                src={coverPhoto}
-                alt="Shop Cover"
-                fill
-                sizes="(max-width: 1200px) 100vw, 900px"
-                className="object-cover"
+              {coverPhoto ? (
+                <Image
+                  src={coverPhoto}
+                  alt="Shop cover"
+                  fill
+                  sizes="(max-width: 1200px) 100vw, 900px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center text-sm text-gray-500">
+                  Upload a shop cover image
+                </div>
+              )}
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleCoverUpload}
+                className="hidden"
               />
               <button
                 type="button"
-                onClick={() =>
-                  setCoverPhoto(
-                    'https://images.unsplash.com/photo-1526738549149-8e07eca6c147?auto=format&fit=crop&w=1400&q=80'
-                  )
-                }
+                disabled={isUploadingCover}
+                onClick={() => coverInputRef.current?.click()}
                 className="absolute top-4 right-4 bg-white/95 hover:bg-white text-gray-800 px-3 py-1.5 rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5 border border-gray-200 transition backdrop-blur-xs cursor-pointer"
               >
                 <Camera className="w-3.5 h-3.5 text-gray-700" />
-                <span>Change cover</span>
+                <span>{isUploadingCover ? 'Uploading...' : 'Upload cover'}</span>
               </button>
             </div>
+            {coverUploadError && (
+              <p role="alert" className="px-5 pt-3 text-xs font-semibold text-rose-700">
+                {coverUploadError}
+              </p>
+            )}
 
             {/* Avatar & Storefront Meta */}
             <div className="px-5 sm:px-8 pb-6 pt-0 relative">
@@ -244,7 +278,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
                   </label>
                   <input
                     type="text"
-                    value={shopName}
+                    value={shopName || sellerShop?.name || ''}
                     onChange={(e) => setShopName(e.target.value)}
                     className="w-full px-4 py-2.5 bg-[#f8faf9] border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-900 font-semibold outline-none focus:border-[#059669] focus:bg-white transition"
                   />
@@ -255,7 +289,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
                     Category
                   </label>
                   <select
-                    value={category}
+                    value={category || sellerShop?.category_name || ''}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full px-4 py-2.5 bg-[#f8faf9] border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-900 font-semibold outline-none focus:border-[#059669] focus:bg-white transition cursor-pointer"
                   >
@@ -275,7 +309,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
                 </label>
                 <textarea
                   rows={3}
-                  value={aboutShop}
+                  value={aboutShop || sellerShop?.description || ''}
                   onChange={(e) => setAboutShop(e.target.value)}
                   className="w-full p-4 bg-[#f8faf9] border border-gray-200 rounded-2xl text-xs sm:text-sm text-gray-900 font-medium leading-relaxed outline-none focus:border-[#059669] focus:bg-white transition resize-none"
                 />
@@ -285,7 +319,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
 
           {/* ── SECTION 2: CONTACT OPTIONS FOR SHOPPERS ── */}
           <div
-            ref={sectionRefs.contact}
+            ref={contactRef}
             className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-7 shadow-2xs space-y-5"
           >
             <div>
@@ -443,7 +477,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
 
           {/* ── SECTION 3: BUSINESS HOURS ── */}
           <div
-            ref={sectionRefs.hours}
+            ref={hoursRef}
             className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-7 shadow-2xs space-y-4"
           >
             <div>
@@ -676,7 +710,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
 
           {/* ── SECTION 4: DELIVERY & PICKUP ── */}
           <div
-            ref={sectionRefs.delivery}
+            ref={deliveryRef}
             className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-7 shadow-2xs space-y-6"
           >
             <div>
@@ -789,7 +823,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
 
           {/* ── SECTION 5: BANK, KYC & COMMISSION ── */}
           <div
-            ref={sectionRefs.bank}
+            ref={bankRef}
             className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-7 shadow-2xs space-y-4"
           >
             <div>
@@ -847,7 +881,7 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
 
           {/* ── SECTION 6: NOTIFICATIONS ── */}
           <div
-            ref={sectionRefs.notifications}
+            ref={notificationsRef}
             className="bg-white rounded-3xl border border-gray-200/80 p-5 sm:p-7 shadow-2xs space-y-4"
           >
             <div>
@@ -1018,8 +1052,9 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
               <button
                 type="button"
                 onClick={() => {
-                  alert('Holiday closure scheduled successfully!');
                   setIsHolidayModalOpen(false);
+                  setIsSavedToast(true);
+                  setTimeout(() => setIsSavedToast(false), 3000);
                 }}
                 className="px-4 py-2 rounded-xl bg-[#064e3b] hover:bg-[#059669] text-white font-bold text-xs shadow-xs"
               >

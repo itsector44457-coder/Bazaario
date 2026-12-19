@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { Store, Home, Bike, Phone, MessageSquare, Star } from 'lucide-react';
+import { Store, Home, Bike, Phone, MessageSquare, Star, User } from 'lucide-react';
 
 interface OrderTrackingMapProps {
   storeName?: string;
@@ -10,6 +10,7 @@ interface OrderTrackingMapProps {
   driverRating?: number;
   driverVehicle?: string;
   driverPhoto?: string;
+  statusLabel?: string;
   etaMinutes?: number;
   etaTime?: string;
   distanceAway?: string;
@@ -19,14 +20,15 @@ interface OrderTrackingMapProps {
 }
 
 export default function OrderTrackingMap({
-  storeName = 'Sharma Electronics',
-  driverName = 'Imran Shaikh',
-  driverRating = 4.9,
-  driverVehicle = 'MH 02 EK 4471 · Honda Activa',
-  driverPhoto = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-  etaMinutes = 12,
-  etaTime = '4:28 PM',
-  distanceAway = '1.4 km away',
+  storeName = 'Store',
+  driverName,
+  driverRating,
+  driverVehicle,
+  driverPhoto,
+  statusLabel,
+  etaMinutes,
+  etaTime,
+  distanceAway,
   onCallDriver,
   onChatDriver,
   className = '',
@@ -74,16 +76,18 @@ export default function OrderTrackingMap({
 
       {/* 2. Top-Left Floating ETA Pill Card */}
       <div className="relative z-10 m-5">
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-md border border-gray-100 max-w-[200px]">
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-md border border-gray-100 max-w-[240px]">
           <span className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-            Arriving in
+            {statusLabel ? 'Order status' : 'Arriving in'}
           </span>
-          <span className="block text-2xl sm:text-3xl font-black text-[#059669] tracking-tight leading-none my-1">
-            {etaMinutes} min
+          <span className="block text-xl sm:text-2xl font-black text-[#059669] tracking-tight leading-tight my-1 capitalize">
+            {statusLabel || (etaMinutes !== undefined ? `${etaMinutes} min` : 'In progress')}
           </span>
-          <span className="block text-[11px] font-medium text-gray-500">
-            ETA {etaTime} · {distanceAway}
-          </span>
+          {(etaTime || distanceAway) && (
+            <span className="block text-[11px] font-medium text-gray-500">
+              {[etaTime, distanceAway].filter(Boolean).join(' · ')}
+            </span>
+          )}
         </div>
       </div>
 
@@ -121,17 +125,22 @@ export default function OrderTrackingMap({
       </div>
 
       {/* 4. Bottom Floating Driver Profile Card */}
+      {driverName ? (
       <div className="relative z-10 p-4 sm:p-5">
         <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-gray-100 p-3.5 sm:p-4 shadow-lg flex items-center justify-between gap-3">
           {/* Driver Photo & Details */}
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 relative border-2 border-emerald-500">
-              <Image
-                src={driverPhoto}
-                alt={driverName}
-                fill
-                className="object-cover"
-              />
+            <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 relative border-2 border-emerald-500 bg-emerald-50 flex items-center justify-center">
+              {driverPhoto ? (
+                <Image
+                  src={driverPhoto}
+                  alt={driverName}
+                  fill
+                  className="object-cover"
+                />
+              ) : (
+                <User className="w-5 h-5 text-[#059669]" />
+              )}
             </div>
 
             <div className="min-w-0">
@@ -139,39 +148,56 @@ export default function OrderTrackingMap({
                 <h4 className="text-xs sm:text-sm font-bold text-gray-950 truncate">
                   {driverName}
                 </h4>
-                <div className="flex items-center gap-0.5 text-[#f59e0b] text-xs font-bold">
-                  <Star className="w-3 h-3 fill-current stroke-none" />
-                  <span>{driverRating}</span>
-                </div>
+                {driverRating && (
+                  <div className="flex items-center gap-0.5 text-[#f59e0b] text-xs font-bold">
+                    <Star className="w-3 h-3 fill-current stroke-none" />
+                    <span>{driverRating}</span>
+                  </div>
+                )}
               </div>
-              <p className="text-[11px] text-gray-500 truncate mt-0.5 font-medium">
-                Delivery partner · {driverVehicle}
-              </p>
+              {driverVehicle && (
+                <p className="text-[11px] text-gray-500 truncate mt-0.5 font-medium">
+                  Delivery partner · {driverVehicle}
+                </p>
+              )}
             </div>
           </div>
 
           {/* Quick Contact Actions (Call & Chat) */}
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onCallDriver || (() => alert(`Calling ${driverName} (+91 98201 12345)`))}
-              title={`Call ${driverName}`}
-              className="w-9 h-9 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[#059669] flex items-center justify-center transition cursor-pointer"
-            >
-              <Phone className="w-4 h-4 stroke-[2]" />
-            </button>
+          {(onCallDriver || onChatDriver) && (
+            <div className="flex items-center gap-2 shrink-0">
+              {onCallDriver && (
+                <button
+                  type="button"
+                  onClick={onCallDriver}
+                  title={`Call ${driverName}`}
+                  className="w-9 h-9 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-[#059669] flex items-center justify-center transition cursor-pointer"
+                >
+                  <Phone className="w-4 h-4 stroke-[2]" />
+                </button>
+              )}
 
-            <button
-              type="button"
-              onClick={onChatDriver || (() => alert(`Opening chat with ${driverName}`))}
-              title={`Chat with ${driverName}`}
-              className="w-9 h-9 rounded-xl bg-[#064e3b] hover:bg-[#043d2e] text-white flex items-center justify-center transition shadow-xs cursor-pointer"
-            >
-              <MessageSquare className="w-4 h-4 stroke-[2]" />
-            </button>
-          </div>
+              {onChatDriver && (
+                <button
+                  type="button"
+                  onClick={onChatDriver}
+                  title={`Chat with ${driverName}`}
+                  className="w-9 h-9 rounded-xl bg-[#064e3b] hover:bg-[#043d2e] text-white flex items-center justify-center transition shadow-xs cursor-pointer"
+                >
+                  <MessageSquare className="w-4 h-4 stroke-[2]" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
+      ) : (
+        <div className="relative z-10 p-4 sm:p-5">
+          <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-gray-100 p-3.5 shadow-sm text-xs text-gray-600 font-medium">
+            Delivery partner details will appear once assigned by {storeName}.
+          </div>
+        </div>
+      )}
     </div>
   );
 }

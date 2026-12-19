@@ -8,6 +8,7 @@ import { Eye, EyeOff, Smartphone, ArrowRight, AlertCircle, CheckCircle2 } from '
 import * as authApi from '@/lib/api/auth';
 import { useAuthStore } from '@/lib/store/authStore';
 import { syncGuestCartToServer } from '@/lib/hooks/useCart';
+import GoogleAuthButton from './GoogleAuthButton';
 
 interface LoginFormProps {
   onSuccess?: (role: UserRole) => void;
@@ -263,6 +264,17 @@ export default function LoginForm({
           <span>{isOtpMode ? 'Login with Password instead' : 'Login with OTP instead'}</span>
         </button>}
       </form>
+
+      {role !== 'admin' && (
+        <>
+          <div className="flex items-center gap-3 text-xs text-gray-400">
+            <span className="h-px flex-1 bg-gray-200" />
+            <span>or continue with</span>
+            <span className="h-px flex-1 bg-gray-200" />
+          </div>
+          <GoogleAuthButton role={role} intent="login" onSuccess={onSuccess} />
+        </>
+      )}
 
       {role === 'shopper' && (
         <div className="text-center pt-2">

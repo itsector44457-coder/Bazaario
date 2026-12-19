@@ -20,6 +20,7 @@ import Logo from '@/components/navbar/Logo';
 import { useSellerSettings } from '@/lib/hooks/useSeller';
 import { useAuthStore } from '@/lib/store/authStore';
 import { uploadVerification } from '@/lib/api/seller';
+import type { SellerApplicationDocumentType } from '@/lib/api/auth';
 
 interface SellerVerificationViewProps {
   shopName?: string;
@@ -27,15 +28,19 @@ interface SellerVerificationViewProps {
   submittedTime?: string;
   expectedDate?: string;
   ownerName?: string;
+  showSubmissionThanks?: boolean;
+  documentsNeedUpload?: boolean;
   className?: string;
 }
 
 export default function SellerVerificationView({
-  shopName = 'Sharma Electronics',
-  applicationId = '#APP-2291',
-  submittedTime = 'Today, 11:20 AM',
-  expectedDate = '31 Oct',
-  ownerName = 'Rajesh Sharma',
+  shopName = 'Your shop',
+  applicationId = 'Pending',
+  submittedTime = 'Not available',
+  expectedDate = 'Pending',
+  ownerName = 'Seller',
+  showSubmissionThanks = false,
+  documentsNeedUpload = false,
   className = '',
 }: SellerVerificationViewProps) {
   const router = useRouter();
@@ -45,6 +50,8 @@ export default function SellerVerificationView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [selectedDocumentType, setSelectedDocumentType] =
+    useState<SellerApplicationDocumentType>('shop_front');
 
   const displayShopName = sellerShop?.name || shopName;
   const displayOwnerName = authUser?.name || sellerShop?.owner_name || ownerName;
@@ -65,16 +72,17 @@ export default function SellerVerificationView({
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
     if (!isAuthenticated) {
-      setUploadStatus('Uploaded locally (sign in as seller to sync with server).');
+      setUploadStatus('Sign in as a seller before uploading verification images.');
       return;
     }
     setIsUploading(true);
     setUploadStatus(null);
     try {
-      await uploadVerification('shop_front', file);
-      setUploadStatus('Shop front photo uploaded for verification.');
+      await uploadVerification(selectedDocumentType, file);
+      setUploadStatus('Document uploaded for verification.');
     } catch (err) {
       setUploadStatus(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -98,20 +106,47 @@ export default function SellerVerificationView({
             <span className="text-xs font-bold text-gray-900 hidden sm:inline">
               {displayOwnerName}
             </span>
-            <div className="w-8 h-8 rounded-full overflow-hidden relative border border-gray-200">
-              <Image
-                src={
-                  authUser?.avatar_url ||
-                  'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=150&q=80'
-                }
-                alt={displayOwnerName}
-                fill
-                className="object-cover"
-              />
+            <div className="w-8 h-8 rounded-full overflow-hidden relative border border-gray-200 bg-emerald-50 flex items-center justify-center text-xs font-black text-[#064e3b]">
+              {authUser?.avatar_url ? (
+                <Image
+                  src={authUser.avatar_url}
+                  alt={displayOwnerName}
+                  fill
+                  className="object-cover"
+                />
+              ) : (
+                displayOwnerName.slice(0, 1).toUpperCase()
+              )}
             </div>
           </div>
         </div>
       </header>
+
+      {showSubmissionThanks && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
+        >
+          <Check className="mt-0.5 h-5 w-5 shrink-0 stroke-[3] text-emerald-700" />
+          <div>
+            <h2 className="text-sm font-extrabold">
+              Thank you! Your seller application has been submitted.
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-emerald-800">
+              {displayShopName} is now under review. We&apos;ll notify you when verification is complete.
+            </p>
+          </div>
+        </div>
+      )}
+      {documentsNeedUpload && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-medium text-amber-900"
+        >
+          Your application was submitted, but one or more images could not be uploaded. You can retry below.
+        </div>
+      )}
 
       {/* 2. Top Hero Banner: Application Under Review */}
       <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -238,10 +273,10 @@ export default function SellerVerificationView({
               </div>
               <div>
                 <h3 className="text-xs sm:text-sm font-bold text-red-950">
-                  Action needed: Shop front photo missing
+                  Upload documents for review
                 </h3>
                 <p className="text-[11px] text-red-800/80 mt-0.5">
-                  Upload a clear photo of your shop with the signboard visible to speed up approval.
+                  Upload a shop photo, PAN/Aadhaar image, or bank proof to help the admin review your application.
                 </p>
               </div>
             </div>
@@ -249,18 +284,33 @@ export default function SellerVerificationView({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*,.pdf"
+              accept="image/jpeg,image/png,image/webp"
               onChange={handlePhotoUpload}
               className="hidden"
             />
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <select
+                value={selectedDocumentType}
+                onChange={(event) =>
+                  setSelectedDocumentType(event.target.value as SellerApplicationDocumentType)
+                }
+                className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-800"
+                aria-label="Document type"
+              >
+                <option value="shop_front">Shop front photo</option>
+                <option value="pan_card">PAN card photo</option>
+                <option value="aadhaar_card">Aadhaar card photo</option>
+                <option value="bank_proof">Bank proof</option>
+              </select>
             <button
               type="button"
               disabled={isUploading}
               onClick={() => fileInputRef.current?.click()}
               className="bg-[#dc2626] hover:bg-[#b91c1c] active:scale-98 disabled:opacity-60 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs transition cursor-pointer shrink-0 self-start sm:self-center"
             >
-              {isUploading ? 'Uploading...' : 'Upload now'}
+              {isUploading ? 'Uploading...' : 'Upload selected'}
             </button>
+            </div>
           </div>
           {uploadStatus && (
             <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl">

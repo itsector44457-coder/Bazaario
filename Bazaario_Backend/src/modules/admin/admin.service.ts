@@ -2,13 +2,21 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { parsePagination, buildMeta } from '../../utils/pagination';
 import { AppError } from '../../middleware/errorHandler';
+import { createSignedPrivateImageUrl } from '../../middleware/upload';
+import {
+  fireAndForget,
+  sendPayoutProcessedEmail,
+  sendProductModerationEmail,
+  sendShopStatusEmail,
+} from '../../services/email.service';
+import { createNotification } from '../notifications/notifications.service';
 import type { Request } from 'express';
 
 export async function getDashboard() {
   const cached = await cacheGet('admin:dashboard:stats');
   if (cached) return cached;
 
-  const [gmv, commission, shops, pendingShops, shoppers, orders, flagged, monthly, catDist, topShops] =
+  const [gmv, commission, shops, pendingShops, shoppers, orders, flagged, monthly, catDist, topShops, pendingPayouts] =
     await Promise.all([
       db.query(`SELECT COALESCE(SUM(total),0) as total_gmv FROM orders WHERE status != 'cancelled'`),
       db.query(`SELECT COALESCE(SUM(oi.price * oi.quantity * s.commission_rate / 100), 0) as total_commission
@@ -24,10 +32,12 @@ export async function getDashboard() {
                 FROM orders WHERE status != 'cancelled'
                 GROUP BY DATE_TRUNC('month', created_at)
                 ORDER BY DATE_TRUNC('month', created_at) ASC LIMIT 12`),
-      db.query(`SELECT c.name, COUNT(p.id)::int as value
-                FROM categories c
-                LEFT JOIN products p ON p.category_id = c.id AND p.is_active = true
-                GROUP BY c.id, c.name
+      db.query(`SELECT COALESCE(pc.name, c.name) as name, COUNT(p.id)::int as value
+                FROM products p
+                JOIN categories c ON c.id = p.category_id
+                LEFT JOIN categories pc ON pc.id = c.parent_id
+                WHERE p.is_active = true
+                GROUP BY COALESCE(pc.name, c.name)
                 ORDER BY value DESC LIMIT 6`),
       db.query(`SELECT s.id, s.name, s.city, s.rating, s.commission_rate, c.name as category_name,
                   COALESCE(SUM(oi.price * oi.quantity), 0) as revenue,
@@ -38,6 +48,9 @@ export async function getDashboard() {
                 WHERE s.status = 'approved'
                 GROUP BY s.id, c.name
                 ORDER BY revenue DESC, s.rating DESC LIMIT 5`),
+      db.query(`SELECT COUNT(*)::int as pending_count,
+                       COALESCE(SUM(net), 0) as pending_amount
+                FROM payouts WHERE status = 'pending'`),
     ]);
 
   const stats = {
@@ -48,6 +61,8 @@ export async function getDashboard() {
     total_shoppers: parseInt(shoppers.rows[0].count as string, 10),
     total_orders: parseInt(orders.rows[0].count as string, 10),
     flagged_products: parseInt(flagged.rows[0].count as string, 10),
+    pending_payouts: (pendingPayouts.rows[0] as { pending_count: number }).pending_count,
+    pending_payouts_amount: Number((pendingPayouts.rows[0] as { pending_amount: string | number }).pending_amount),
     monthly_chart: monthly.rows,
     category_distribution: catDist.rows,
     top_shops: topShops.rows,
@@ -81,6 +96,14 @@ export async function getAllShops(query: Request['query']) {
     db.query(
       `SELECT s.*, u.name as owner_name, u.email as owner_email, u.phone as owner_phone,
          c.name as category_name,
+         COALESCE(
+           (SELECT json_agg(json_build_object(
+              'doc_type', d.doc_type, 'file_url', d.file_url, 'status', d.status,
+              'cloudinary_public_id', d.cloudinary_public_id
+            ) ORDER BY d.created_at)
+            FROM kyc_documents d WHERE d.shop_id = s.id),
+           '[]'::json
+         ) as verification_documents,
          (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id AND p.is_active = true) as products_count
        FROM shops s
        JOIN users u ON u.id = s.owner_id
@@ -91,22 +114,79 @@ export async function getAllShops(query: Request['query']) {
     ),
     db.query(`SELECT COUNT(*) FROM shops s JOIN users u ON u.id = s.owner_id ${where}`, values),
   ]);
-  return { shops: data.rows, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
+  const shops = data.rows.map((shop) => ({
+    ...shop,
+    verification_documents: shop.verification_documents.map(
+      (document: {
+        doc_type: string;
+        file_url: string;
+        status: string;
+        cloudinary_public_id?: string | null;
+      }) => {
+        const { cloudinary_public_id: publicId, ...safeDocument } = document;
+        return {
+          ...safeDocument,
+          file_url: publicId
+            ? createSignedPrivateImageUrl(publicId)
+            : document.doc_type === 'shop_front'
+              ? document.file_url
+              : null,
+        };
+      }
+    ),
+  }));
+  return { shops, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
+}
+
+async function notifyShopStatus(shopId: string, status: 'approved' | 'rejected' | 'suspended') {
+  const res = await db.query(
+    `SELECT s.id, s.name, s.owner_id, u.name as owner_name, u.email as owner_email
+     FROM shops s JOIN users u ON u.id = s.owner_id
+     WHERE s.id = $1`,
+    [shopId]
+  );
+  const shop = res.rows[0] as
+    | { id: string; name: string; owner_id: string; owner_name?: string; owner_email?: string }
+    | undefined;
+  if (!shop) return;
+
+  await createNotification({
+    userId: shop.owner_id,
+    type: `shop_${status}`,
+    payload: {
+      title: `Shop ${status}: ${shop.name}`,
+      message:
+        status === 'approved'
+          ? 'Your shop is now live! Start adding products.'
+          : `Your shop status was updated to ${status}.`,
+      shopId: shop.id,
+      href: status === 'approved' ? '/seller/products' : '/seller/verification',
+    },
+  });
+  sendShopStatusEmail({
+    to: shop.owner_email,
+    ownerName: shop.owner_name,
+    shopName: shop.name,
+    status,
+  });
 }
 
 export async function approveShop(shopId: string) {
   await db.query(`UPDATE shops SET status = 'approved' WHERE id = $1`, [shopId]);
   await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  fireAndForget(notifyShopStatus(shopId, 'approved'), 'approveShop.notify');
 }
 
 export async function rejectShop(shopId: string) {
   await db.query(`UPDATE shops SET status = 'rejected' WHERE id = $1`, [shopId]);
   await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  fireAndForget(notifyShopStatus(shopId, 'rejected'), 'rejectShop.notify');
 }
 
 export async function suspendShop(shopId: string) {
   await db.query(`UPDATE shops SET status = 'suspended' WHERE id = $1`, [shopId]);
   await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  fireAndForget(notifyShopStatus(shopId, 'suspended'), 'suspendShop.notify');
 }
 
 export async function getAllUsers(query: Request['query']) {
@@ -181,6 +261,41 @@ export async function moderateProduct(productId: string, action: 'approve' | 're
     await db.query(`UPDATE products SET is_active = false, is_flagged = false, status = 'draft' WHERE id = $1`, [productId]);
   }
   await Promise.all([cacheDel('admin:dashboard:stats'), cacheDel('products:trending:all')]);
+
+  fireAndForget(
+    (async () => {
+      const prodRes = await db.query(
+        `SELECT p.name, s.name as shop_name, s.owner_id, u.name as owner_name, u.email as owner_email
+         FROM products p
+         JOIN shops s ON s.id = p.shop_id
+         JOIN users u ON u.id = s.owner_id
+         WHERE p.id = $1`,
+        [productId]
+      );
+      const row = prodRes.rows[0] as
+        | { name: string; shop_name: string; owner_id: string; owner_name?: string; owner_email?: string }
+        | undefined;
+      if (!row) return;
+      await createNotification({
+        userId: row.owner_id,
+        type: 'product_moderated',
+        payload: {
+          title: `Product ${action}: ${row.name}`,
+          message: `Moderation updated "${row.name}" (${action}).`,
+          productId,
+          href: '/seller/products',
+        },
+      });
+      sendProductModerationEmail({
+        to: row.owner_email,
+        sellerName: row.owner_name,
+        shopName: row.shop_name,
+        productName: row.name,
+        action,
+      });
+    })(),
+    'moderateProduct.notify'
+  );
 }
 
 export async function getAllOrders(query: Request['query']) {
@@ -238,16 +353,79 @@ export async function updateCommission(shopId: string, rate: number) {
 
 export async function getPayouts(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
+  const { status, q } = query;
+
+  const conditions: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+  if (status && status !== 'all') {
+    conditions.push(`p.status = $${idx++}`);
+    values.push(status);
+  }
+  if (q && String(q).trim()) {
+    conditions.push(`(s.name ILIKE $${idx} OR COALESCE(s.city, '') ILIKE $${idx})`);
+    values.push(`%${String(q).trim()}%`);
+    idx++;
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
   const [data, count] = await Promise.all([
     db.query(
-      'SELECT p.*, s.name as shop_name FROM payouts p JOIN shops s ON s.id = p.shop_id ORDER BY p.created_at DESC LIMIT $1 OFFSET $2',
-      [limit, offset]
+      `SELECT p.*, s.name as shop_name, s.city as shop_city, s.commission_rate
+       FROM payouts p JOIN shops s ON s.id = p.shop_id
+       ${where}
+       ORDER BY p.created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      [...values, limit, offset]
     ),
-    db.query('SELECT COUNT(*) FROM payouts'),
+    db.query(`SELECT COUNT(*) FROM payouts p JOIN shops s ON s.id = p.shop_id ${where}`, values),
   ]);
   return { payouts: data.rows, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
 }
 
 export async function processPayouts() {
-  await db.query(`UPDATE payouts SET status = 'processed', processed_at = NOW() WHERE status = 'pending'`);
+  const result = await db.query(
+    `UPDATE payouts SET status = 'processed', processed_at = NOW() WHERE status = 'pending' RETURNING id, shop_id, amount, commission, net`
+  );
+  await cacheDel('admin:dashboard:stats');
+
+  const rows = result.rows as { id: string; shop_id: string; amount: number; commission: number; net: number }[];
+  if (rows.length > 0) {
+    fireAndForget(
+      (async () => {
+        for (const payout of rows) {
+          const shopRes = await db.query(
+            `SELECT s.name, s.owner_id, u.name as owner_name, u.email as owner_email
+             FROM shops s JOIN users u ON u.id = s.owner_id
+             WHERE s.id = $1`,
+            [payout.shop_id]
+          );
+          const shop = shopRes.rows[0] as
+            | { name: string; owner_id: string; owner_name?: string; owner_email?: string }
+            | undefined;
+          if (!shop) continue;
+          await createNotification({
+            userId: shop.owner_id,
+            type: 'payout_processed',
+            payload: {
+              title: `Payout processed: ₹${Number(payout.net).toLocaleString('en-IN')}`,
+              message: `Settlement for ${shop.name} has been processed.`,
+              payoutId: payout.id,
+              href: '/seller/earnings',
+            },
+          });
+          sendPayoutProcessedEmail({
+            to: shop.owner_email,
+            sellerName: shop.owner_name,
+            shopName: shop.name,
+            amount: Number(payout.amount),
+            commission: Number(payout.commission),
+            net: Number(payout.net),
+          });
+        }
+      })(),
+      'processPayouts.notify'
+    );
+  }
+
+  return { processed: true, processed_count: result.rowCount ?? 0 };
 }

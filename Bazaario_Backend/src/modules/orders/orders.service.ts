@@ -1,7 +1,13 @@
 import { db } from '../../config/db';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
-import { notifyUser } from '../../socket/index';
+import {
+  fireAndForget,
+  sendOrderCancelledSellerEmail,
+  sendOrderPlacedBuyerEmail,
+  sendOrderPlacedSellerEmail,
+} from '../../services/email.service';
+import { createNotification, notifyAdmins } from '../notifications/notifications.service';
 import type { Request } from 'express';
 
 export async function placeOrder(
@@ -140,7 +146,105 @@ export async function placeOrder(
     await client.query('COMMIT');
 
     const fullOrder = await getOrder(order.id, userId);
-    notifyUser(userId, 'order_placed', { orderId: order.id, total });
+
+    fireAndForget(
+      (async () => {
+        const buyerRes = await db.query('SELECT name, email, phone FROM users WHERE id = $1', [userId]);
+        const buyer = buyerRes.rows[0] as { name?: string; email?: string; phone?: string } | undefined;
+        const shortId = `#${order.id.slice(0, 8).toUpperCase()}`;
+
+        await createNotification({
+          userId,
+          type: 'order_placed',
+          payload: {
+            title: `Order ${shortId} placed`,
+            message: `Your order totaling ₹${total.toLocaleString('en-IN')} has been sent to the shop.`,
+            orderId: order.id,
+            total,
+            href: `/order-tracking?id=${order.id}`,
+          },
+        });
+
+        sendOrderPlacedBuyerEmail({
+          to: buyer?.email,
+          buyerName: buyer?.name,
+          orderId: order.id,
+          items,
+          subtotal,
+          discount,
+          deliveryCharge,
+          total,
+          paymentMethod: data.payment_method || 'cod',
+        });
+
+        // Group items by shop and notify + email every seller!
+        const byShop = new Map<string, typeof items>();
+        for (const item of items) {
+          const list = byShop.get(item.shop_id) ?? [];
+          list.push(item);
+          byShop.set(item.shop_id, list);
+        }
+
+        const addrObj = (data.address_snapshot ?? {}) as Record<string, unknown>;
+        const addrText = [addrObj.address_line, addrObj.area, addrObj.city, addrObj.pincode]
+          .filter(Boolean)
+          .join(', ');
+
+        for (const [shopId, shopItems] of byShop.entries()) {
+          const shopRes = await db.query(
+            `SELECT s.id, s.name, s.owner_id, u.name as owner_name, u.email as owner_email
+             FROM shops s JOIN users u ON u.id = s.owner_id
+             WHERE s.id = $1`,
+            [shopId]
+          );
+          const shop = shopRes.rows[0] as
+            | { id: string; name: string; owner_id: string; owner_name?: string; owner_email?: string }
+            | undefined;
+          if (!shop) continue;
+
+          const shopSubtotal = shopItems.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0);
+
+          await createNotification({
+            userId: shop.owner_id,
+            type: 'new_order',
+            payload: {
+              title: `New order ${shortId}`,
+              message: `${buyer?.name || 'A shopper'} ordered ${shopItems.length} item(s) worth ₹${shopSubtotal.toLocaleString('en-IN')}.`,
+              orderId: order.id,
+              shopId: shop.id,
+              total: shopSubtotal,
+              href: '/seller/orders',
+            },
+          });
+
+          sendOrderPlacedSellerEmail({
+            to: shop.owner_email,
+            sellerName: shop.owner_name,
+            shopName: shop.name,
+            buyerName: buyer?.name,
+            buyerPhone: buyer?.phone,
+            orderId: order.id,
+            items: shopItems,
+            shopSubtotal,
+            paymentMethod: data.payment_method || 'cod',
+            address: addrText || undefined,
+          });
+        }
+
+        await notifyAdmins({
+          type: 'new_order',
+          payload: {
+            title: `Order ${shortId} placed`,
+            message: `${buyer?.name || 'Shopper'} placed an order for ₹${total.toLocaleString('en-IN')}.`,
+            orderId: order.id,
+            total,
+            href: '/admin/orders',
+          },
+        });
+      })(),
+      'placeOrder.notify'
+    );
+
     return fullOrder;
   } catch (err) {
     await client.query('ROLLBACK');
@@ -243,6 +347,43 @@ export async function cancelOrder(orderId: string, userId: string) {
     [orderId, userId]
   );
   if (!result.rowCount) throw new AppError(400, 'CANNOT_CANCEL', 'Order cannot be cancelled at this stage');
+
+  fireAndForget(
+    (async () => {
+      const shortId = `#${orderId.slice(0, 8).toUpperCase()}`;
+      const buyerRes = await db.query('SELECT name FROM users WHERE id = $1', [userId]);
+      const buyerName = (buyerRes.rows[0]?.name as string | undefined) ?? 'Customer';
+      const shopsRes = await db.query(
+        `SELECT DISTINCT s.id, s.name, s.owner_id, u.name as owner_name, u.email as owner_email
+         FROM order_items oi
+         JOIN shops s ON s.id = oi.shop_id
+         JOIN users u ON u.id = s.owner_id
+         WHERE oi.order_id = $1`,
+        [orderId]
+      );
+      for (const shop of shopsRes.rows as { id: string; name: string; owner_id: string; owner_name?: string; owner_email?: string }[]) {
+        await createNotification({
+          userId: shop.owner_id,
+          type: 'order_cancelled',
+          payload: {
+            title: `Order ${shortId} cancelled`,
+            message: `${buyerName} cancelled order ${shortId} at ${shop.name}.`,
+            orderId,
+            href: '/seller/orders',
+          },
+        });
+        sendOrderCancelledSellerEmail({
+          to: shop.owner_email,
+          sellerName: shop.owner_name,
+          shopName: shop.name,
+          buyerName,
+          orderId,
+        });
+      }
+    })(),
+    'cancelOrder.notify'
+  );
+
   return result.rows[0];
 }
 

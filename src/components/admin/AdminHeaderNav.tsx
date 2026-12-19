@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, Bell, Menu, Command } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ChevronDown, LayoutDashboard, LogOut, Menu, Store } from 'lucide-react';
+import NotificationBell from '@/components/shared/NotificationBell';
+import { useAuthStore } from '@/lib/store/authStore';
+import { logout } from '@/lib/api/auth';
 
 interface AdminHeaderNavProps {
   onOpenMobileMenu?: () => void;
@@ -16,70 +20,122 @@ export default function AdminHeaderNav({
   onOpenSidebar,
   className = '',
 }: AdminHeaderNavProps) {
-  const [searchVal, setSearchVal] = useState('');
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
   const handleOpen = onOpenMobileMenu || onOpenSidebar;
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const displayName = user?.name || 'Admin';
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    if (menuOpen) document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [menuOpen]);
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    await logout();
+    clearAuth();
+    router.push('/admin/login');
+  };
 
   return (
     <header
-      className={`bg-white/90 backdrop-blur-md border-b border-gray-200/80 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-2xs ${className}`}
+      className={`sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white px-4 sm:px-6 ${className}`}
     >
-      {/* Left: Mobile Drawer Trigger + Search Bar with ⌘K */}
-      <div className="flex items-center gap-3 flex-1 max-w-xl">
+      {/* Left: Mobile trigger + Date */}
+      <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={handleOpen}
-          className="lg:hidden p-2 rounded-xl text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition"
+          className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
           aria-label="Open admin sidebar"
         >
-          <Menu className="w-5 h-5" />
+          <Menu className="h-5 w-5" />
         </button>
-
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 stroke-[2.2]" />
-          <input
-            type="text"
-            value={searchVal}
-            onChange={(e) => setSearchVal(e.target.value)}
-            placeholder="Search shops, users, orders, products..."
-            className="w-full pl-10 pr-12 py-2 bg-[#f8faf9] border border-gray-200 rounded-xl text-xs sm:text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-[#10b981] focus:ring-1 focus:ring-[#10b981]/20 transition"
-          />
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 hidden sm:flex items-center gap-0.5 text-[10px] font-bold text-gray-400 bg-gray-100 border border-gray-200/80 px-1.5 py-0.5 rounded">
-            <span>⌘K</span>
-          </div>
-        </div>
+        <p className="truncate text-[13px] font-medium text-slate-500">{today}</p>
       </div>
 
-      {/* Right: Notifications & Super Admin Profile */}
-      <div className="flex items-center gap-3 sm:gap-4 shrink-0">
-        {/* Bell Notification with Red Badge */}
-        <Link
-          href="/admin/approvals"
-          className="relative p-2 rounded-xl text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition cursor-pointer"
-          aria-label="Notifications"
-        >
-          <Bell className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white" />
-        </Link>
+      {/* Right: Notification Bell + Admin Profile Dropdown */}
+      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <NotificationBell />
 
-        {/* Super Admin Profile: Neha Kapoor */}
-        <div className="flex items-center gap-2.5 pl-2 border-l border-gray-150">
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden relative border border-gray-200 ring-2 ring-emerald-500/20 shrink-0">
-            <Image
-              src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80"
-              alt="Neha Kapoor"
-              fill
-              sizes="36px"
-              className="object-cover"
-            />
-          </div>
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 transition hover:bg-slate-50 cursor-pointer"
+          >
+            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-50 text-xs font-bold text-[#047857]">
+              {user?.avatar_url ? (
+                <Image
+                  src={user.avatar_url}
+                  alt={displayName}
+                  fill
+                  unoptimized
+                  sizes="36px"
+                  className="object-cover"
+                />
+              ) : (
+                initials || 'AD'
+              )}
+            </div>
+            <div className="hidden text-left leading-tight sm:block">
+              <p className="text-[13px] font-semibold text-slate-900">{displayName}</p>
+              <p className="text-[11px] font-medium text-slate-500">Platform admin</p>
+            </div>
+            <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
+          </button>
 
-          <div className="hidden sm:block text-left leading-tight">
-            <div className="text-xs font-black text-gray-900">Neha Kapoor</div>
-            <div className="text-[10px] font-bold text-gray-400">Super Admin</div>
-          </div>
+          {menuOpen && (
+            <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl z-40">
+              <Link
+                href="/admin"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <LayoutDashboard className="h-4 w-4 text-slate-400" />
+                Dashboard
+              </Link>
+              <Link
+                href="/admin/approvals"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Store className="h-4 w-4 text-slate-400" />
+                Shop approvals
+              </Link>
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                <LogOut className="h-4 w-4" />
+                Log out
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
   );
 }
-

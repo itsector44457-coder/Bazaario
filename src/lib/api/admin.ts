@@ -1,6 +1,7 @@
 import { apiFetch, apiFetchWithMeta, QueryParams } from './client';
 import type {
   AdminDashboard,
+  AdminPayout,
   Category,
   Order,
   PaginationMeta,
@@ -93,9 +94,10 @@ export async function getAdminCategories(): Promise<Category[]> {
 
 export async function createAdminCategory(data: {
   name: string;
-  slug: string;
-  icon_name: string;
+  slug?: string;
+  icon_name?: string;
   description?: string;
+  sort_order?: number;
 }): Promise<Category> {
   return apiFetch<Category>('/admin/categories', {
     method: 'POST',
@@ -105,11 +107,33 @@ export async function createAdminCategory(data: {
 
 export async function updateAdminCategory(
   id: string,
-  data: Partial<Category>
+  data: Partial<Pick<Category, 'name' | 'slug' | 'icon_name' | 'description' | 'sort_order' | 'is_active'>>
 ): Promise<Category> {
   return apiFetch<Category>(`/admin/categories/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(data),
+  });
+}
+
+export async function deleteAdminCategory(id: string): Promise<void> {
+  await apiFetch(`/admin/categories/${id}`, { method: 'DELETE' });
+}
+
+export async function getAdminPayouts(params?: {
+  status?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{ payouts: AdminPayout[]; meta: PaginationMeta }> {
+  const { data, meta } = await apiFetchWithMeta<AdminPayout[]>('/admin/payouts', {
+    params: params as QueryParams,
+  });
+  return { payouts: Array.isArray(data) ? data : [], meta };
+}
+
+export async function processAdminPayouts(): Promise<{ processed: boolean; processed_count: number }> {
+  return apiFetch<{ processed: boolean; processed_count: number }>('/admin/payouts/process', {
+    method: 'POST',
   });
 }
 

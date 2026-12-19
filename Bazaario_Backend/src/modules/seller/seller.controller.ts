@@ -47,7 +47,21 @@ export async function updateSettings(req: Request, res: Response, next: NextFunc
 
 export async function uploadVerification(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const fileUrl = (req as Request & { fileUrl?: string }).fileUrl ?? '';
-    success(res, await sellerService.uploadVerification(req.user!.id, req.body.doc_type as string, fileUrl));
+    success(
+      res,
+      await sellerService.uploadVerification(req.user!.id, req.body.doc_type as string, req.file)
+    );
   } catch (err) { next(err); }
+}
+
+export async function getCategories(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await sellerService.getSellerCategories(req.user!.id)); } catch (err) { next(err); }
+}
+
+export async function createSubcategory(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await sellerService.createSubcategory(req.user!.id, req.body), undefined, 201); } catch (err) { next(err); }
+}
+
+export async function deleteSubcategory(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await sellerService.deleteSubcategory(req.user!.id, req.params.id)); } catch (err) { next(err); }
 }

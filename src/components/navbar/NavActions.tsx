@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import Image from 'next/image';
+import NotificationBell from '@/components/shared/NotificationBell';
 import { useAuthStore } from '@/lib/store/authStore';
 import { logout } from '@/lib/api/auth';
 
@@ -96,6 +97,9 @@ export default function NavActions({
 
   return (
     <div className={`flex items-center gap-1 sm:gap-2 lg:gap-3 shrink-0 ${className}`}>
+      {/* Live Notifications */}
+      <NotificationBell />
+
       {/* Messages */}
       {user?.role !== 'admin' && <button
         type="button"

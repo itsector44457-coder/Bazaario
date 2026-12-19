@@ -2,6 +2,7 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { resolveCategoryAndChildren, resolveProductCategoryId } from '../../utils/categories';
 import type { Request } from 'express';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,16 +37,10 @@ export async function listProducts(query: Request['query']) {
     idx++;
   }
 
-  const catFilter = (category_id ?? category) as string | undefined;
-  if (catFilter && catFilter !== 'all') {
-    if (UUID_REGEX.test(catFilter)) {
-      conditions.push(`p.category_id = $${idx++}`);
-      values.push(catFilter);
-    } else {
-      conditions.push(`(LOWER(c.slug) = LOWER($${idx}) OR LOWER(c.name) = LOWER($${idx}))`);
-      values.push(catFilter);
-      idx++;
-    }
+  const categoryIds = await resolveCategoryAndChildren((category_id ?? category) as string | undefined);
+  if (categoryIds) {
+    conditions.push(`p.category_id = ANY($${idx++}::uuid[])`);
+    values.push(categoryIds);
   }
 
   if (shop_id) {
@@ -142,11 +137,12 @@ export async function getTrending(query: Request['query'] = {}) {
   const cached = await cacheGet<unknown[]>(cacheKey);
   if (cached) return cached;
 
+  const categoryIds = await resolveCategoryAndChildren(category);
   const values: unknown[] = [];
   let catFilter = '';
-  if (category && category !== 'all') {
-    catFilter = `AND (LOWER(c.slug) = LOWER($1) OR LOWER(c.name) = LOWER($1))`;
-    values.push(category);
+  if (categoryIds) {
+    catFilter = `AND p.category_id = ANY($1::uuid[])`;
+    values.push(categoryIds);
   }
 
   const result = await db.query(
@@ -183,11 +179,12 @@ export async function getDeals(query: Request['query'] = {}) {
   const cached = await cacheGet<unknown[]>(cacheKey);
   if (cached) return cached;
 
+  const categoryIds = await resolveCategoryAndChildren(category);
   const values: unknown[] = [];
   let catFilter = '';
-  if (category && category !== 'all') {
-    catFilter = `AND (LOWER(c.slug) = LOWER($1) OR LOWER(c.name) = LOWER($1))`;
-    values.push(category);
+  if (categoryIds) {
+    catFilter = `AND p.category_id = ANY($1::uuid[])`;
+    values.push(categoryIds);
   }
 
   const result = await db.query(
@@ -364,13 +361,9 @@ export async function createProduct(sellerId: string, data: Record<string, unkno
     throw new AppError(403, 'SHOP_NOT_APPROVED', 'Your shop must be approved before adding products');
   }
 
-  let categoryId = (data.category_id as string | undefined) ?? null;
-  if (!categoryId && data.category) {
-    const catRes = await db.query(
-      'SELECT id FROM categories WHERE LOWER(slug) = LOWER($1) OR LOWER(name) = LOWER($1) LIMIT 1',
-      [String(data.category)]
-    );
-    categoryId = (catRes.rows[0]?.id as string | undefined) ?? null;
+  const categoryId = await resolveProductCategoryId(sellerId, data);
+  if (!categoryId) {
+    throw new AppError(400, 'CATEGORY_REQUIRED', 'Select a category for the product');
   }
 
   const stockCount = Number(data.stock_count ?? 0);
@@ -419,6 +412,12 @@ export async function updateProduct(productId: string, sellerId: string, data: R
     [productId, sellerId]
   );
   if (!existing.rowCount) throw new AppError(404, 'NOT_FOUND', 'Product not found or not yours');
+
+  if (data.category_id !== undefined || data.category !== undefined) {
+    const categoryId = await resolveProductCategoryId(sellerId, data);
+    if (!categoryId) throw new AppError(400, 'CATEGORY_REQUIRED', 'Select a category for the product');
+    data.category_id = categoryId;
+  }
 
   const jsonFields = new Set(['variants', 'specs', 'fulfillment']);
   const allowed = [
