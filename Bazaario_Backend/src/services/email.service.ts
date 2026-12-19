@@ -4,17 +4,84 @@ import { logger } from '../config/logger';
 
 let transporter: Transporter | null = null;
 
+type EmailTone = 'brand' | 'success' | 'info' | 'warning' | 'danger';
+
+interface ToneStyle {
+  badgeBg: string;
+  badgeText: string;
+  badgeBorder: string;
+  ctaBg: string;
+}
+
+const TONE_STYLES: Record<EmailTone, ToneStyle> = {
+  brand: {
+    badgeBg: '#eff6ff',
+    badgeText: '#08265c',
+    badgeBorder: '#bfdbfe',
+    ctaBg: '#08265c',
+  },
+  success: {
+    badgeBg: '#ecfdf5',
+    badgeText: '#047857',
+    badgeBorder: '#a7f3d0',
+    ctaBg: '#059669',
+  },
+  info: {
+    badgeBg: '#eff6ff',
+    badgeText: '#1d4ed8',
+    badgeBorder: '#bfdbfe',
+    ctaBg: '#08265c',
+  },
+  warning: {
+    badgeBg: '#fff7ed',
+    badgeText: '#c2410c',
+    badgeBorder: '#fed7aa',
+    ctaBg: '#ea580c',
+  },
+  danger: {
+    badgeBg: '#fff1f2',
+    badgeText: '#be123c',
+    badgeBorder: '#fecdd3',
+    ctaBg: '#be123c',
+  },
+};
+
 export function isEmailConfigured(): boolean {
   return isConfiguredSecret(env.SMTP_USER) && isConfiguredSecret(env.SMTP_PASS);
+}
+
+function getFromAddress(): string {
+  const configured = env.EMAIL_FROM?.trim();
+  if (configured) return configured;
+  return `${env.APP_NAME} <${env.SMTP_USER?.trim() || env.SUPPORT_EMAIL}>`;
+}
+
+function getCleanDomain(): string {
+  return env.APP_DOMAIN.trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/+$/, '');
+}
+
+function getAppBaseUrl(): string {
+  return env.APP_URL.trim().replace(/\/+$/, '');
+}
+
+function getLogoUrl(): string {
+  if (env.APP_LOGO_URL?.trim()) return env.APP_LOGO_URL.trim();
+  const domain = getCleanDomain();
+  // Point directly to www.<domain> so Gmail/Outlook image proxies skip the apex 308 redirect
+  return `https://www.${domain}/Images/email-logo.png`;
 }
 
 function getTransporter(): Transporter | null {
   if (!isEmailConfigured()) return null;
   if (!transporter) {
     const secure = env.SMTP_SECURE ?? env.SMTP_PORT === 465;
-    const normalizedPass = env.SMTP_PASS!.replace(/\s+/g, '');
+    const isGmail = env.SMTP_HOST.toLowerCase().includes('gmail');
+    const normalizedPass = isGmail ? env.SMTP_PASS!.replace(/\s+/g, '') : env.SMTP_PASS!;
     transporter = nodemailer.createTransport({
-      host: env.SMTP_HOST,
+      host: env.SMTP_HOST.trim(),
       port: env.SMTP_PORT,
       secure,
       auth: {
@@ -39,10 +106,19 @@ export async function verifyEmailTransport(): Promise<boolean> {
   }
   try {
     await tx.verify();
-    logger.info(`✅ SMTP email service verified (${env.SMTP_USER})`);
+    const from = getFromAddress();
+    logger.info(`✅ SMTP email service verified (${env.SMTP_HOST}:${env.SMTP_PORT} as ${from})`);
+    if (env.SMTP_HOST.toLowerCase().includes('gmail') && !getCleanDomain().includes('gmail')) {
+      logger.warn(
+        `SMTP is still using Gmail (${env.SMTP_USER}). Switch SMTP_HOST/SMTP_USER/SMTP_PASS/EMAIL_FROM to send from ${env.SUPPORT_EMAIL}.`
+      );
+    }
     return true;
   } catch (err) {
     logger.warn('SMTP verification failed', {
+      host: env.SMTP_HOST,
+      port: env.SMTP_PORT,
+      user: env.SMTP_USER,
       error: err instanceof Error ? err.message : String(err),
     });
     return false;
@@ -65,27 +141,169 @@ function formatInr(value: number): string {
   })}`;
 }
 
-function renderEmailShell(params: {
+function renderBrandWordmark(): string {
+  const name = env.APP_NAME.trim();
+  if (name.toLowerCase() === 'bazaario') {
+    return `<span style="color:#08265c;">B</span><span style="color:#ff7300;">a</span><span style="color:#08265c;">zaario</span>`;
+  }
+  return `<span style="color:#08265c;">${escapeHtml(name)}</span>`;
+}
+
+function renderInfoCard(rows: { label: string; value: string; valueColor?: string; bold?: boolean }[]): string {
+  const body = rows
+    .map((row, idx) => {
+      const borderStyle = idx < rows.length - 1 ? 'border-bottom:1px solid #e2e8f0;' : '';
+      return `<tr>
+        <td style="padding:9px 0;${borderStyle}font-size:13px;line-height:1.4;color:#64748b;vertical-align:top;">${escapeHtml(row.label)}</td>
+        <td align="right" style="padding:9px 0 9px 16px;${borderStyle}font-size:13px;line-height:1.4;color:${row.valueColor || '#0f172a'};font-weight:${row.bold === false ? '600' : '700'};vertical-align:top;">${escapeHtml(row.value)}</td>
+      </tr>`;
+    })
+    .join('');
+
+  return `<table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;">
+    <tr>
+      <td style="padding:6px 18px;">
+        <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+          ${body}
+        </table>
+      </td>
+    </tr>
+  </table>`;
+}
+
+function renderOrderItemsTable(params: {
+  items: { name: string; quantity: number; price: number }[];
+  subtotal?: number;
+  discount?: number;
+  deliveryCharge?: number;
+  totalLabel: string;
+  totalValue: number;
+}): string {
+  const itemRows = params.items
+    .map(
+      (i) => `<tr>
+        <td style="padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:13px;line-height:1.45;color:#0f172a;">
+          <strong>${escapeHtml(i.name)}</strong>
+          <span style="color:#64748b;font-weight:500;"> &times; ${escapeHtml(i.quantity)}</span>
+        </td>
+        <td align="right" style="padding:10px 0 10px 12px;border-bottom:1px solid #f1f5f9;font-size:13px;line-height:1.45;font-weight:700;color:#0f172a;white-space:nowrap;">
+          ${escapeHtml(formatInr(Number(i.price) * i.quantity))}
+        </td>
+      </tr>`
+    )
+    .join('');
+
+  const summaryRows: string[] = [];
+  if (params.subtotal !== undefined) {
+    summaryRows.push(
+      `<tr><td style="padding:10px 0 4px;font-size:13px;color:#64748b;">Subtotal</td><td align="right" style="padding:10px 0 4px;font-size:13px;color:#334155;font-weight:600;">${escapeHtml(formatInr(params.subtotal))}</td></tr>`
+    );
+  }
+  if (params.discount !== undefined && params.discount > 0) {
+    summaryRows.push(
+      `<tr><td style="padding:3px 0;font-size:13px;color:#059669;">Discount</td><td align="right" style="padding:3px 0;font-size:13px;color:#059669;font-weight:700;">-${escapeHtml(formatInr(params.discount))}</td></tr>`
+    );
+  }
+  if (params.deliveryCharge !== undefined) {
+    summaryRows.push(
+      `<tr><td style="padding:3px 0 10px;font-size:13px;color:#64748b;">Delivery</td><td align="right" style="padding:3px 0 10px;font-size:13px;color:${params.deliveryCharge === 0 ? '#059669' : '#334155'};font-weight:600;">${params.deliveryCharge === 0 ? 'FREE' : escapeHtml(formatInr(params.deliveryCharge))}</td></tr>`
+    );
+  }
+
+  return `<table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0 0;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;">
+    <tr>
+      <td style="padding:10px 18px 6px;border-bottom:1px solid #e2e8f0;background:#f8fafc;border-top-left-radius:11px;border-top-right-radius:11px;">
+        <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">Item</td>
+            <td align="right" style="font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">Amount</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:4px 18px 14px;">
+        <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+          ${itemRows}
+          ${summaryRows.join('')}
+          <tr>
+            <td style="padding:12px 0 0;border-top:2px solid #e2e8f0;font-size:14px;font-weight:800;color:#0f172a;">${escapeHtml(params.totalLabel)}</td>
+            <td align="right" style="padding:12px 0 0;border-top:2px solid #e2e8f0;font-size:16px;font-weight:800;color:#059669;white-space:nowrap;">${escapeHtml(formatInr(params.totalValue))}</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>`;
+}
+
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h1|h2|h3|tr|li)>/gi, '\n')
+    .replace(/<\/td>/gi, '  ')
+    .replace(/<a\s+[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&times;/gi, 'x')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+export function renderEmailShell(params: {
   preheader: string;
   badge?: string;
+  tone?: EmailTone;
   title: string;
   greeting: string;
   bodyHtml: string;
   ctaLabel?: string;
   ctaUrl?: string;
+  showCtaLinkFallback?: boolean;
   footerNote?: string;
 }): string {
+  const tone = TONE_STYLES[params.tone ?? 'success'];
   const appName = escapeHtml(env.APP_NAME);
+  const cleanDomain = getCleanDomain();
+  const siteUrl = getAppBaseUrl();
+  const logoUrl = getLogoUrl();
+  const supportEmail = escapeHtml(env.SUPPORT_EMAIL);
+
   const badgeHtml = params.badge
-    ? `<div style="display:inline-block;background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;margin-bottom:14px;text-transform:uppercase;letter-spacing:0.5px;">${escapeHtml(params.badge)}</div>`
+    ? `<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 16px;">
+         <tr>
+           <td style="background:${tone.badgeBg};color:${tone.badgeText};border:1px solid ${tone.badgeBorder};font-size:11px;font-weight:700;padding:5px 12px;border-radius:999px;text-transform:uppercase;letter-spacing:0.6px;line-height:1.2;">
+             ${escapeHtml(params.badge)}
+           </td>
+         </tr>
+       </table>`
     : '';
+
   const ctaHtml =
     params.ctaLabel && params.ctaUrl
-      ? `<div style="margin:26px 0 8px;">
-           <a href="${escapeHtml(params.ctaUrl)}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:12px 24px;border-radius:10px;">
-             ${escapeHtml(params.ctaLabel)}
-           </a>
-         </div>`
+      ? `<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:26px 0 8px;">
+           <tr>
+             <td align="center" style="border-radius:10px;background:${tone.ctaBg};">
+               <a href="${escapeHtml(params.ctaUrl)}" target="_blank" style="display:inline-block;background:${tone.ctaBg};color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:13px 26px;border-radius:10px;line-height:1.2;letter-spacing:0.1px;">
+                 ${escapeHtml(params.ctaLabel)} &rarr;
+               </a>
+             </td>
+           </tr>
+         </table>${
+           params.showCtaLinkFallback
+             ? `<p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#64748b;word-break:break-all;">
+                  If the button doesn&apos;t work, copy and paste this link into your browser:<br />
+                  <a href="${escapeHtml(params.ctaUrl)}" style="color:#08265c;text-decoration:underline;">${escapeHtml(params.ctaUrl)}</a>
+                </p>`
+             : ''
+         }`
       : '';
 
   return `<!DOCTYPE html>
@@ -93,49 +311,98 @@ function renderEmailShell(params: {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
   <title>${escapeHtml(params.title)}</title>
 </head>
-<body style="margin:0;padding:0;background:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
-  <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(params.preheader)}</span>
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <div style="display:none;font-size:1px;color:#f1f5f9;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    ${escapeHtml(params.preheader)}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;
+  </div>
+  <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f1f5f9;padding:32px 14px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;overflow:hidden;">
+        <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;box-shadow:0 8px 28px rgba(15,23,42,0.06);border-collapse:separate;">
+          <!-- Top Brand Accent Stripe -->
           <tr>
-            <td style="background:#064e3b;padding:20px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <td style="height:5px;line-height:5px;font-size:0;background-color:#08265c;background-image:linear-gradient(90deg,#08265c 0%,#0077e6 42%,#059669 75%,#ff7300 100%);">&nbsp;</td>
+          </tr>
+          <!-- Logo Header -->
+          <tr>
+            <td style="padding:20px 28px;border-bottom:1px solid #eef2f6;background-color:#ffffff;">
+              <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.3px;">
-                    <a href="${escapeHtml(env.APP_URL)}" style="color:#ffffff;text-decoration:none;">${appName}</a>
+                  <td valign="middle">
+                    <a href="${escapeHtml(siteUrl)}" target="_blank" style="text-decoration:none;">
+                      <table role="presentation" border="0" cellspacing="0" cellpadding="0">
+                        <tr>
+                          <td valign="middle" style="padding-right:12px;">
+                            <table role="presentation" border="0" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;border-collapse:separate;">
+                              <tr>
+                                <td style="padding:5px;">
+                                  <img src="${escapeHtml(logoUrl)}" width="34" height="34" alt="${appName}" style="display:block;border:0;outline:none;text-decoration:none;width:34px;height:34px;" />
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                          <td valign="middle">
+                            <div style="font-size:22px;font-weight:900;letter-spacing:-0.6px;line-height:1.05;">${renderBrandWordmark()}</div>
+                            <div style="font-size:9px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase;color:#64748b;margin-top:3px;">Hyperlocal Marketplace</div>
+                          </td>
+                        </tr>
+                      </table>
+                    </a>
                   </td>
-                  <td align="right" style="color:#a7f3d0;font-size:12px;font-weight:600;">
-                    ${escapeHtml(env.APP_DOMAIN)}
+                  <td align="right" valign="middle" style="padding-left:8px;">
+                    <a href="${escapeHtml(siteUrl)}" target="_blank" style="display:inline-block;background:#f8fafc;border:1px solid #e2e8f0;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:700;color:#08265c;text-decoration:none;white-space:nowrap;">
+                      ${escapeHtml(cleanDomain)}
+                    </a>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>
+          <!-- Main Body -->
           <tr>
-            <td style="padding:28px;">
+            <td style="padding:30px 28px 26px;background-color:#ffffff;">
               ${badgeHtml}
-              <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;font-weight:800;color:#0f172a;">
+              <h1 style="margin:0 0 14px;font-size:23px;line-height:1.28;font-weight:800;letter-spacing:-0.35px;color:#0f172a;">
                 ${escapeHtml(params.title)}
               </h1>
-              <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#334155;">
+              <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#334155;">
                 ${escapeHtml(params.greeting)}
               </p>
               <div style="font-size:14px;line-height:1.65;color:#334155;">
                 ${params.bodyHtml}
               </div>
               ${ctaHtml}
-              <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#64748b;">
-                ${escapeHtml(params.footerNote ?? `This is an automated message from ${env.APP_NAME}. Please do not share sensitive codes or passwords with anyone.`)}
-              </p>
+              <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="margin:28px 0 0;border-top:1px solid #eef2f6;">
+                <tr>
+                  <td style="padding-top:16px;font-size:12px;line-height:1.6;color:#64748b;">
+                    ${escapeHtml(params.footerNote ?? `Need help? Simply reply to this email or reach us at ${env.SUPPORT_EMAIL}. Please never share passwords or OTP codes with anyone.`)}
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
+          <!-- Footer -->
           <tr>
-            <td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:14px 28px;font-size:11px;color:#94a3b8;text-align:center;">
-              © ${new Date().getFullYear()} ${appName} · <a href="https://${escapeHtml(env.APP_DOMAIN)}" style="color:#64748b;text-decoration:none;">${escapeHtml(env.APP_DOMAIN)}</a> · <a href="mailto:${escapeHtml(env.SUPPORT_EMAIL)}" style="color:#059669;text-decoration:none;">${escapeHtml(env.SUPPORT_EMAIL)}</a>
+            <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:20px 28px;text-align:center;">
+              <p style="margin:0 0 10px;font-size:12px;line-height:1.4;color:#475569;font-weight:600;">
+                <a href="${escapeHtml(siteUrl)}" style="color:#08265c;text-decoration:none;margin:0 8px;">Shop</a>
+                <span style="color:#cbd5e1;">&middot;</span>
+                <a href="${escapeHtml(`${siteUrl}/order-tracking`)}" style="color:#08265c;text-decoration:none;margin:0 8px;">Track Order</a>
+                <span style="color:#cbd5e1;">&middot;</span>
+                <a href="${escapeHtml(`${siteUrl}/seller/products`)}" style="color:#08265c;text-decoration:none;margin:0 8px;">Seller Portal</a>
+                <span style="color:#cbd5e1;">&middot;</span>
+                <a href="mailto:${supportEmail}" style="color:#059669;text-decoration:none;margin:0 8px;">Help</a>
+              </p>
+              <p style="margin:0 0 4px;font-size:11px;line-height:1.5;color:#64748b;">
+                &copy; ${new Date().getFullYear()} ${appName} &middot; <a href="${escapeHtml(siteUrl)}" style="color:#64748b;text-decoration:none;">${escapeHtml(cleanDomain)}</a>
+              </p>
+              <p style="margin:0;font-size:11px;line-height:1.5;color:#94a3b8;">
+                Contact: <a href="mailto:${supportEmail}" style="color:#059669;text-decoration:none;">${supportEmail}</a>
+              </p>
             </td>
           </tr>
         </table>
@@ -161,7 +428,9 @@ export async function sendEmail(options: {
     return false;
   }
 
-  const fromAddress = env.EMAIL_FROM?.trim() || `${env.APP_NAME} <${env.SMTP_USER}>`;
+  const fromAddress = getFromAddress();
+  const plainText = options.text?.trim() || htmlToPlainText(options.html);
+
   try {
     const info = await tx.sendMail({
       from: fromAddress,
@@ -169,12 +438,19 @@ export async function sendEmail(options: {
       to: recipient,
       subject: options.subject,
       html: options.html,
-      text: options.text,
+      text: plainText,
     });
-    logger.info('Email sent', { to: recipient, subject: options.subject, messageId: info.messageId });
+    logger.info('Email sent', {
+      from: fromAddress,
+      to: recipient,
+      subject: options.subject,
+      messageId: info.messageId,
+    });
     return true;
   } catch (err) {
     logger.error('Failed to send email', {
+      host: env.SMTP_HOST,
+      from: fromAddress,
       to: recipient,
       subject: options.subject,
       error: err instanceof Error ? err.message : String(err),
@@ -199,19 +475,38 @@ export function sendWelcomeEmail(params: {
   role: 'shopper' | 'seller' | 'admin';
 }): void {
   if (!params.to) return;
+  const siteUrl = getAppBaseUrl();
   const portalUrl =
     params.role === 'seller'
-      ? `${env.APP_URL}/seller/products`
+      ? `${siteUrl}/seller/products`
       : params.role === 'admin'
-        ? `${env.APP_URL}/admin`
-        : env.APP_URL;
+        ? `${siteUrl}/admin`
+        : siteUrl;
 
   const roleDesc =
     params.role === 'seller'
-      ? 'Your seller account is ready. Complete shop verification to start publishing products and receiving orders.'
+      ? 'Your seller account is ready. Complete shop verification to publish products and start receiving local orders.'
       : params.role === 'admin'
         ? 'Your administrator account is active. You can monitor shops, orders, payouts, and moderation from the admin portal.'
-        : 'Welcome to your neighbourhood marketplace! Explore verified local stores, compare deals, and enjoy same-day delivery.';
+        : 'Welcome to your neighbourhood marketplace! Explore verified local stores, discover daily deals, and get fast doorstep delivery.';
+
+  const highlights =
+    params.role === 'seller'
+      ? [
+          { label: 'Step 1', value: 'Submit shop & KYC details' },
+          { label: 'Step 2', value: 'Add products & pricing' },
+          { label: 'Step 3', value: 'Receive instant order alerts' },
+        ]
+      : params.role === 'admin'
+        ? [
+            { label: 'Access', value: 'Full admin console' },
+            { label: 'Domain', value: getCleanDomain() },
+          ]
+        : [
+            { label: 'Browse', value: 'Verified local stores' },
+            { label: 'Orders', value: 'Live tracking updates' },
+            { label: 'Support', value: env.SUPPORT_EMAIL },
+          ];
 
   fireAndForget(
     sendEmail({
@@ -220,10 +515,16 @@ export function sendWelcomeEmail(params: {
       html: renderEmailShell({
         preheader: `Your ${env.APP_NAME} account is ready.`,
         badge: `${params.role} account`,
-        title: `Welcome to ${env.APP_NAME}`,
+        tone: 'success',
+        title: `Welcome to ${env.APP_NAME}!`,
         greeting: `Hi ${params.name || 'there'},`,
-        bodyHtml: `<p style="margin:0 0 12px;">${escapeHtml(roleDesc)}</p>`,
-        ctaLabel: params.role === 'seller' ? 'Open Seller Portal' : params.role === 'admin' ? 'Open Admin Portal' : 'Start Shopping',
+        bodyHtml: `<p style="margin:0;">${escapeHtml(roleDesc)}</p>${renderInfoCard(highlights)}`,
+        ctaLabel:
+          params.role === 'seller'
+            ? 'Open Seller Portal'
+            : params.role === 'admin'
+              ? 'Open Admin Portal'
+              : 'Start Shopping',
         ctaUrl: portalUrl,
       }),
     }),
@@ -244,7 +545,8 @@ export function sendLoginAlertEmail(params: {
     timeZone: 'Asia/Kolkata',
   });
   const methodLabel =
-    params.method === 'google' ? 'Google Sign-In' : params.method === 'otp' ? 'Mobile OTP' : 'Email/Password';
+    params.method === 'google' ? 'Google Sign-In' : params.method === 'otp' ? 'Mobile OTP' : 'Email / Password';
+  const roleLabel = params.role.charAt(0).toUpperCase() + params.role.slice(1);
 
   fireAndForget(
     sendEmail({
@@ -253,19 +555,20 @@ export function sendLoginAlertEmail(params: {
       html: renderEmailShell({
         preheader: `Signed in via ${methodLabel} at ${timestamp}.`,
         badge: 'Security Alert',
+        tone: 'info',
         title: 'New sign-in detected',
         greeting: `Hi ${params.name || 'there'},`,
         bodyHtml: `
-          <p style="margin:0 0 12px;">We noticed a new sign-in to your <strong>${escapeHtml(env.APP_NAME)}</strong> ${escapeHtml(params.role)} account.</p>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;font-size:13px;">
-            <tr><td style="color:#64748b;padding:4px 0;">Method</td><td align="right" style="font-weight:700;color:#0f172a;">${escapeHtml(methodLabel)}</td></tr>
-            <tr><td style="color:#64748b;padding:4px 0;">Role</td><td align="right" style="font-weight:700;color:#0f172a;text-transform:capitalize;">${escapeHtml(params.role)}</td></tr>
-            <tr><td style="color:#64748b;padding:4px 0;">Time (IST)</td><td align="right" style="font-weight:700;color:#0f172a;">${escapeHtml(timestamp)}</td></tr>
-          </table>
-          <p style="margin:14px 0 0;font-size:13px;color:#64748b;">If this wasn&apos;t you, please reset your password immediately.</p>
+          <p style="margin:0;">We noticed a new sign-in to your <strong>${escapeHtml(env.APP_NAME)}</strong> account:</p>
+          ${renderInfoCard([
+            { label: 'Method', value: methodLabel },
+            { label: 'Account Type', value: roleLabel },
+            { label: 'Time (IST)', value: timestamp },
+          ])}
+          <p style="margin:16px 0 0;font-size:13px;color:#64748b;">If this was you, no action is needed. If you don&apos;t recognize this sign-in, please reset your password immediately.</p>
         `,
-        ctaLabel: 'Open Account',
-        ctaUrl: `${env.APP_URL}/orders`,
+        ctaLabel: 'Open My Account',
+        ctaUrl: `${getAppBaseUrl()}/orders`,
       }),
     }),
     'sendLoginAlertEmail'
@@ -277,7 +580,7 @@ export function sendPasswordResetEmail(params: {
   name?: string | null;
   token: string;
 }): void {
-  const resetUrl = `${env.APP_URL}/login?resetToken=${encodeURIComponent(params.token)}`;
+  const resetUrl = `${getAppBaseUrl()}/login?resetToken=${encodeURIComponent(params.token)}`;
   fireAndForget(
     sendEmail({
       to: params.to,
@@ -285,15 +588,20 @@ export function sendPasswordResetEmail(params: {
       html: renderEmailShell({
         preheader: 'Reset link valid for 15 minutes.',
         badge: 'Password Reset',
+        tone: 'brand',
         title: 'Reset your password',
         greeting: `Hi ${params.name || 'there'},`,
         bodyHtml: `
-          <p style="margin:0 0 12px;">Click the button below to choose a new password. This link expires in <strong>15 minutes</strong>.</p>
-          <p style="margin:0;font-size:12px;color:#64748b;">Token: <code style="background:#f1f5f9;padding:2px 6px;border-radius:6px;">${escapeHtml(params.token.slice(0, 16))}…</code></p>
+          <p style="margin:0;">We received a request to reset the password for your <strong>${escapeHtml(env.APP_NAME)}</strong> account. Click the button below to choose a new password.</p>
+          ${renderInfoCard([
+            { label: 'Link validity', value: '15 minutes', valueColor: '#c2410c' },
+            { label: 'Account email', value: params.to, bold: false },
+          ])}
         `,
         ctaLabel: 'Reset Password',
         ctaUrl: resetUrl,
-        footerNote: 'If you did not request a password reset, you can safely ignore this email.',
+        showCtaLinkFallback: true,
+        footerNote: `If you did not request a password reset, you can safely ignore this email — your password will remain unchanged.`,
       }),
     }),
     'sendPasswordResetEmail'
@@ -305,6 +613,11 @@ export function sendPasswordChangedEmail(params: {
   name?: string | null;
 }): void {
   if (!params.to) return;
+  const timestamp = new Date().toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
   fireAndForget(
     sendEmail({
       to: params.to,
@@ -312,9 +625,17 @@ export function sendPasswordChangedEmail(params: {
       html: renderEmailShell({
         preheader: 'Your password has been updated.',
         badge: 'Security Update',
+        tone: 'info',
         title: 'Password updated',
         greeting: `Hi ${params.name || 'there'},`,
-        bodyHtml: `<p style="margin:0;">Your ${escapeHtml(env.APP_NAME)} password has been successfully updated. If you did not make this change, contact support immediately.</p>`,
+        bodyHtml: `
+          <p style="margin:0;">Your <strong>${escapeHtml(env.APP_NAME)}</strong> password was successfully updated.</p>
+          ${renderInfoCard([
+            { label: 'Updated at (IST)', value: timestamp },
+            { label: 'Support', value: env.SUPPORT_EMAIL },
+          ])}
+          <p style="margin:14px 0 0;font-size:13px;color:#64748b;">If you did not make this change, contact us immediately at ${escapeHtml(env.SUPPORT_EMAIL)}.</p>
+        `,
       }),
     }),
     'sendPasswordChangedEmail'
@@ -336,11 +657,18 @@ export function sendShopApplicationReceivedEmail(params: {
       html: renderEmailShell({
         preheader: `${params.shopName} is under review.`,
         badge: 'Shop Verification',
+        tone: 'info',
         title: 'Application submitted!',
         greeting: `Hi ${params.ownerName || 'Seller'},`,
-        bodyHtml: `<p style="margin:0;">We&apos;ve received your onboarding application for <strong>${escapeHtml(params.shopName)}</strong>. Our admin team is reviewing your documents and will notify you by email once approved.</p>`,
+        bodyHtml: `
+          <p style="margin:0;">We&apos;ve received your onboarding application for <strong>${escapeHtml(params.shopName)}</strong>. Our team is reviewing your documents and will email you as soon as your shop is verified.</p>
+          ${renderInfoCard([
+            { label: 'Shop Name', value: params.shopName },
+            { label: 'Status', value: 'Under Review', valueColor: '#c2410c' },
+          ])}
+        `,
         ctaLabel: 'Check Verification Status',
-        ctaUrl: `${env.APP_URL}/seller/verification`,
+        ctaUrl: `${getAppBaseUrl()}/seller/verification`,
       }),
     }),
     'sendShopApplicationReceivedEmail'
@@ -362,19 +690,20 @@ export function sendAdminNewShopAlertEmail(params: {
       html: renderEmailShell({
         preheader: `${params.shopName} submitted a seller application.`,
         badge: 'Action Required',
+        tone: 'warning',
         title: 'New shop approval request',
         greeting: 'Hi Admin,',
         bodyHtml: `
-          <p style="margin:0 0 12px;">A new seller shop has submitted verification documents and is waiting for approval:</p>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;font-size:13px;">
-            <tr><td style="color:#64748b;padding:4px 0;">Shop</td><td align="right" style="font-weight:700;">${escapeHtml(params.shopName)}</td></tr>
-            <tr><td style="color:#64748b;padding:4px 0;">Owner</td><td align="right" style="font-weight:700;">${escapeHtml(params.ownerName || '—')}</td></tr>
-            <tr><td style="color:#64748b;padding:4px 0;">Email</td><td align="right" style="font-weight:700;">${escapeHtml(params.ownerEmail || '—')}</td></tr>
-            <tr><td style="color:#64748b;padding:4px 0;">City</td><td align="right" style="font-weight:700;">${escapeHtml(params.city || '—')}</td></tr>
-          </table>
+          <p style="margin:0;">A new seller shop has submitted verification documents and is waiting for review:</p>
+          ${renderInfoCard([
+            { label: 'Shop', value: params.shopName },
+            { label: 'Owner', value: params.ownerName || '—' },
+            { label: 'Email', value: params.ownerEmail || '—', bold: false },
+            { label: 'City', value: params.city || '—' },
+          ])}
         `,
         ctaLabel: 'Review Applications',
-        ctaUrl: `${env.APP_URL}/admin/approvals`,
+        ctaUrl: `${getAppBaseUrl()}/admin/approvals`,
       }),
     }),
     'sendAdminNewShopAlertEmail'
@@ -388,30 +717,34 @@ export function sendShopStatusEmail(params: {
   status: 'approved' | 'rejected' | 'suspended';
 }): void {
   if (!params.to) return;
+  const siteUrl = getAppBaseUrl();
   const copy = {
     approved: {
       subject: `Congratulations! ${params.shopName} is now live on ${env.APP_NAME}`,
       badge: 'Shop Approved',
-      title: 'Your shop is approved!',
-      body: `Great news! <strong>${escapeHtml(params.shopName)}</strong> has been verified and is now live on ${escapeHtml(env.APP_NAME)}. You can now add products and start accepting local orders.`,
+      tone: 'success' as EmailTone,
+      title: 'Your shop is live!',
+      body: `Great news! <strong>${escapeHtml(params.shopName)}</strong> has been verified and is now live on ${escapeHtml(env.APP_NAME)}. You can start adding products and accepting orders from nearby shoppers.`,
       ctaLabel: 'Open Seller Dashboard',
-      ctaUrl: `${env.APP_URL}/seller/products`,
+      ctaUrl: `${siteUrl}/seller/products`,
     },
     rejected: {
       subject: `Update regarding ${params.shopName}'s application`,
       badge: 'Application Rejected',
+      tone: 'danger' as EmailTone,
       title: 'Shop application not approved',
-      body: `We reviewed your application for <strong>${escapeHtml(params.shopName)}</strong> and couldn&apos;t approve it at this time. Please check your documents and contact support for details.`,
+      body: `We reviewed your application for <strong>${escapeHtml(params.shopName)}</strong> and couldn&apos;t approve it at this time. Please review your documents or reply to ${escapeHtml(env.SUPPORT_EMAIL)} for assistance.`,
       ctaLabel: 'View Verification',
-      ctaUrl: `${env.APP_URL}/seller/verification`,
+      ctaUrl: `${siteUrl}/seller/verification`,
     },
     suspended: {
       subject: `Important: ${params.shopName} has been suspended`,
       badge: 'Shop Suspended',
+      tone: 'danger' as EmailTone,
       title: 'Your shop has been suspended',
-      body: `<strong>${escapeHtml(params.shopName)}</strong> has been temporarily suspended by the ${escapeHtml(env.APP_NAME)} moderation team. Please contact support to resolve this issue.`,
+      body: `<strong>${escapeHtml(params.shopName)}</strong> has been temporarily suspended by the ${escapeHtml(env.APP_NAME)} moderation team. Please contact ${escapeHtml(env.SUPPORT_EMAIL)} to resolve this issue.`,
       ctaLabel: 'Open Settings',
-      ctaUrl: `${env.APP_URL}/seller/settings`,
+      ctaUrl: `${siteUrl}/seller/settings`,
     },
   }[params.status];
 
@@ -422,6 +755,7 @@ export function sendShopStatusEmail(params: {
       html: renderEmailShell({
         preheader: copy.title,
         badge: copy.badge,
+        tone: copy.tone,
         title: copy.title,
         greeting: `Hi ${params.ownerName || 'Seller'},`,
         bodyHtml: `<p style="margin:0;">${copy.body}</p>`,
@@ -448,15 +782,6 @@ export function sendOrderPlacedBuyerEmail(params: {
 }): void {
   if (!params.to) return;
   const shortId = `#${params.orderId.slice(0, 8).toUpperCase()}`;
-  const rows = params.items
-    .map(
-      (i) =>
-        `<tr>
-           <td style="padding:8px 0;border-bottom:1px solid #f1f5f9;">${escapeHtml(i.name)} × ${i.quantity}</td>
-           <td align="right" style="padding:8px 0;border-bottom:1px solid #f1f5f9;font-weight:700;">${escapeHtml(formatInr(Number(i.price) * i.quantity))}</td>
-         </tr>`
-    )
-    .join('');
 
   fireAndForget(
     sendEmail({
@@ -464,21 +789,23 @@ export function sendOrderPlacedBuyerEmail(params: {
       subject: `Order confirmed: ${shortId} (${formatInr(params.total)})`,
       html: renderEmailShell({
         preheader: `Thanks for your order ${shortId}.`,
-        badge: 'Order Placed',
+        badge: 'Order Confirmed',
+        tone: 'success',
         title: `Order ${shortId} confirmed`,
         greeting: `Hi ${params.buyerName || 'Customer'},`,
         bodyHtml: `
-          <p style="margin:0 0 12px;">Your order has been placed and sent to the store(s) for confirmation.</p>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;">
-            ${rows}
-            <tr><td style="padding:8px 0 4px;color:#64748b;">Subtotal</td><td align="right" style="padding:8px 0 4px;">${escapeHtml(formatInr(params.subtotal))}</td></tr>
-            ${params.discount > 0 ? `<tr><td style="padding:2px 0;color:#059669;">Discount</td><td align="right" style="padding:2px 0;color:#059669;">-${escapeHtml(formatInr(params.discount))}</td></tr>` : ''}
-            <tr><td style="padding:2px 0;color:#64748b;">Delivery</td><td align="right" style="padding:2px 0;">${params.deliveryCharge === 0 ? 'FREE' : escapeHtml(formatInr(params.deliveryCharge))}</td></tr>
-            <tr><td style="padding:10px 0 0;border-top:1px solid #e2e8f0;font-weight:800;">Total (${escapeHtml(params.paymentMethod.toUpperCase())})</td><td align="right" style="padding:10px 0 0;border-top:1px solid #e2e8f0;font-weight:800;color:#059669;font-size:15px;">${escapeHtml(formatInr(params.total))}</td></tr>
-          </table>
+          <p style="margin:0;">Thank you for shopping with <strong>${escapeHtml(env.APP_NAME)}</strong>! Your order has been received and sent to the store(s) for confirmation.</p>
+          ${renderOrderItemsTable({
+            items: params.items,
+            subtotal: params.subtotal,
+            discount: params.discount,
+            deliveryCharge: params.deliveryCharge,
+            totalLabel: `Total (${params.paymentMethod.toUpperCase()})`,
+            totalValue: params.total,
+          })}
         `,
         ctaLabel: 'Track Order',
-        ctaUrl: `${env.APP_URL}/order-tracking?id=${encodeURIComponent(params.orderId)}`,
+        ctaUrl: `${getAppBaseUrl()}/order-tracking?id=${encodeURIComponent(params.orderId)}`,
       }),
     }),
     'sendOrderPlacedBuyerEmail'
@@ -499,40 +826,34 @@ export function sendOrderPlacedSellerEmail(params: {
 }): void {
   if (!params.to) return;
   const shortId = `#${params.orderId.slice(0, 8).toUpperCase()}`;
-  const rows = params.items
-    .map(
-      (i) =>
-        `<tr>
-           <td style="padding:7px 0;border-bottom:1px solid #f1f5f9;">${escapeHtml(i.name)} × ${i.quantity}</td>
-           <td align="right" style="padding:7px 0;border-bottom:1px solid #f1f5f9;font-weight:700;">${escapeHtml(formatInr(Number(i.price) * i.quantity))}</td>
-         </tr>`
-    )
-    .join('');
+  const details = [
+    { label: 'Customer', value: params.buyerName || 'Customer' },
+    { label: 'Phone', value: params.buyerPhone || '—' },
+    { label: 'Payment', value: params.paymentMethod.toUpperCase() },
+    ...(params.address ? [{ label: 'Delivery Address', value: params.address, bold: false }] : []),
+  ];
 
   fireAndForget(
     sendEmail({
       to: params.to,
-      subject: `🛒 New Order ${shortId} for ${params.shopName} (${formatInr(params.shopSubtotal)})`,
+      subject: `New Order ${shortId} for ${params.shopName} (${formatInr(params.shopSubtotal)})`,
       html: renderEmailShell({
         preheader: `You received a new order worth ${formatInr(params.shopSubtotal)}!`,
         badge: 'New Order Received',
+        tone: 'warning',
         title: `New order ${shortId}`,
         greeting: `Hi ${params.sellerName || 'Seller'},`,
         bodyHtml: `
-          <p style="margin:0 0 12px;"><strong>${escapeHtml(params.shopName)}</strong> just received a new order! Please review and accept it promptly.</p>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;font-size:13px;margin-bottom:14px;">
-            <tr><td style="color:#64748b;padding:3px 0;">Customer</td><td align="right" style="font-weight:700;">${escapeHtml(params.buyerName || 'Customer')}</td></tr>
-            <tr><td style="color:#64748b;padding:3px 0;">Phone</td><td align="right" style="font-weight:700;">${escapeHtml(params.buyerPhone || '—')}</td></tr>
-            <tr><td style="color:#64748b;padding:3px 0;">Payment</td><td align="right" style="font-weight:700;">${escapeHtml(params.paymentMethod.toUpperCase())}</td></tr>
-            ${params.address ? `<tr><td style="color:#64748b;padding:3px 0;">Address</td><td align="right" style="font-weight:600;">${escapeHtml(params.address)}</td></tr>` : ''}
-          </table>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;">
-            ${rows}
-            <tr><td style="padding:10px 0 0;font-weight:800;">Order Subtotal</td><td align="right" style="padding:10px 0 0;font-weight:800;color:#059669;font-size:15px;">${escapeHtml(formatInr(params.shopSubtotal))}</td></tr>
-          </table>
+          <p style="margin:0;"><strong>${escapeHtml(params.shopName)}</strong> just received a new order. Please review and confirm it promptly.</p>
+          ${renderInfoCard(details)}
+          ${renderOrderItemsTable({
+            items: params.items,
+            totalLabel: 'Order Subtotal',
+            totalValue: params.shopSubtotal,
+          })}
         `,
         ctaLabel: 'Open Seller Orders',
-        ctaUrl: `${env.APP_URL}/seller/orders`,
+        ctaUrl: `${getAppBaseUrl()}/seller/orders`,
       }),
     }),
     'sendOrderPlacedSellerEmail'
@@ -549,6 +870,7 @@ export function sendOrderStatusBuyerEmail(params: {
   if (!params.to) return;
   const shortId = `#${params.orderId.slice(0, 8).toUpperCase()}`;
   const label = params.status.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+  const isCancelled = params.status.toLowerCase().includes('cancel');
 
   fireAndForget(
     sendEmail({
@@ -556,12 +878,20 @@ export function sendOrderStatusBuyerEmail(params: {
       subject: `Order ${shortId} is now ${label}`,
       html: renderEmailShell({
         preheader: `Update from ${params.shopName}: ${label}.`,
-        badge: 'Order Update',
+        badge: isCancelled ? 'Order Cancelled' : 'Order Update',
+        tone: isCancelled ? 'danger' : 'success',
         title: `Order ${shortId}: ${label}`,
         greeting: `Hi ${params.buyerName || 'Customer'},`,
-        bodyHtml: `<p style="margin:0;"><strong>${escapeHtml(params.shopName)}</strong> updated your order <strong>${escapeHtml(shortId)}</strong> status to <strong>${escapeHtml(label)}</strong>.</p>`,
+        bodyHtml: `
+          <p style="margin:0;"><strong>${escapeHtml(params.shopName)}</strong> updated your order status.</p>
+          ${renderInfoCard([
+            { label: 'Order ID', value: shortId },
+            { label: 'Store', value: params.shopName },
+            { label: 'Current Status', value: label, valueColor: isCancelled ? '#be123c' : '#047857' },
+          ])}
+        `,
         ctaLabel: 'Track Order',
-        ctaUrl: `${env.APP_URL}/order-tracking?id=${encodeURIComponent(params.orderId)}`,
+        ctaUrl: `${getAppBaseUrl()}/order-tracking?id=${encodeURIComponent(params.orderId)}`,
       }),
     }),
     'sendOrderStatusBuyerEmail'
@@ -584,11 +914,19 @@ export function sendOrderCancelledSellerEmail(params: {
       html: renderEmailShell({
         preheader: `${params.buyerName || 'Customer'} cancelled order ${shortId}.`,
         badge: 'Order Cancelled',
+        tone: 'danger',
         title: `Order ${shortId} cancelled`,
         greeting: `Hi ${params.sellerName || 'Seller'},`,
-        bodyHtml: `<p style="margin:0;">Order <strong>${escapeHtml(shortId)}</strong> placed at <strong>${escapeHtml(params.shopName)}</strong> was cancelled by ${escapeHtml(params.buyerName || 'the customer')}.</p>`,
+        bodyHtml: `
+          <p style="margin:0;">An order placed at <strong>${escapeHtml(params.shopName)}</strong> was cancelled by the customer.</p>
+          ${renderInfoCard([
+            { label: 'Order ID', value: shortId },
+            { label: 'Customer', value: params.buyerName || 'Customer' },
+            { label: 'Status', value: 'Cancelled', valueColor: '#be123c' },
+          ])}
+        `,
         ctaLabel: 'View Seller Orders',
-        ctaUrl: `${env.APP_URL}/seller/orders`,
+        ctaUrl: `${getAppBaseUrl()}/seller/orders`,
       }),
     }),
     'sendOrderCancelledSellerEmail'
@@ -606,9 +944,24 @@ export function sendProductModerationEmail(params: {
 }): void {
   if (!params.to) return;
   const copy = {
-    approve: `Your product <strong>${escapeHtml(params.productName)}</strong> is approved and active on ${escapeHtml(env.APP_NAME)}.`,
-    flag: `Your product <strong>${escapeHtml(params.productName)}</strong> has been flagged for review by our moderation team.`,
-    remove: `Your product <strong>${escapeHtml(params.productName)}</strong> has been removed from public listings by our moderation team.`,
+    approve: {
+      tone: 'success' as EmailTone,
+      badge: 'Product Approved',
+      title: 'Product is now live',
+      body: `Your product <strong>${escapeHtml(params.productName)}</strong> has been approved and is active on ${escapeHtml(env.APP_NAME)}.`,
+    },
+    flag: {
+      tone: 'warning' as EmailTone,
+      badge: 'Review Needed',
+      title: 'Product flagged for review',
+      body: `Your product <strong>${escapeHtml(params.productName)}</strong> has been flagged for review by our moderation team.`,
+    },
+    remove: {
+      tone: 'danger' as EmailTone,
+      badge: 'Product Removed',
+      title: 'Product removed from listings',
+      body: `Your product <strong>${escapeHtml(params.productName)}</strong> has been removed from public listings by our moderation team.`,
+    },
   }[params.action];
 
   fireAndForget(
@@ -617,12 +970,19 @@ export function sendProductModerationEmail(params: {
       subject: `Product moderation update: ${params.productName}`,
       html: renderEmailShell({
         preheader: `Moderation update for ${params.productName}.`,
-        badge: 'Moderation',
-        title: `Product update: ${params.action}`,
+        badge: copy.badge,
+        tone: copy.tone,
+        title: copy.title,
         greeting: `Hi ${params.sellerName || 'Seller'},`,
-        bodyHtml: `<p style="margin:0;">${copy} (${escapeHtml(params.shopName)})</p>`,
+        bodyHtml: `
+          <p style="margin:0;">${copy.body}</p>
+          ${renderInfoCard([
+            { label: 'Product', value: params.productName },
+            { label: 'Shop', value: params.shopName },
+          ])}
+        `,
         ctaLabel: 'Manage Products',
-        ctaUrl: `${env.APP_URL}/seller/products`,
+        ctaUrl: `${getAppBaseUrl()}/seller/products`,
       }),
     }),
     'sendProductModerationEmail'
@@ -645,18 +1005,19 @@ export function sendPayoutProcessedEmail(params: {
       html: renderEmailShell({
         preheader: `Your payout of ${formatInr(params.net)} has been processed.`,
         badge: 'Payout Processed',
+        tone: 'success',
         title: 'Payout sent!',
         greeting: `Hi ${params.sellerName || 'Seller'},`,
         bodyHtml: `
-          <p style="margin:0 0 12px;">Your payout for <strong>${escapeHtml(params.shopName)}</strong> has been marked as processed.</p>
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;font-size:13px;">
-            <tr><td style="color:#64748b;padding:3px 0;">Gross Amount</td><td align="right" style="font-weight:700;">${escapeHtml(formatInr(params.amount))}</td></tr>
-            <tr><td style="color:#64748b;padding:3px 0;">Commission</td><td align="right" style="font-weight:700;color:#e11d48;">-${escapeHtml(formatInr(params.commission))}</td></tr>
-            <tr><td style="color:#0f172a;padding:6px 0 0;border-top:1px solid #e2e8f0;font-weight:800;">Net Payout</td><td align="right" style="padding:6px 0 0;border-top:1px solid #e2e8f0;font-weight:800;color:#059669;">${escapeHtml(formatInr(params.net))}</td></tr>
-          </table>
+          <p style="margin:0;">Your payout for <strong>${escapeHtml(params.shopName)}</strong> has been marked as processed.</p>
+          ${renderInfoCard([
+            { label: 'Gross Amount', value: formatInr(params.amount) },
+            { label: 'Platform Commission', value: `-${formatInr(params.commission)}`, valueColor: '#be123c' },
+            { label: 'Net Payout', value: formatInr(params.net), valueColor: '#047857' },
+          ])}
         `,
         ctaLabel: 'View Earnings',
-        ctaUrl: `${env.APP_URL}/seller/earnings`,
+        ctaUrl: `${getAppBaseUrl()}/seller/earnings`,
       }),
     }),
     'sendPayoutProcessedEmail'

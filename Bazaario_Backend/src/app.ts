@@ -7,7 +7,7 @@ import morgan from 'morgan';
 
 import { env } from './config/env';
 import { logger } from './config/logger';
-import { errorHandler } from './middleware/errorHandler';
+import { AppError, errorHandler } from './middleware/errorHandler';
 import { apiLimiter } from './middleware/rateLimiter';
 
 // Route imports
@@ -35,14 +35,15 @@ export function createApp(): Application {
   app.set('trust proxy', 1);
 
   // ── CORS ──────────────────────────────────────────────────────────────────────
-  const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim());
+  const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, '');
+  const allowedOrigins = env.CORS_ORIGIN.split(',').map(normalizeOrigin).filter(Boolean);
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin)) {
+        if (!origin || allowedOrigins.includes(normalizeOrigin(origin))) {
           callback(null, true);
         } else {
-          callback(new Error(`CORS: origin ${origin} not allowed`));
+          callback(new AppError(403, 'CORS_FORBIDDEN', `CORS: origin ${origin} not allowed`));
         }
       },
       credentials: true,

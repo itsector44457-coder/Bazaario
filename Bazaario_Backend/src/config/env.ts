@@ -10,6 +10,7 @@ const envSchema = z.object({
   APP_NAME: z.string().default('Bazaario'),
   APP_DOMAIN: z.string().default('bazaario.online'),
   APP_URL: z.string().default('http://localhost:3000'),
+  APP_LOGO_URL: z.string().optional(),
   SUPPORT_EMAIL: z.string().default('connect@bazaario.online'),
 
   DATABASE_URL: z.string(),
