@@ -68,6 +68,15 @@ export interface CouponOffer {
   max_discount?: number | null;
 }
 
+export interface ShopVerificationDocument {
+  id?: string;
+  doc_type: 'shop_front' | 'pan_card' | 'aadhaar_card' | 'bank_proof' | string;
+  file_url: string | null;
+  status: string;
+  created_at?: string;
+  preview_unavailable?: boolean;
+}
+
 export interface Shop {
   id: string;
   owner_id?: string;
@@ -95,7 +104,15 @@ export interface Shop {
   owner_name?: string;
   owner_email?: string;
   owner_phone?: string;
+  owner_avatar?: string;
+  owner_is_active?: boolean;
+  owner_created_at?: string;
   products_count?: number;
+  total_products_count?: number;
+  orders_count?: number;
+  total_revenue?: number;
+  docs_count?: number;
+  verified_docs_count?: number;
   offers?: CouponOffer[];
   gstin?: string;
   pan_number?: string;
@@ -103,12 +120,84 @@ export interface Shop {
   bank_account?: string;
   bank_name?: string;
   ifsc_code?: string;
-  verification_documents?: {
-    doc_type: 'shop_front' | 'pan_card' | 'aadhaar_card' | 'bank_proof';
-    file_url: string | null;
-    status: string;
-  }[];
+  verification_documents?: ShopVerificationDocument[];
   created_at: string;
+}
+
+export interface AdminShopDetail {
+  shop: Shop;
+  verification_documents: ShopVerificationDocument[];
+  stats: {
+    total_products: number;
+    active_products: number;
+    flagged_products: number;
+    total_orders: number;
+    delivered_orders: number;
+    cancelled_orders: number;
+    gross_revenue: number;
+    total_commission: number;
+    net_earnings: number;
+    pending_payout: number;
+    settled_payout: number;
+    reviews_count: number;
+    avg_rating: number;
+    docs_count: number;
+    verified_docs_count: number;
+  };
+  products: {
+    id: string;
+    name: string;
+    price: number;
+    original_price?: number | null;
+    stock_count: number;
+    in_stock: boolean;
+    status?: string;
+    is_active: boolean;
+    is_flagged?: boolean;
+    images: string[];
+    sku?: string;
+    rating?: number;
+    reviews_count?: number;
+    category_name?: string;
+    created_at: string;
+  }[];
+  recent_orders: {
+    id: string;
+    status: string;
+    payment_status: string;
+    payment_method: string;
+    created_at: string;
+    shopper_name?: string;
+    shopper_phone?: string;
+    shopper_email?: string;
+    shop_subtotal: number;
+    item_count: number;
+    items: {
+      id: string;
+      name: string;
+      price: number;
+      quantity: number;
+      image_url?: string;
+    }[];
+  }[];
+  payouts: {
+    id: string;
+    amount: number;
+    commission: number;
+    net: number;
+    status: string;
+    processed_at?: string | null;
+    created_at: string;
+  }[];
+  reviews: {
+    id: string;
+    rating: number;
+    comment?: string;
+    created_at: string;
+    user_name?: string;
+    user_avatar?: string;
+    product_name?: string;
+  }[];
 }
 
 export interface ProductVariant {

@@ -11,6 +11,21 @@ export async function getShops(req: Request, res: Response, next: NextFunction):
   try { const { shops, meta } = await adminService.getAllShops(req.query); success(res, shops, meta); } catch (err) { next(err); }
 }
 
+export async function getShopDetail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.getShopDetail(req.params.id)); } catch (err) { next(err); }
+}
+
+export async function updateShopDocumentStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const doc = await adminService.updateShopDocumentStatus(
+      req.params.id,
+      req.params.docId,
+      String(req.body.status ?? '')
+    );
+    success(res, doc);
+  } catch (err) { next(err); }
+}
+
 export async function approveShop(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { await adminService.approveShop(req.params.id); success(res, { approved: true }); } catch (err) { next(err); }
 }

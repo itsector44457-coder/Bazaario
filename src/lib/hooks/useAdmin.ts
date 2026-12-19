@@ -27,6 +27,36 @@ export function useAdminShops(params?: { status?: string; q?: string; page?: num
   });
 }
 
+export function useAdminShopDetail(shopId?: string) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'shop-detail', shopId],
+    queryFn: () => adminApi.getAdminShopDetail(shopId!),
+    enabled: isAuthenticated && Boolean(shopId),
+    staleTime: 10 * 1000,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useUpdateAdminShopDocumentStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      shopId,
+      docId,
+      status,
+    }: {
+      shopId: string;
+      docId: string;
+      status: 'approved' | 'rejected' | 'pending';
+    }) => adminApi.updateAdminShopDocumentStatus(shopId, docId, status),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+    },
+  });
+}
+
 export function useAdminShopAction() {
   const qc = useQueryClient();
   return useMutation({
@@ -35,8 +65,9 @@ export function useAdminShopAction() {
       if (action === 'reject') return adminApi.rejectShop(shopId);
       return adminApi.suspendShop(shopId);
     },
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
       qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
       qc.invalidateQueries({ queryKey: ['shops'] });
     },
@@ -178,8 +209,9 @@ export function useUpdateAdminCommission() {
   return useMutation({
     mutationFn: ({ shopId, rate }: { shopId: string; rate: number }) =>
       adminApi.updateAdminCommission(shopId, rate),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
       qc.invalidateQueries({ queryKey: ['admin', 'commission'] });
       qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
     },

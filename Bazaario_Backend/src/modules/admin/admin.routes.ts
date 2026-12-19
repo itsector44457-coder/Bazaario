@@ -7,6 +7,8 @@ router.use(verifyToken('admin'));
 
 router.get('/dashboard', adminController.getDashboard);
 router.get('/shops', adminController.getShops);
+router.get('/shops/:id', adminController.getShopDetail);
+router.patch('/shops/:id/documents/:docId', adminController.updateShopDocumentStatus);
 router.post('/shops/:id/approve', adminController.approveShop);
 router.post('/shops/:id/reject', adminController.rejectShop);
 router.post('/shops/:id/suspend', adminController.suspendShop);

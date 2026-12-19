@@ -72,6 +72,41 @@ export async function getDashboard() {
   return stats;
 }
 
+interface RawVerificationDocument {
+  id: string;
+  doc_type: string;
+  file_url: string;
+  status: string;
+  created_at?: string;
+  cloudinary_public_id?: string | null;
+}
+
+function serializeVerificationDocuments(documents: RawVerificationDocument[] | null | undefined) {
+  return (documents ?? []).map((document) => {
+    const { cloudinary_public_id: publicId, ...safeDocument } = document;
+    if (publicId) {
+      try {
+        return {
+          ...safeDocument,
+          file_url: createSignedPrivateImageUrl(publicId),
+          preview_unavailable: false,
+        };
+      } catch {
+        return {
+          ...safeDocument,
+          file_url: null,
+          preview_unavailable: true,
+        };
+      }
+    }
+    return {
+      ...safeDocument,
+      file_url: document.doc_type === 'shop_front' ? document.file_url : null,
+      preview_unavailable: document.doc_type !== 'shop_front',
+    };
+  });
+}
+
 export async function getAllShops(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
   const { status, q } = query;
@@ -85,7 +120,7 @@ export async function getAllShops(query: Request['query']) {
     values.push(status);
   }
   if (q && String(q).trim()) {
-    conditions.push(`(s.name ILIKE $${idx} OR u.name ILIKE $${idx} OR COALESCE(s.city, '') ILIKE $${idx})`);
+    conditions.push(`(s.name ILIKE $${idx} OR u.name ILIKE $${idx} OR COALESCE(s.city, '') ILIKE $${idx} OR COALESCE(u.email, '') ILIKE $${idx} OR COALESCE(s.gstin, '') ILIKE $${idx} OR COALESCE(s.pan_number, '') ILIKE $${idx})`);
     values.push(`%${String(q).trim()}%`);
     idx++;
   }
@@ -95,16 +130,23 @@ export async function getAllShops(query: Request['query']) {
   const [data, count] = await Promise.all([
     db.query(
       `SELECT s.*, u.name as owner_name, u.email as owner_email, u.phone as owner_phone,
-         c.name as category_name,
+         u.avatar_url as owner_avatar, u.is_active as owner_is_active, u.created_at as owner_created_at,
+         c.name as category_name, c.slug as category_slug,
          COALESCE(
            (SELECT json_agg(json_build_object(
-              'doc_type', d.doc_type, 'file_url', d.file_url, 'status', d.status,
-              'cloudinary_public_id', d.cloudinary_public_id
-            ) ORDER BY d.created_at)
+              'id', d.id, 'doc_type', d.doc_type, 'file_url', d.file_url, 'status', d.status,
+              'created_at', d.created_at,
+              'cloudinary_public_id', COALESCE(NULLIF(d.cloudinary_public_id, ''), NULLIF(d.public_id, ''))
+            ) ORDER BY d.created_at ASC)
             FROM kyc_documents d WHERE d.shop_id = s.id),
            '[]'::json
          ) as verification_documents,
-         (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id AND p.is_active = true) as products_count
+         (SELECT COUNT(*)::int FROM kyc_documents d WHERE d.shop_id = s.id) as docs_count,
+         (SELECT COUNT(*)::int FROM kyc_documents d WHERE d.shop_id = s.id AND d.status = 'approved') as verified_docs_count,
+         (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id AND p.is_active = true) as products_count,
+         (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id) as total_products_count,
+         (SELECT COUNT(DISTINCT oi.order_id)::int FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.shop_id = s.id) as orders_count,
+         (SELECT COALESCE(SUM(oi.price * oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.shop_id = s.id AND o.status != 'cancelled') as total_revenue
        FROM shops s
        JOIN users u ON u.id = s.owner_id
        LEFT JOIN categories c ON c.id = s.category_id
@@ -116,26 +158,193 @@ export async function getAllShops(query: Request['query']) {
   ]);
   const shops = data.rows.map((shop) => ({
     ...shop,
-    verification_documents: shop.verification_documents.map(
-      (document: {
-        doc_type: string;
-        file_url: string;
-        status: string;
-        cloudinary_public_id?: string | null;
-      }) => {
-        const { cloudinary_public_id: publicId, ...safeDocument } = document;
-        return {
-          ...safeDocument,
-          file_url: publicId
-            ? createSignedPrivateImageUrl(publicId)
-            : document.doc_type === 'shop_front'
-              ? document.file_url
-              : null,
-        };
-      }
+    verification_documents: serializeVerificationDocuments(
+      shop.verification_documents as RawVerificationDocument[]
     ),
   }));
   return { shops, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
+}
+
+export async function getShopDetail(shopId: string) {
+  const shopRes = await db.query(
+    `SELECT s.*, u.name as owner_name, u.email as owner_email, u.phone as owner_phone,
+       u.avatar_url as owner_avatar, u.is_active as owner_is_active, u.created_at as owner_created_at,
+       c.name as category_name, c.slug as category_slug
+     FROM shops s
+     JOIN users u ON u.id = s.owner_id
+     LEFT JOIN categories c ON c.id = s.category_id
+     WHERE s.id = $1`,
+    [shopId]
+  );
+  if (!shopRes.rowCount) throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
+  const shopRow = shopRes.rows[0];
+
+  const [docsRes, statsRes, payoutStatsRes, productsRes, ordersRes, payoutsRes, reviewsRes] = await Promise.all([
+    db.query(
+      `SELECT id, doc_type, file_url, status, created_at,
+         COALESCE(NULLIF(cloudinary_public_id, ''), NULLIF(public_id, '')) as cloudinary_public_id
+       FROM kyc_documents
+       WHERE shop_id = $1
+       ORDER BY created_at ASC`,
+      [shopId]
+    ),
+    db.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = $1) as total_products,
+         (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = $1 AND p.is_active = true) as active_products,
+         (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = $1 AND p.is_flagged = true) as flagged_products,
+         (SELECT COUNT(DISTINCT oi.order_id)::int FROM order_items oi WHERE oi.shop_id = $1) as total_orders,
+         (SELECT COUNT(DISTINCT oi.order_id)::int FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.shop_id = $1 AND o.status = 'delivered') as delivered_orders,
+         (SELECT COUNT(DISTINCT oi.order_id)::int FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.shop_id = $1 AND o.status = 'cancelled') as cancelled_orders,
+         (SELECT COALESCE(SUM(oi.price * oi.quantity), 0) FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE oi.shop_id = $1 AND o.status != 'cancelled') as gross_revenue,
+         (SELECT COUNT(*)::int FROM reviews r WHERE r.shop_id = $1) as reviews_count,
+         (SELECT COALESCE(AVG(r.rating), 0) FROM reviews r WHERE r.shop_id = $1) as avg_rating`,
+      [shopId]
+    ),
+    db.query(
+      `SELECT
+         COALESCE(SUM(net) FILTER (WHERE status = 'pending'), 0) as pending_payout,
+         COALESCE(SUM(net) FILTER (WHERE status = 'processed'), 0) as settled_payout
+       FROM payouts WHERE shop_id = $1`,
+      [shopId]
+    ),
+    db.query(
+      `SELECT p.id, p.name, p.price, p.original_price, p.stock_count, p.in_stock, p.status,
+         p.is_active, p.is_flagged, p.images, p.sku, p.rating, p.reviews_count, p.created_at,
+         c.name as category_name
+       FROM products p
+       LEFT JOIN categories c ON c.id = p.category_id
+       WHERE p.shop_id = $1
+       ORDER BY p.is_flagged DESC, p.created_at DESC
+       LIMIT 50`,
+      [shopId]
+    ),
+    db.query(
+      `SELECT o.id, o.status, o.payment_status, o.payment_method, o.created_at,
+         u.name as shopper_name, u.phone as shopper_phone, u.email as shopper_email,
+         COALESCE(SUM(oi.price * oi.quantity), 0) as shop_subtotal,
+         SUM(oi.quantity)::int as item_count,
+         json_agg(json_build_object(
+           'id', oi.id, 'name', oi.name, 'price', oi.price, 'quantity', oi.quantity, 'image_url', oi.image_url
+         ) ORDER BY oi.created_at ASC) as items
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       JOIN users u ON u.id = o.shopper_id
+       WHERE oi.shop_id = $1
+       GROUP BY o.id, u.name, u.phone, u.email
+       ORDER BY o.created_at DESC
+       LIMIT 25`,
+      [shopId]
+    ),
+    db.query(
+      `SELECT id, amount, commission, net, status, processed_at, created_at
+       FROM payouts
+       WHERE shop_id = $1
+       ORDER BY created_at DESC
+       LIMIT 25`,
+      [shopId]
+    ),
+    db.query(
+      `SELECT r.id, r.rating, r.comment, r.created_at,
+         u.name as user_name, u.avatar_url as user_avatar,
+         p.name as product_name
+       FROM reviews r
+       JOIN users u ON u.id = r.user_id
+       LEFT JOIN products p ON p.id = r.product_id
+       WHERE r.shop_id = $1
+       ORDER BY r.created_at DESC
+       LIMIT 25`,
+      [shopId]
+    ),
+  ]);
+
+  const verification_documents = serializeVerificationDocuments(
+    docsRes.rows as RawVerificationDocument[]
+  );
+  const rawStats = statsRes.rows[0] as Record<string, string | number>;
+  const grossRevenue = Number(rawStats.gross_revenue ?? 0);
+  const commissionRate = Number(shopRow.commission_rate ?? 0);
+  const totalCommission = (grossRevenue * commissionRate) / 100;
+  const netEarnings = grossRevenue - totalCommission;
+  const payoutStats = payoutStatsRes.rows[0] as { pending_payout: number | string; settled_payout: number | string };
+
+  return {
+    shop: {
+      ...shopRow,
+      verification_documents,
+    },
+    verification_documents,
+    stats: {
+      total_products: Number(rawStats.total_products ?? 0),
+      active_products: Number(rawStats.active_products ?? 0),
+      flagged_products: Number(rawStats.flagged_products ?? 0),
+      total_orders: Number(rawStats.total_orders ?? 0),
+      delivered_orders: Number(rawStats.delivered_orders ?? 0),
+      cancelled_orders: Number(rawStats.cancelled_orders ?? 0),
+      gross_revenue: grossRevenue,
+      total_commission: totalCommission,
+      net_earnings: netEarnings,
+      pending_payout: Number(payoutStats.pending_payout ?? 0),
+      settled_payout: Number(payoutStats.settled_payout ?? 0),
+      reviews_count: Number(rawStats.reviews_count ?? 0),
+      avg_rating: Number(rawStats.avg_rating ?? 0),
+      docs_count: verification_documents.length,
+      verified_docs_count: verification_documents.filter((d) => d.status === 'approved').length,
+    },
+    products: productsRes.rows,
+    recent_orders: ordersRes.rows,
+    payouts: payoutsRes.rows,
+    reviews: reviewsRes.rows,
+  };
+}
+
+export async function updateShopDocumentStatus(
+  shopId: string,
+  docId: string,
+  status: string
+) {
+  const allowed = ['approved', 'rejected', 'pending'];
+  if (!allowed.includes(status)) {
+    throw new AppError(400, 'INVALID_DOCUMENT_STATUS', 'Status must be approved, rejected, or pending');
+  }
+
+  const res = await db.query(
+    `UPDATE kyc_documents
+     SET status = $1
+     WHERE id = $2 AND shop_id = $3
+     RETURNING id, shop_id, doc_type, file_url, status, created_at,
+       COALESCE(NULLIF(cloudinary_public_id, ''), NULLIF(public_id, '')) as cloudinary_public_id`,
+    [status, docId, shopId]
+  );
+  if (!res.rowCount) {
+    throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found for this shop');
+  }
+
+  await cacheDel(`shop:${shopId}`);
+
+  const doc = res.rows[0] as RawVerificationDocument;
+  fireAndForget(
+    (async () => {
+      const shopRes = await db.query('SELECT owner_id, name FROM shops WHERE id = $1', [shopId]);
+      const shop = shopRes.rows[0] as { owner_id: string; name: string } | undefined;
+      if (!shop) return;
+      const docLabel = doc.doc_type.replace(/_/g, ' ');
+      await createNotification({
+        userId: shop.owner_id,
+        type: 'kyc_document_reviewed',
+        payload: {
+          title: `Document ${status}: ${docLabel}`,
+          message: `Your ${docLabel} for ${shop.name} was marked as ${status}.`,
+          shopId,
+          docId,
+          href: '/seller/verification',
+        },
+      });
+    })(),
+    'updateShopDocumentStatus.notify'
+  );
+
+  return serializeVerificationDocuments([doc])[0];
 }
 
 async function notifyShopStatus(shopId: string, status: 'approved' | 'rejected' | 'suspended') {

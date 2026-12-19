@@ -2,11 +2,13 @@ import { apiFetch, apiFetchWithMeta, QueryParams } from './client';
 import type {
   AdminDashboard,
   AdminPayout,
+  AdminShopDetail,
   Category,
   Order,
   PaginationMeta,
   Product,
   Shop,
+  ShopVerificationDocument,
   User,
 } from './types';
 
@@ -24,6 +26,21 @@ export async function getAdminShops(params?: {
     params: params as QueryParams,
   });
   return { shops: Array.isArray(data) ? data : [], meta };
+}
+
+export async function getAdminShopDetail(shopId: string): Promise<AdminShopDetail> {
+  return apiFetch<AdminShopDetail>(`/admin/shops/${shopId}`);
+}
+
+export async function updateAdminShopDocumentStatus(
+  shopId: string,
+  docId: string,
+  status: 'approved' | 'rejected' | 'pending'
+): Promise<ShopVerificationDocument> {
+  return apiFetch<ShopVerificationDocument>(`/admin/shops/${shopId}/documents/${docId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
 }
 
 export async function approveShop(shopId: string): Promise<void> {
