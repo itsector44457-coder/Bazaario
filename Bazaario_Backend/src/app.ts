@@ -31,24 +31,38 @@ export function createApp(): Application {
   const app = express();
 
   // ── Security ──────────────────────────────────────────────────────────────────
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.set('trust proxy', 1);
 
   // ── CORS ──────────────────────────────────────────────────────────────────────
-  const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, '');
-  const allowedOrigins = env.CORS_ORIGIN.split(',').map(normalizeOrigin).filter(Boolean);
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(normalizeOrigin(origin))) {
-          callback(null, true);
-        } else {
-          callback(new AppError(403, 'CORS_FORBIDDEN', `CORS: origin ${origin} not allowed`));
-        }
-      },
-      credentials: true,
-    })
-  );
+  const normalizeOrigin = (value: string) => value.trim().replace(/\/+$/, '').toLowerCase();
+  const defaultAllowedOrigins = [
+    'https://www.bazaario.online',
+    'https://bazaario.online',
+    'http://localhost:3000',
+    'http://localhost:5173',
+  ];
+  const envAllowedOrigins = env.CORS_ORIGIN.split(',')
+    .map(normalizeOrigin)
+    .filter((o) => Boolean(o) && o !== '*');
+  const allowedOrigins = new Set([...defaultAllowedOrigins.map(normalizeOrigin), ...envAllowedOrigins]);
+
+  const corsOptions: cors.CorsOptions = {
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.has(normalizeOrigin(origin))) {
+        callback(null, true);
+      } else {
+        callback(new AppError(403, 'CORS_FORBIDDEN', `CORS: origin ${origin} not allowed`));
+      }
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    credentials: true,
+    optionsSuccessStatus: 204,
+  };
+
+  app.use(cors(corsOptions));
+  app.options('*', cors(corsOptions));
 
   // ── Body Parsers ──────────────────────────────────────────────────────────────
   // NOTE: /api/v1/payments/webhook uses raw body — must be registered BEFORE json()
