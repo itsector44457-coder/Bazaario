@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: "Rent Products Near You | Bazaario",
     description:
       "Affordable product rentals from local stores — electronics, furniture, cameras, and more.",
-    url: "https://bazaario.com/rental",
+    url: "https://bazaario.online/rental",
   },
 };
 

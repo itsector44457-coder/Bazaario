@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Login | Bazaario",
     description: "Sign in to your Bazaario account.",
-    url: "https://bazaario.com/login",
+    url: "https://bazaario.online/login",
   },
 };
 

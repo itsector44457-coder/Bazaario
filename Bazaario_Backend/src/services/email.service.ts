@@ -106,10 +106,10 @@ function renderEmailShell(params: {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:-0.3px;">
-                    ${appName}
+                    <a href="${escapeHtml(env.APP_URL)}" style="color:#ffffff;text-decoration:none;">${appName}</a>
                   </td>
                   <td align="right" style="color:#a7f3d0;font-size:12px;font-weight:600;">
-                    Hyperlocal Marketplace
+                    ${escapeHtml(env.APP_DOMAIN)}
                   </td>
                 </tr>
               </table>
@@ -135,7 +135,7 @@ function renderEmailShell(params: {
           </tr>
           <tr>
             <td style="background:#f8fafc;border-top:1px solid #e5e7eb;padding:14px 28px;font-size:11px;color:#94a3b8;text-align:center;">
-              © ${new Date().getFullYear()} ${appName} · Sent via ${escapeHtml(env.SMTP_USER || 'no-reply')}
+              © ${new Date().getFullYear()} ${appName} · <a href="https://${escapeHtml(env.APP_DOMAIN)}" style="color:#64748b;text-decoration:none;">${escapeHtml(env.APP_DOMAIN)}</a> · <a href="mailto:${escapeHtml(env.SUPPORT_EMAIL)}" style="color:#059669;text-decoration:none;">${escapeHtml(env.SUPPORT_EMAIL)}</a>
             </td>
           </tr>
         </table>
@@ -165,6 +165,7 @@ export async function sendEmail(options: {
   try {
     const info = await tx.sendMail({
       from: fromAddress,
+      replyTo: env.SUPPORT_EMAIL,
       to: recipient,
       subject: options.subject,
       html: options.html,

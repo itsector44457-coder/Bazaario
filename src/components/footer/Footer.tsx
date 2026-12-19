@@ -35,6 +35,16 @@ export default function Footer({
               Your neighbourhood bazaar, online. Discover, chat and order from verified local shops.
             </p>
 
+            {/* Support Email */}
+            <p className="text-xs sm:text-sm text-emerald-200/80">
+              <a
+                href="mailto:connect@bazaario.online"
+                className="hover:text-white underline-offset-2 hover:underline transition"
+              >
+                connect@bazaario.online
+              </a>
+            </p>
+
             {/* Social Icons Row (Instagram, Facebook, Twitter, WhatsApp) */}
             <div className="flex items-center gap-3 pt-1 text-emerald-300/80">
               {/* Instagram */}
@@ -178,7 +188,7 @@ export default function Footer({
             </h4>
             <ul className="space-y-2 text-xs sm:text-sm text-emerald-100/70">
               <li><Link href="/login" className="hover:text-white transition">About</Link></li>
-              <li><Link href="/login" className="hover:text-white transition">Help center</Link></li>
+              <li><a href="mailto:connect@bazaario.online" className="hover:text-white transition">Help center</a></li>
               <li><Link href="/admin/login" className="hover:text-white transition">Admin login</Link></li>
             </ul>
           </div>
@@ -187,7 +197,7 @@ export default function Footer({
         {/* Bottom Centered Copyright Bar */}
         <div className="pt-8 text-center">
           <p className="text-xs text-emerald-200/50 font-medium">
-            © 2025 Bazaario Marketplace Pvt. Ltd.
+            © 2026 Bazaario · <a href="https://bazaario.online" className="hover:text-emerald-100 transition">bazaario.online</a>
           </p>
         </div>
       </div>

@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     title: "Deals of the Day | Bazaario",
     description:
       "Today's best deals from local stores near you. Limited-time discounts — only on Bazaario.",
-    url: "https://bazaario.com/deals",
+    url: "https://bazaario.online/deals",
     images: [
       {
         url: "/og-image.png",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
       "Flash deals from local stores. Grab them before time runs out!",
   },
   alternates: {
-    canonical: "https://bazaario.com/deals",
+    canonical: "https://bazaario.online/deals",
   },
 };
 

@@ -186,7 +186,7 @@ export default function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
                         Hyperlocal marketplace · Mumbai, India
                       </p>
                       <p className="text-[10px] text-gray-400">
-                        support@bazaario.in · +91 90000 00000
+                        connect@bazaario.online · bazaario.online
                       </p>
                     </div>
                   </div>

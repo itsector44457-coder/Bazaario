@@ -21,6 +21,6 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: "https://bazaario.com/sitemap.xml",
+    sitemap: "https://bazaario.online/sitemap.xml",
   };
 }

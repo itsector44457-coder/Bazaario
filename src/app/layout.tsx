@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const BASE_URL = "https://bazaario.com";
+const BASE_URL = "https://bazaario.online";
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),

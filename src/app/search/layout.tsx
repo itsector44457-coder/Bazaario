@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: "Search | Bazaario",
     description:
       "Find products and local stores near you on Bazaario — hyperlocal marketplace.",
-    url: "https://bazaario.com/search",
+    url: "https://bazaario.online/search",
   },
 };
 

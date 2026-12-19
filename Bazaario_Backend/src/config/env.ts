@@ -8,7 +8,9 @@ const envSchema = z.object({
   PORT: z.string().default('5000').transform(Number),
   API_BASE_URL: z.string().default('http://localhost:5000'),
   APP_NAME: z.string().default('Bazaario'),
+  APP_DOMAIN: z.string().default('bazaario.online'),
   APP_URL: z.string().default('http://localhost:3000'),
+  SUPPORT_EMAIL: z.string().default('connect@bazaario.online'),
 
   DATABASE_URL: z.string(),
 
@@ -36,8 +38,8 @@ const envSchema = z.object({
 
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
 
-  // Email / SMTP (Gmail App Password or any SMTP provider)
-  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  // Email / SMTP (Hostinger Mail or any SMTP provider)
+  SMTP_HOST: z.string().default('smtp.hostinger.com'),
   SMTP_PORT: z.string().default('465').transform(Number),
   SMTP_SECURE: z
     .string()

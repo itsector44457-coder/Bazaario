@@ -23,14 +23,15 @@ const ORGANIZATION_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'Bazaario',
-  url: 'https://bazaario.com',
-  logo: 'https://bazaario.com/Images/logo-cropped.png',
+  url: 'https://bazaario.online',
+  logo: 'https://bazaario.online/Images/logo-cropped.png',
   description:
     "Mumbai's hyperlocal marketplace — shop from local stores near you with fast delivery and real-time tracking.",
   sameAs: ['https://twitter.com/bazaario'],
   contactPoint: {
     '@type': 'ContactPoint',
     contactType: 'customer support',
+    email: 'connect@bazaario.online',
     availableLanguage: ['English', 'Hindi'],
   },
 };
@@ -39,12 +40,12 @@ const WEBSITE_SCHEMA = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
   name: 'Bazaario',
-  url: 'https://bazaario.com',
+  url: 'https://bazaario.online',
   potentialAction: {
     '@type': 'SearchAction',
     target: {
       '@type': 'EntryPoint',
-      urlTemplate: 'https://bazaario.com/search?q={search_term_string}',
+      urlTemplate: 'https://bazaario.online/search?q={search_term_string}',
     },
     'query-input': 'required name=search_term_string',
   },

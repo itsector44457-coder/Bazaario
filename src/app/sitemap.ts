@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const BASE_URL = "https://bazaario.com";
+const BASE_URL = "https://bazaario.online";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [

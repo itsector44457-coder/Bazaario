@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: "Sign Up | Bazaario",
     description:
       "Create your Bazaario account. Join as a shopper or register your local shop.",
-    url: "https://bazaario.com/signup",
+    url: "https://bazaario.online/signup",
   },
 };
 

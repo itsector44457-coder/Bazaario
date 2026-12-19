@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: "Register Your Shop | Bazaario",
     description:
       "Start selling on Bazaario. Register your shop in 4 simple steps.",
-    url: "https://bazaario.com/seller-registration",
+    url: "https://bazaario.online/seller-registration",
   },
 };
 
