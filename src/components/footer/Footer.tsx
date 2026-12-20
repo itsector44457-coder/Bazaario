@@ -25,8 +25,8 @@ export default function Footer({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Main Footer Grid */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 pb-12 border-b border-emerald-900/60">
-          {/* Column 1: Brand & Bio (Spans 5 cols) */}
-          <div className="md:col-span-5 space-y-4">
+          {/* Column 1: Brand & Bio (Spans 4 cols) */}
+          <div className="md:col-span-4 space-y-4">
             {/* Logo */}
             <Logo variant="dark" size="md" />
 
@@ -150,7 +150,7 @@ export default function Footer({
           </div>
 
           {/* Column 3: Shop Owners */}
-          <div className="md:col-span-3 space-y-3">
+          <div className="md:col-span-2 space-y-3">
             <h4 className="text-sm font-bold text-white tracking-wide">
               Shop Owners
             </h4>
@@ -181,13 +181,26 @@ export default function Footer({
             </ul>
           </div>
 
-          {/* Column 4: Company */}
+          {/* Column 4: Policies (Required for Razorpay & compliance) */}
+          <div className="md:col-span-2 space-y-3">
+            <h4 className="text-sm font-bold text-white tracking-wide">
+              Policies
+            </h4>
+            <ul className="space-y-2 text-xs sm:text-sm text-emerald-100/70">
+              <li><Link href="/privacy-policy" className="hover:text-white transition">Privacy Policy</Link></li>
+              <li><Link href="/terms-and-conditions" className="hover:text-white transition">Terms &amp; Conditions</Link></li>
+              <li><Link href="/refund-policy" className="hover:text-white transition">Refund &amp; Cancellation</Link></li>
+              <li><Link href="/shipping-policy" className="hover:text-white transition">Shipping &amp; Delivery</Link></li>
+            </ul>
+          </div>
+
+          {/* Column 5: Company */}
           <div className="md:col-span-2 space-y-3">
             <h4 className="text-sm font-bold text-white tracking-wide">
               Company
             </h4>
             <ul className="space-y-2 text-xs sm:text-sm text-emerald-100/70">
-              <li><Link href="/login" className="hover:text-white transition">About</Link></li>
+              <li><Link href="/contact" className="hover:text-white transition">Contact Us</Link></li>
               <li><a href="mailto:connect@bazaario.online" className="hover:text-white transition">Help center</a></li>
               <li><Link href="/admin/login" className="hover:text-white transition">Admin login</Link></li>
             </ul>

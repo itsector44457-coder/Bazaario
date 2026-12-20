@@ -328,9 +328,9 @@ export default function SignUpForm({
             />
             <label htmlFor="signup-terms" className="text-[11px] text-gray-600 cursor-pointer select-none leading-relaxed">
               I agree to Bazaario&apos;s{' '}
-              <a href="#" className="font-bold text-[#059669] hover:underline">Terms of Service</a>{' '}
+              <Link href="/terms-and-conditions" target="_blank" className="font-bold text-[#059669] hover:underline">Terms &amp; Conditions</Link>{' '}
               and{' '}
-              <a href="#" className="font-bold text-[#059669] hover:underline">Privacy Policy</a>
+              <Link href="/privacy-policy" target="_blank" className="font-bold text-[#059669] hover:underline">Privacy Policy</Link>
             </label>
           </div>
 

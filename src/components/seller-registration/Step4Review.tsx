@@ -198,7 +198,15 @@ export default function Step4Review({
           />
           <span className="text-xs text-gray-700 leading-relaxed font-medium">
             I hereby declare that all the information provided above is accurate and authentic.
-            I agree to Bazaario&apos;s Merchant Terms of Service and Listing Policies, and understand that applicable fees and payout terms will be provided separately.
+            I agree to Bazaario&apos;s{' '}
+            <a href="/terms-and-conditions" target="_blank" rel="noreferrer" className="font-bold text-[#059669] hover:underline">
+              Terms &amp; Conditions
+            </a>{' '}
+            and{' '}
+            <a href="/privacy-policy" target="_blank" rel="noreferrer" className="font-bold text-[#059669] hover:underline">
+              Privacy Policy
+            </a>
+            , and understand that applicable fees and payout terms will be provided separately.
           </span>
         </label>
       </div>
