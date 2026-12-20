@@ -26,6 +26,7 @@ import adminRoutes from './modules/admin/admin.routes';
 import rentalRoutes from './modules/rental/rental.routes';
 import wishlistRoutes from './modules/wishlist/wishlist.routes';
 import notificationsRoutes from './modules/notifications/notifications.routes';
+import storefrontRoutes from './modules/storefront/storefront.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -115,6 +116,7 @@ export function createApp(): Application {
   app.use('/api/v1/rental', rentalRoutes);
   app.use('/api/v1/wishlist', wishlistRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
+  app.use('/api/v1/storefront', storefrontRoutes);
 
   // ── 404 Handler ───────────────────────────────────────────────────────────────
   app.use((_req, res) => {

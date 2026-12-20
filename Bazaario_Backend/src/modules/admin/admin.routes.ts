@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import * as adminController from './admin.controller';
+import * as storefrontController from '../storefront/storefront.controller';
 import { verifyToken } from '../../middleware/auth';
+import { handleFileUpload } from '../../middleware/upload';
 
 const router = Router();
 router.use(verifyToken('admin'));
@@ -25,5 +27,16 @@ router.get('/commission', adminController.getCommission);
 router.patch('/commission', adminController.updateCommission);
 router.get('/payouts', adminController.getPayouts);
 router.post('/payouts/process', adminController.processPayouts);
+
+// Storefront curation (Startup Popup, Deals of the Day, Made Local Showcase)
+router.get('/storefront/popup', storefrontController.adminGetPopup);
+router.patch('/storefront/popup', storefrontController.adminUpdatePopup);
+router.post('/storefront/upload', handleFileUpload, storefrontController.adminUploadImage);
+router.get('/storefront/deals', storefrontController.adminGetDeals);
+router.patch('/storefront/deals/config', storefrontController.adminUpdateDealsConfig);
+router.get('/storefront/showcase', storefrontController.adminGetShowcase);
+router.patch('/storefront/showcase/config', storefrontController.adminUpdateShowcaseConfig);
+router.get('/storefront/products', storefrontController.adminGetProducts);
+router.patch('/storefront/products/:id', storefrontController.adminUpdateProduct);
 
 export default router;

@@ -5,6 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useDeals } from '@/lib/hooks/useProducts';
+import { useCategories } from '@/lib/hooks/useCategories';
+import { usePublicStorefront } from '@/lib/hooks/useStorefront';
 import { useToggleWishlist, useWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
 import {
@@ -301,6 +303,18 @@ export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
   const [maxDistance, setMaxDistance] = useState<number | undefined>();
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const { data: apiCategories } = useCategories();
+  const { data: storefront } = usePublicStorefront();
+  const dealsConfig = storefront?.deals_config;
+  const categoryPills = useMemo(() => {
+    if (apiCategories && apiCategories.length > 0) {
+      return [
+        { key: 'All', label: 'All' },
+        ...apiCategories.map((c) => ({ key: c.slug || c.name.toLowerCase(), label: c.name })),
+      ];
+    }
+    return CATEGORIES.map((c) => ({ key: c, label: c }));
+  }, [apiCategories]);
   const {
     data: liveDeals,
     isLoading,
@@ -416,16 +430,21 @@ export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
             <div className="flex items-center gap-2">
               <Zap className="w-6 h-6 fill-amber-400 text-amber-400" />
               <span className="text-amber-400 text-sm font-black tracking-wide uppercase">
-                Local shop offers
+                {dealsConfig?.badge || 'Local shop offers'}
               </span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-tight">
-              Deals of
-              <br />
-              <span className="text-amber-400">the Day</span>
+              {dealsConfig?.title || (
+                <>
+                  Deals of
+                  <br />
+                  <span className="text-amber-400">the Day</span>
+                </>
+              )}
             </h1>
             <p className="text-emerald-200 text-sm sm:text-base font-medium max-w-sm">
-              Current discounts listed by local shops, with live product prices and availability.
+              {dealsConfig?.subtitle ||
+                'Current discounts listed by local shops, with live product prices and availability.'}
             </p>
           </div>
 
@@ -517,18 +536,18 @@ export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
           {/* Category Pills */}
           <div className="flex items-center gap-2 flex-wrap">
             <Tag className="w-4 h-4 text-gray-400 shrink-0" />
-            {CATEGORIES.map((cat) => (
+            {categoryPills.map((cat) => (
               <button
-                key={cat}
+                key={cat.key}
                 type="button"
-                onClick={() => setActiveCategory(cat)}
+                onClick={() => setActiveCategory(cat.key)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-                  activeCategory === cat
+                  activeCategory === cat.key
                     ? 'bg-[#059669] text-white shadow-sm'
                     : 'bg-white border border-gray-200 text-gray-700 hover:border-[#059669]/50 hover:text-[#059669]'
                 }`}
               >
-                {cat}
+                {cat.label}
               </button>
             ))}
           </div>

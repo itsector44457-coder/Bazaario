@@ -5,7 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Heart, Package, ShieldCheck, ShoppingBag, Sparkles, Star, Truck } from 'lucide-react';
-import { useProducts } from '@/lib/hooks/useProducts';
+import { useCategories } from '@/lib/hooks/useCategories';
+import { useShowcaseProducts } from '@/lib/hooks/useStorefront';
 import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
 import type { Product } from '@/lib/api/types';
@@ -23,20 +24,14 @@ interface ShowcaseProduct {
   isWishlisted: boolean;
 }
 
-const CATEGORIES = [
-  { id: 'all', label: 'All picks' },
-  { id: 'fashion', label: 'Fashion' },
-  { id: 'electronics', label: 'Electronics' },
-  { id: 'home', label: 'Home' },
-] as const;
-
 interface MarketplaceShowcaseProps {
   onExplore?: () => void;
   className?: string;
 }
 
 function toShowcaseProduct(product: Product, wishlistedIds: Set<string>): ShowcaseProduct {
-  const discount = Number(product.discount_percentage) ||
+  const discount =
+    Number(product.discount_percentage) ||
     (product.original_price && product.original_price > product.price
       ? Math.round(((product.original_price - product.price) / product.original_price) * 100)
       : 0);
@@ -62,7 +57,6 @@ function ProductCard({
   product: ShowcaseProduct;
   onToggleWishlist: (id: string) => void;
 }) {
-
   return (
     <article className="group min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-300 hover:-translate-y-1 hover:border-emerald-200 hover:shadow-lg hover:shadow-emerald-950/10">
       <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
@@ -110,7 +104,10 @@ function ProductCard({
             </span>
           )}
         </div>
-        <Link href={`/product?id=${encodeURIComponent(product.id)}`} className="truncate text-sm font-bold text-slate-900 hover:text-emerald-700">
+        <Link
+          href={`/product?id=${encodeURIComponent(product.id)}`}
+          className="block truncate text-sm font-bold text-slate-900 hover:text-emerald-700"
+        >
           {product.name}
         </Link>
         <div className="mt-3 flex items-center justify-between gap-2">
@@ -131,22 +128,38 @@ function ProductCard({
 }
 
 export default function MarketplaceShowcase({ onExplore, className = '' }: MarketplaceShowcaseProps) {
-  const [activeCategory, setActiveCategory] = useState<(typeof CATEGORIES)[number]['id']>('all');
+  const [activeCategory, setActiveCategory] = useState<string>('all');
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const { data: result, isLoading, isError, error, refetch } = useProducts({
+  const { data: apiCategories } = useCategories();
+  const { data: showcaseData, isLoading, isError, error, refetch } = useShowcaseProducts({
     category: activeCategory === 'all' ? undefined : activeCategory,
-    in_stock: true,
-    sort: 'rating',
     limit: 5,
   });
   const { data: wishlist } = useWishlist();
   const toggleWishlist = useToggleWishlist();
-  const wishlistedIds = useMemo(() => new Set((wishlist ?? []).map((product) => product.id)), [wishlist]);
-  const products = useMemo(
-    () => (result?.products ?? []).map((product) => toShowcaseProduct(product, wishlistedIds)),
-    [result, wishlistedIds]
+
+  const showcase = showcaseData?.showcase;
+  const categories = useMemo(() => {
+    const base = [{ id: 'all', label: 'All picks' }];
+    if (apiCategories && apiCategories.length > 0) {
+      return [
+        ...base,
+        ...apiCategories.slice(0, 5).map((c) => ({ id: c.slug || c.id, label: c.name })),
+      ];
+    }
+    return base;
+  }, [apiCategories]);
+
+  const wishlistedIds = useMemo(
+    () => new Set((wishlist ?? []).map((product) => product.id)),
+    [wishlist]
   );
+  const products = useMemo(
+    () => (showcaseData?.products ?? []).map((product) => toShowcaseProduct(product, wishlistedIds)),
+    [showcaseData?.products, wishlistedIds]
+  );
+
   const handleToggleWishlist = (id: string) => {
     if (!isAuthenticated) {
       router.push('/login');
@@ -155,36 +168,42 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
     toggleWishlist.mutate(id);
   };
 
+  const ctaUrl = showcase?.cta_url?.trim() || '/local';
+
   return (
     <section
       aria-label="Marketplace highlights"
       className={`overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-sm ${className}`}
     >
       <div className="relative overflow-hidden bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 px-5 py-8 text-white sm:px-8 sm:py-10 lg:flex lg:items-end lg:justify-between lg:gap-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-28 h-72 w-72 rounded-full bg-emerald-400/20 blur-3xl" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-10 -top-28 h-72 w-72 rounded-full bg-emerald-400/20 blur-3xl"
+        />
         <div className="relative max-w-2xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-200">
             <Sparkles size={13} />
-            The Bazaario edit
+            {showcase?.badge || 'The Bazaario edit'}
           </span>
           <h2 className="mt-4 text-3xl font-black leading-tight tracking-tight sm:text-4xl">
-            Your marketplace,
+            {showcase?.title_line_1 || 'Your marketplace,'}
             <span className="block bg-gradient-to-r from-emerald-300 to-sky-300 bg-clip-text text-transparent">
-              made local.
+              {showcase?.title_line_2 || 'made local.'}
             </span>
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-6 text-slate-300">
-            Discover standout finds from neighborhood shops and bring more of your city home.
+            {showcase?.description ||
+              'Discover standout finds from neighborhood shops and bring more of your city home.'}
           </p>
         </div>
 
         <Link
-          href="/search"
+          href={ctaUrl}
           onClick={onExplore}
           className="relative mt-6 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-400 lg:mt-0"
         >
           <ShoppingBag size={17} />
-          Explore the marketplace
+          {showcase?.cta_label || 'Explore the marketplace'}
           <ArrowRight size={17} />
         </Link>
       </div>
@@ -192,11 +211,15 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
       <div className="p-4 sm:p-6 lg:p-7">
         <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">From local shops</p>
-              <h3 className="mt-1 text-xl font-extrabold tracking-tight text-slate-950">Products from the marketplace</h3>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-emerald-700">
+              From local shops
+            </p>
+            <h3 className="mt-1 text-xl font-extrabold tracking-tight text-slate-950">
+              Products from the marketplace
+            </h3>
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {CATEGORIES.map((category) => {
+            {categories.map((category) => {
               const isActive = activeCategory === category.id;
               return (
                 <button
@@ -223,7 +246,11 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
             <p className="mt-1 text-sm text-slate-600">
               {error instanceof Error ? error.message : 'Please try again in a moment.'}
             </p>
-            <button type="button" onClick={() => refetch()} className="mt-3 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white">
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="mt-3 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white"
+            >
               Try again
             </button>
           </div>
@@ -241,8 +268,10 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center">
-            <p className="font-bold text-slate-900">No products in this category yet</p>
-            <p className="mt-1 text-sm text-slate-500">Browse another category or check back later.</p>
+            <p className="font-bold text-slate-900">No products in this showcase yet</p>
+            <p className="mt-1 text-sm text-slate-500">
+              Browse another category or check back later.
+            </p>
           </div>
         )}
 
@@ -258,11 +287,11 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
             </span>
           </div>
           <Link
-            href="/search"
+            href="/local"
             onClick={onExplore}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 transition hover:text-emerald-900"
           >
-            Browse all products
+            View all made local finds
             <ArrowRight size={14} />
           </Link>
         </div>

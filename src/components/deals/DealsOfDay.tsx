@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Flame, Package, ShoppingCart, Star, Store } from 'lucide-react';
 import { useDeals } from '@/lib/hooks/useProducts';
+import { usePublicStorefront } from '@/lib/hooks/useStorefront';
 
 export interface DealItem {
   id: string;
@@ -32,6 +33,8 @@ export default function DealsOfDay({
   className = '',
 }: DealsOfDayProps) {
   const { data: liveDealsData, isLoading, isError, error, refetch } = useDeals({ limit: 6 });
+  const { data: storefront } = usePublicStorefront();
+  const dealsConfig = storefront?.deals_config;
 
   const deals: DealItem[] = useMemo(() => {
     if (propDeals) return propDeals;
@@ -66,13 +69,13 @@ export default function DealsOfDay({
         <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300">
             <Flame className="w-3.5 h-3.5" />
-            Flash Neighborhood Deals
+            {dealsConfig?.badge || 'Flash Neighborhood Deals'}
           </div>
           <h2 className="text-xl sm:text-2xl font-black tracking-tight">
-            Deals of the Day
+            {dealsConfig?.title || 'Deals of the Day'}
           </h2>
           <p className="text-xs text-emerald-100/80">
-            Limited-time offers from local shops — direct from store inventory.
+            {dealsConfig?.subtitle || 'Limited-time offers from local shops — direct from store inventory.'}
           </p>
         </div>
 

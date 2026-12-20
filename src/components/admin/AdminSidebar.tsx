@@ -6,13 +6,16 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
   ExternalLink,
+  Flame,
   FolderTree,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Package,
   Percent,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Store,
   Users,
   X,
@@ -76,6 +79,12 @@ export default function AdminSidebar({
     { id: 'categories', label: 'Categories', href: '/admin/categories', icon: FolderTree },
   ];
 
+  const storefrontItems: NavItem[] = [
+    { id: 'popup', label: 'Startup popup', href: '/admin/popup', icon: Megaphone },
+    { id: 'deals', label: 'Deals of the Day', href: '/admin/deals', icon: Flame },
+    { id: 'showcase', label: 'Made local page', href: '/admin/showcase', icon: Sparkles },
+  ];
+
   const renderNavGroup = (title: string | null, items: NavItem[]) => (
     <div className="space-y-1">
       {title && (
@@ -94,7 +103,10 @@ export default function AdminSidebar({
           (item.id === 'orders' && pathname === '/admin/orders') ||
           (item.id === 'users' && pathname === '/admin/users') ||
           (item.id === 'finance' && pathname === '/admin/commission') ||
-          (item.id === 'categories' && pathname === '/admin/categories');
+          (item.id === 'categories' && pathname === '/admin/categories') ||
+          (item.id === 'popup' && pathname === '/admin/popup') ||
+          (item.id === 'deals' && pathname === '/admin/deals') ||
+          (item.id === 'showcase' && pathname === '/admin/showcase');
 
         return (
           <Link
@@ -175,6 +187,7 @@ export default function AdminSidebar({
         <nav className="space-y-1" aria-label="Admin Navigation">
           {renderNavGroup(null, overviewItems)}
           {renderNavGroup('Marketplace', marketplaceItems)}
+          {renderNavGroup('Storefront', storefrontItems)}
           {renderNavGroup('Finance & setup', financeItems)}
         </nav>
       </div>

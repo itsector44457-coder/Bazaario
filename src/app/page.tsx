@@ -16,6 +16,7 @@ import Footer from '@/components/footer/Footer';
 import CartDrawer, { CartDrawerItem } from '@/components/modals/CartDrawer';
 import OrdersModal from '@/components/modals/OrdersModal';
 import SellerModal from '@/components/modals/SellerModal';
+import StartupPopup from '@/components/modals/StartupPopup';
 import JsonLd from '@/components/seo/JsonLd';
 import { useRouter } from 'next/navigation';
 import { useMarketplaceCart } from '@/lib/hooks/useCart';
@@ -274,7 +275,7 @@ export default function HomePage() {
               onSeeAll={() => router.push('/deals')}
             />
 
-            <MarketplaceShowcase onExplore={() => router.push('/search')} />
+            <MarketplaceShowcase />
 
             <BusinessCtaBanner onRegisterShop={() => setIsSellerOpen(true)} />
           </div>
@@ -337,6 +338,7 @@ export default function HomePage() {
         onClose={() => setIsSellerOpen(false)}
         onProductCreated={() => {}}
       />
+      <StartupPopup />
     </div>
   );
 }

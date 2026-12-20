@@ -253,15 +253,27 @@ export async function getTrending(query: Request['query'] = {}) {
 export async function getDeals(query: Request['query'] = {}) {
   const category = query.category ? String(query.category) : '';
   const limit = Math.min(50, Math.max(1, parseInt(String(query.limit ?? '20'), 10) || 20));
-  const cacheKey = `products:deals:${category || 'all'}:${limit}`;
-  const cached = await cacheGet<unknown[]>(cacheKey);
-  if (cached) return cached;
+
+  const configRes = await db.query(
+    `SELECT value FROM storefront_settings WHERE key = 'deals_config'`
+  );
+  const mode =
+    (configRes.rows[0]?.value as { mode?: string } | undefined)?.mode === 'curated'
+      ? 'curated'
+      : 'auto';
 
   const categoryIds = await resolveCategoryAndChildren(category);
   const values: unknown[] = [];
-  let catFilter = '';
+  const conditions = [`p.is_active = true`, `p.status != 'draft'`];
+
+  if (mode === 'curated') {
+    conditions.push(`p.is_deal = true`);
+  } else {
+    conditions.push(`(p.is_deal = true OR (p.original_price IS NOT NULL AND p.original_price > p.price))`);
+  }
+
   if (categoryIds) {
-    catFilter = `AND p.category_id = ANY($1::uuid[])`;
+    conditions.push(`p.category_id = ANY($${values.length + 1}::uuid[])`);
     values.push(categoryIds);
   }
 
@@ -274,7 +286,11 @@ export async function getDeals(query: Request['query'] = {}) {
        s.has_pickup,
        c.name as category_name,
        c.slug as category_slug,
-       ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int as discount_percentage,
+       CASE
+         WHEN p.original_price IS NOT NULL AND p.original_price > p.price
+         THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
+         ELSE 0
+       END as discount_percentage,
        CASE
          WHEN p.deal_expires_at > NOW()
          THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (p.deal_expires_at - NOW())) / 60)::int)
@@ -283,18 +299,12 @@ export async function getDeals(query: Request['query'] = {}) {
      FROM products p
      LEFT JOIN shops s ON s.id = p.shop_id
      LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.is_active = true
-       AND p.in_stock = true
-       AND p.status != 'draft'
-       AND p.original_price IS NOT NULL
-       AND p.original_price > p.price
-       ${catFilter}
-     ORDER BY discount_percentage DESC, p.rating DESC
+     WHERE ${conditions.join(' AND ')}
+     ORDER BY p.is_deal DESC, p.deal_priority DESC, discount_percentage DESC, p.rating DESC
      LIMIT $${values.length + 1}`,
     [...values, limit]
   );
 
-  await cacheSet(cacheKey, result.rows, 300);
   return result.rows;
 }
 
