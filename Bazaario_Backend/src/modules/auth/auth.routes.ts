@@ -5,7 +5,8 @@ import { authLimiter } from '../../middleware/rateLimiter';
 import { parseSingleFile } from '../../middleware/upload';
 import {
   registerSchema, loginSchema, otpSendSchema,
-  otpVerifySchema, googleLoginSchema, googleSellerRegistrationSchema,
+  otpVerifySchema, emailOtpSendSchema, emailOtpVerifySchema,
+  googleLoginSchema, googleSellerRegistrationSchema,
   googleSellerDocumentUploadSchema,
   forgotPasswordSchema, resetPasswordSchema,
 } from './auth.schema';
@@ -24,6 +25,8 @@ router.post('/register/google/seller', authLimiter, validateBody(googleSellerReg
 router.post('/login', authLimiter, validateBody(loginSchema), authController.login);
 router.post('/login/otp/send', authLimiter, validateBody(otpSendSchema), authController.sendOtp);
 router.post('/login/otp/verify', authLimiter, validateBody(otpVerifySchema), authController.verifyOtp);
+router.post('/email-otp/send', authLimiter, validateBody(emailOtpSendSchema), authController.sendEmailOtp);
+router.post('/email-otp/verify', authLimiter, validateBody(emailOtpVerifySchema), authController.verifyEmailOtp);
 router.post('/login/google', authLimiter, validateBody(googleLoginSchema), authController.googleLogin);
 router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);

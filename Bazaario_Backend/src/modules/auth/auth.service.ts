@@ -5,6 +5,7 @@ import { db } from '../../config/db';
 import { kvGet, kvSet, kvDel, cacheDel } from '../../config/redis';
 import { signAccessToken, signRefreshToken, verifyAccessToken, JwtPayload } from '../../utils/jwt';
 import { sendOtp, verifyOtp } from '../../utils/otp';
+import { consumeEmailOtp, issueEmailOtp, normalizeEmail, type EmailOtpPurpose, type EmailOtpRole } from '../../utils/emailOtp';
 import { AppError } from '../../middleware/errorHandler';
 import { env, isConfiguredSecret } from '../../config/env';
 import { logger } from '../../config/logger';
@@ -57,10 +58,14 @@ async function verifyGoogleSellerToken(idToken: string) {
 }
 
 export async function register(input: RegisterInput) {
-  const { name, email, phone, password, role } = input;
+  const { name, phone, password, role, otp } = input;
+  const email = input.email ? normalizeEmail(input.email) : undefined;
 
   if (email) {
-    const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
+    if (!otp) {
+      throw new AppError(400, 'OTP_REQUIRED', 'Please verify your email with the 6-digit OTP before creating your account');
+    }
+    const existing = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
     if (existing.rowCount && existing.rowCount > 0) {
       throw new AppError(409, 'EMAIL_TAKEN', 'Email already in use');
     }
@@ -72,13 +77,21 @@ export async function register(input: RegisterInput) {
     }
   }
 
+  if (email && otp) {
+    const verified = await consumeEmailOtp({ email, purpose: 'signup', role, otp });
+    if (!verified) {
+      throw new AppError(400, 'INVALID_OTP', 'Verification code is invalid or expired. Please request a new OTP.');
+    }
+  }
+
   const passwordHash = await bcrypt.hash(password, 12);
+  const emailVerified = Boolean(email);
 
   const result = await db.query(
-    `INSERT INTO users (name, email, phone, password_hash, role)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, name, email, phone, role, avatar_url, created_at`,
-    [name, email ?? null, phone ?? null, passwordHash, role]
+    `INSERT INTO users (name, email, phone, password_hash, role, email_verified, email_verified_at)
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $6 THEN NOW() ELSE NULL END)
+     RETURNING id, name, email, phone, role, avatar_url, email_verified, email_verified_at, created_at`,
+    [name.trim(), email ?? null, phone ?? null, passwordHash, role, emailVerified]
   );
 
   const user = result.rows[0] as { id: string; name?: string; email?: string; role: 'shopper' | 'seller' | 'admin' };
@@ -106,13 +119,14 @@ export async function register(input: RegisterInput) {
 
 export async function login(input: LoginInput) {
   const identifier = input.identifier.trim().replace(/\s+/g, '');
+  const normalizedIdentifier = identifier.includes('@') ? identifier.toLowerCase() : identifier;
   const { password } = input;
 
   const result = await db.query(
-    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, created_at
+    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, email_verified, email_verified_at, created_at
      FROM users
-     WHERE (email = $1 OR phone = $1)`,
-    [identifier]
+     WHERE (LOWER(email) = $1 OR phone = $1)`,
+    [normalizedIdentifier]
   );
 
   if (!result.rowCount || result.rowCount === 0) {
@@ -121,7 +135,8 @@ export async function login(input: LoginInput) {
 
   const user = result.rows[0] as {
     id: string; name: string; email: string; phone: string; avatar_url?: string;
-    role: 'shopper' | 'seller' | 'admin'; password_hash: string; is_active: boolean; created_at: string;
+    role: 'shopper' | 'seller' | 'admin'; password_hash: string; is_active: boolean;
+    email_verified?: boolean; email_verified_at?: string | null; created_at: string;
   };
 
   if (!user.is_active) {
@@ -158,6 +173,98 @@ export async function login(input: LoginInput) {
 
 export async function sendLoginOtp(phone: string) {
   return sendOtp(phone);
+}
+
+export async function sendEmailVerificationOtp(params: {
+  email: string;
+  purpose: EmailOtpPurpose;
+  role: EmailOtpRole;
+  name?: string;
+  phone?: string;
+}) {
+  const email = normalizeEmail(params.email);
+
+  if (params.purpose === 'signup') {
+    const existingEmail = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [email]);
+    if (existingEmail.rowCount && existingEmail.rowCount > 0) {
+      throw new AppError(409, 'EMAIL_TAKEN', 'This email is already registered. Please sign in instead.');
+    }
+    if (params.phone) {
+      const existingPhone = await db.query('SELECT id FROM users WHERE phone = $1', [params.phone]);
+      if (existingPhone.rowCount && existingPhone.rowCount > 0) {
+        throw new AppError(409, 'PHONE_TAKEN', 'Phone number already registered');
+      }
+    }
+    const meta = await issueEmailOtp({ email, purpose: 'signup', role: params.role, name: params.name });
+    return { message: 'Verification code sent to your email', ...meta };
+  }
+
+  // login purpose
+  const userRes = await db.query(
+    `SELECT id, name, role, is_active
+     FROM users
+     WHERE LOWER(email) = $1`,
+    [email]
+  );
+  if (!userRes.rowCount || userRes.rowCount === 0) {
+    throw new AppError(404, 'ACCOUNT_NOT_FOUND', 'No account found with this email. Please sign up first.');
+  }
+  const user = userRes.rows[0] as { id: string; name?: string; role: string; is_active: boolean };
+  if (user.role !== params.role) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'This account cannot sign in through this portal');
+  }
+  if (!user.is_active) {
+    throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
+  }
+
+  const meta = await issueEmailOtp({ email, purpose: 'login', role: params.role, name: user.name });
+  return { message: 'Sign-in code sent to your email', ...meta };
+}
+
+export async function verifyEmailLoginOtp(emailInput: string, otp: string, role: EmailOtpRole) {
+  const email = normalizeEmail(emailInput);
+  const valid = await consumeEmailOtp({ email, purpose: 'login', role, otp });
+  if (!valid) {
+    throw new AppError(400, 'INVALID_OTP', 'Verification code is invalid or expired. Please request a new OTP.');
+  }
+
+  const result = await db.query(
+    `UPDATE users
+     SET email_verified = true,
+         email_verified_at = COALESCE(email_verified_at, NOW())
+     WHERE LOWER(email) = $1
+     RETURNING id, name, email, phone, role, avatar_url, is_active, email_verified, email_verified_at, created_at`,
+    [email]
+  );
+
+  if (!result.rowCount || result.rowCount === 0 || result.rows[0].role !== role) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'This account cannot sign in through this portal');
+  }
+
+  const row = result.rows[0] as {
+    id: string; name: string; email: string; phone?: string;
+    role: 'shopper' | 'seller' | 'admin'; avatar_url?: string; is_active: boolean;
+    email_verified?: boolean; email_verified_at?: string | null; created_at: string;
+  };
+  if (!row.is_active) throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
+
+  const { is_active: _, ...user } = row;
+  const tokens = await generateTokenPair({ id: user.id, role: user.role });
+
+  sendLoginAlertEmail({ to: user.email, name: user.name, role: user.role, method: 'otp' });
+  fireAndForget(
+    createNotification({
+      userId: user.id,
+      type: 'login_alert',
+      payload: {
+        title: 'New sign-in detected',
+        message: `Signed in to your ${user.role} account via Email OTP.`,
+      },
+    }),
+    'verifyEmailLoginOtp.notification'
+  );
+
+  return { user, ...tokens };
 }
 
 export async function verifyLoginOtp(phone: string, otp: string, role: 'shopper' | 'seller' | 'admin' = 'shopper') {

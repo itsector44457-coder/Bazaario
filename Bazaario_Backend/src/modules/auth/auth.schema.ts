@@ -6,7 +6,22 @@ export const registerSchema = z.object({
   phone: z.string().regex(/^\d{10}$/, 'Phone must be 10 digits').optional(),
   password: z.string().min(8),
   role: z.enum(['shopper', 'seller']).default('shopper'),
+  otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits').optional(),
 }).refine((d) => d.email || d.phone, { message: 'Either email or phone is required' });
+
+export const emailOtpSendSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+  purpose: z.enum(['signup', 'login']),
+  role: z.enum(['shopper', 'seller']).default('shopper'),
+  name: z.string().trim().min(1).max(100).optional(),
+  phone: z.string().regex(/^\d{10}$/, 'Phone must be 10 digits').optional(),
+});
+
+export const emailOtpVerifySchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+  otp: z.string().regex(/^\d{6}$/, 'OTP must be 6 digits'),
+  role: z.enum(['shopper', 'seller']).default('shopper'),
+});
 
 export const loginSchema = z.object({
   identifier: z.string().min(1), // email or phone

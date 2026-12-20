@@ -3,7 +3,7 @@ import { AppError } from '../../middleware/errorHandler';
 
 export async function getProfile(userId: string) {
   const result = await db.query(
-    'SELECT id, name, email, phone, role, avatar_url, created_at FROM users WHERE id = $1',
+    'SELECT id, name, email, phone, role, avatar_url, email_verified, email_verified_at, created_at FROM users WHERE id = $1',
     [userId]
   );
   if (!result.rowCount) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');

@@ -7,6 +7,22 @@ export interface RegisterInput {
   phone?: string;
   password: string;
   role?: 'shopper' | 'seller';
+  otp?: string;
+}
+
+export interface EmailOtpSendInput {
+  email: string;
+  purpose: 'signup' | 'login';
+  role: 'shopper' | 'seller';
+  name?: string;
+  phone?: string;
+}
+
+export interface EmailOtpSendResponse {
+  message: string;
+  expiresInSeconds: number;
+  cooldownSeconds: number;
+  devOtp?: string;
 }
 
 export interface LoginInput {
@@ -79,6 +95,26 @@ export async function verifyOtp(
   const data = await apiFetch<AuthTokens>('/auth/login/otp/verify', {
     method: 'POST',
     body: JSON.stringify({ phone, otp, role }),
+  });
+  setToken(data.accessToken);
+  return data;
+}
+
+export async function sendEmailOtp(input: EmailOtpSendInput): Promise<EmailOtpSendResponse> {
+  return apiFetch<EmailOtpSendResponse>('/auth/email-otp/send', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function verifyEmailOtpLogin(
+  email: string,
+  otp: string,
+  role: 'shopper' | 'seller'
+): Promise<AuthTokens> {
+  const data = await apiFetch<AuthTokens>('/auth/email-otp/verify', {
+    method: 'POST',
+    body: JSON.stringify({ email, otp, role }),
   });
   setToken(data.accessToken);
   return data;

@@ -469,6 +469,67 @@ export function fireAndForget(promise: Promise<unknown>, context: string): void 
 
 // ─── Auth Emails ──────────────────────────────────────────────────────────────
 
+export async function sendEmailOtpEmail(params: {
+  to: string;
+  name?: string | null;
+  otp: string;
+  purpose: 'signup' | 'login';
+  role: 'shopper' | 'seller';
+  expiresMinutes?: number;
+}): Promise<boolean> {
+  const expiresMinutes = params.expiresMinutes ?? 10;
+  const isSignup = params.purpose === 'signup';
+  const roleLabel = params.role === 'seller' ? 'Seller' : 'Shopper';
+  const title = isSignup ? 'Verify your email address' : 'Your sign-in verification code';
+  const subject = isSignup
+    ? `${params.otp} is your ${env.APP_NAME} signup verification code`
+    : `${params.otp} is your ${env.APP_NAME} sign-in code`;
+  const intro = isSignup
+    ? `Use the 6-digit verification code below to verify your email and complete your ${roleLabel.toLowerCase()} account registration on ${env.APP_NAME}.`
+    : `Use the 6-digit verification code below to sign in to your ${roleLabel.toLowerCase()} account on ${env.APP_NAME}.`;
+  const spacedOtp = escapeHtml(params.otp);
+
+  return sendEmail({
+    to: params.to,
+    subject,
+    html: renderEmailShell({
+      preheader: `Your ${env.APP_NAME} verification code is ${params.otp}. Valid for ${expiresMinutes} minutes.`,
+      badge: isSignup ? `${roleLabel} Email Verification` : `${roleLabel} Sign-In OTP`,
+      tone: isSignup ? 'success' : 'brand',
+      title,
+      greeting: `Hi ${params.name?.trim() || 'there'},`,
+      bodyHtml: `
+        <p style="margin:0 0 18px;">${escapeHtml(intro)}</p>
+        <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="margin:6px 0 18px;">
+          <tr>
+            <td align="center" style="background:#f8fafc;border:2px dashed #cbd5e1;border-radius:14px;padding:22px 16px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#64748b;margin-bottom:8px;">
+                One-Time Verification Code
+              </div>
+              <div style="font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:34px;font-weight:800;letter-spacing:10px;color:#08265c;padding-left:10px;line-height:1.2;">
+                ${spacedOtp}
+              </div>
+              <div style="font-size:12px;color:#64748b;margin-top:10px;">
+                Expires in <strong style="color:#0f172a;">${expiresMinutes} minutes</strong>
+              </div>
+            </td>
+          </tr>
+        </table>
+        ${renderInfoCard([
+          { label: 'Purpose', value: isSignup ? 'Create Account' : 'Sign In' },
+          { label: 'Account Type', value: roleLabel },
+          { label: 'Email', value: params.to, bold: false },
+        ])}
+        <p style="margin:16px 0 0;font-size:12px;color:#64748b;">
+          For your security, do not share this code with anyone. ${escapeHtml(env.APP_NAME)} will never ask you for your OTP over phone or chat.
+        </p>
+      `,
+      footerNote: `If you did not request this verification code, you can safely ignore this email.`,
+    }),
+    text: `Your ${env.APP_NAME} ${isSignup ? 'signup' : 'sign-in'} verification code is ${params.otp}. It expires in ${expiresMinutes} minutes. Do not share this code with anyone.`,
+  });
+}
+
 export function sendWelcomeEmail(params: {
   to?: string | null;
   name?: string | null;

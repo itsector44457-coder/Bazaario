@@ -46,6 +46,22 @@ export async function verifyOtp(req: Request, res: Response, next: NextFunction)
   } catch (err) { next(err); }
 }
 
+export async function sendEmailOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await authService.sendEmailVerificationOtp(req.body);
+    success(res, result);
+  } catch (err) { next(err); }
+}
+
+export async function verifyEmailOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { email, otp, role } = req.body as { email: string; otp: string; role: 'shopper' | 'seller' };
+    const result = await authService.verifyEmailLoginOtp(email, otp, role);
+    res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
+    success(res, { user: result.user, accessToken: result.accessToken });
+  } catch (err) { next(err); }
+}
+
 export async function googleLogin(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { idToken, role } = req.body as { idToken: string; role: 'shopper' | 'seller' };

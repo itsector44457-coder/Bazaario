@@ -14,6 +14,8 @@ export interface User {
   phone?: string;
   role: 'shopper' | 'seller' | 'admin';
   avatar_url?: string;
+  email_verified?: boolean;
+  email_verified_at?: string | null;
   is_active?: boolean;
   created_at: string;
 }
