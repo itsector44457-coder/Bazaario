@@ -11,6 +11,10 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import TrendingProductCard, { TrendingProductItem } from './TrendingProductCard';
+import MobileGridSwitcher, {
+  getMobileGridClass,
+  useMobileGridCols,
+} from './MobileGridSwitcher';
 import { useProducts } from '@/lib/hooks/useProducts';
 import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
@@ -71,6 +75,7 @@ export default function TrendingProductsGrid({
 }: TrendingProductsGridProps) {
   const [sortOption, setSortOption] = useState<SortOption>('popular');
   const [cartFeedback, setCartFeedback] = useState<string | null>(null);
+  const [mobileCols, setMobileCols] = useMobileGridCols(2);
   const router = useRouter();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data: wishlistData } = useWishlist();
@@ -100,7 +105,7 @@ export default function TrendingProductsGrid({
     cod: cod || undefined,
     verified_only: verifiedOnly || undefined,
     sort: sortToBackend[sortOption],
-    limit: 16,
+    limit: 24,
   });
 
   const wishlistedIds = useMemo(
@@ -267,12 +272,16 @@ export default function TrendingProductsGrid({
           </div>
         </div>
 
-        {hasFilters && (
-          <div className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-            <Search size={12} />
-            Filters applied
-          </div>
-        )}
+        {/* RESULT COUNT + MOBILE GRID SWITCHER */}
+        <div className="flex items-center gap-2">
+          <MobileGridSwitcher cols={mobileCols} onChange={setMobileCols} />
+          {hasFilters && (
+            <div className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+              <Search size={12} />
+              Filters applied
+            </div>
+          )}
+        </div>
       </div>
 
       {cartFeedback && (
@@ -297,17 +306,21 @@ export default function TrendingProductsGrid({
           </button>
         </div>
       ) : !propProducts && isLoading ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] sm:gap-5">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-72 rounded-[24px] border border-slate-200 bg-white animate-pulse p-4" />
+        <div className={getMobileGridClass(mobileCols, 'trending')}>
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div
+              key={n}
+              className={`${mobileCols === 4 ? 'h-28 sm:h-72 rounded-xl sm:rounded-[24px]' : mobileCols === 3 ? 'h-40 sm:h-72 rounded-2xl sm:rounded-[24px]' : 'h-60 sm:h-72 rounded-[20px] sm:rounded-[24px]'} border border-slate-200 bg-white animate-pulse p-2 sm:p-4`}
+            />
           ))}
         </div>
       ) : sortedProducts.length > 0 ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] sm:gap-5">
+        <div className={getMobileGridClass(mobileCols, 'trending')}>
           {sortedProducts.map((product) => (
             <TrendingProductCard
               key={product.id}
               product={product}
+              mobileCols={mobileCols}
               onAddToCart={onAddToCart ?? handleAddToCart}
               onToggleWishlist={handleToggleWishlist}
             />

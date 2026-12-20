@@ -7,6 +7,10 @@ import SearchResultsHeader, { SearchTabType, SortOptionType } from './SearchResu
 import ActiveFiltersBar, { ActiveFilterItem } from './ActiveFiltersBar';
 import SearchFilterSidebar, { EMPTY_SEARCH_FILTERS, SearchFilterState } from './SearchFilterSidebar';
 import SearchProductCard, { SearchProductItem } from './SearchProductCard';
+import MobileGridSwitcher, {
+  getMobileGridClass,
+  useMobileGridCols,
+} from '../products/MobileGridSwitcher';
 import TopShopBanner from './TopShopBanner';
 import SearchPagination from './SearchPagination';
 import ShopCard, { ShopItem } from '../shops/ShopCard';
@@ -34,6 +38,7 @@ export default function SearchResultsView({
   const [sortOption, setSortOption] = useState<SortOptionType>('relevance');
   const [currentPage, setCurrentPage] = useState(1);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [mobileCols, setMobileCols] = useMobileGridCols(2);
 
   const [filters, setFilters] = useState<SearchFilterState>({
     ...EMPTY_SEARCH_FILTERS,
@@ -75,7 +80,7 @@ export default function SearchResultsView({
     verified_only: filters.fulfilment.verifiedOnly || undefined,
     sort: sortMap[sortOption] ?? 'relevance',
     page: currentPage,
-    limit: 12,
+    limit: 24,
   });
 
   const { data: shopsData, isLoading: shopsLoading } = useShops({
@@ -188,8 +193,8 @@ export default function SearchResultsView({
     setCurrentPage(1);
   };
 
-  const firstPart = products.slice(0, 6);
-  const secondPart = products.slice(6);
+  const firstPart = products.slice(0, 12);
+  const secondPart = products.slice(12);
   const topShop = shops[0];
   const totalProducts = searchData?.meta?.total ?? products.length;
   const totalShops = shopsData?.meta?.total ?? shops.length;
@@ -213,15 +218,18 @@ export default function SearchResultsView({
         onSortChange={setSortOption}
       />
 
-      <div className="flex flex-wrap items-center gap-2 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileFilterOpen(true)}
-          className="flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-white hover:bg-gray-50 transition shadow-xs"
-        >
-          <SlidersHorizontal className="w-4 h-4 text-emerald-600" />
-          Filters {activeFilters.length > 0 && `(${activeFilters.length})`}
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 lg:hidden">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileFilterOpen(true)}
+            className="flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-white hover:bg-gray-50 transition shadow-xs"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-emerald-600" />
+            Filters {activeFilters.length > 0 && `(${activeFilters.length})`}
+          </button>
+          <MobileGridSwitcher cols={mobileCols} onChange={setMobileCols} />
+        </div>
         <ActiveFiltersBar
           filters={activeFilters}
           onRemoveFilter={handleRemoveFilter}
@@ -251,9 +259,12 @@ export default function SearchResultsView({
         <div className="flex-1 w-full space-y-6">
           {activeTab === 'products' ? (
             productsLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="h-64 sm:h-80 rounded-2xl bg-white border border-gray-100 animate-pulse" />
+              <div className={getMobileGridClass(mobileCols, 'search')}>
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <div
+                    key={n}
+                    className={`${mobileCols === 4 ? 'h-28 sm:h-80 rounded-xl sm:rounded-2xl' : mobileCols === 3 ? 'h-40 sm:h-80 rounded-2xl' : 'h-60 sm:h-80 rounded-2xl'} bg-white border border-gray-100 animate-pulse`}
+                  />
                 ))}
               </div>
             ) : products.length === 0 ? (
@@ -272,9 +283,14 @@ export default function SearchResultsView({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 lg:gap-5">
+                <div className={getMobileGridClass(mobileCols, 'search')}>
                   {firstPart.map((prod) => (
-                    <SearchProductCard key={prod.id} product={prod} onAddToCart={onAddToCart} />
+                    <SearchProductCard
+                      key={prod.id}
+                      product={prod}
+                      mobileCols={mobileCols}
+                      onAddToCart={onAddToCart}
+                    />
                   ))}
                 </div>
 
@@ -291,9 +307,14 @@ export default function SearchResultsView({
                 )}
 
                 {secondPart.length > 0 && (
-                  <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4 lg:gap-5">
+                  <div className={getMobileGridClass(mobileCols, 'search')}>
                     {secondPart.map((prod) => (
-                      <SearchProductCard key={prod.id} product={prod} onAddToCart={onAddToCart} />
+                      <SearchProductCard
+                        key={prod.id}
+                        product={prod}
+                        mobileCols={mobileCols}
+                        onAddToCart={onAddToCart}
+                      />
                     ))}
                   </div>
                 )}
