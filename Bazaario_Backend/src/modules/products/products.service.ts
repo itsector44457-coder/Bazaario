@@ -30,7 +30,7 @@ export async function listProducts(query: Request['query']) {
     sort = 'created_at',
   } = query;
 
-  const conditions = ['p.is_active = true', `p.status != 'draft'`];
+  const conditions = ['p.is_active = true', `p.status != 'draft'`, `COALESCE(s.status, 'approved') = 'approved'`];
   const values: unknown[] = [];
   let idx = 1;
 
@@ -240,7 +240,8 @@ export async function getTrending(query: Request['query'] = {}) {
      FROM products p
      LEFT JOIN shops s ON s.id = p.shop_id
      LEFT JOIN categories c ON c.id = p.category_id
-     WHERE p.is_active = true AND p.in_stock = true AND p.status != 'draft' ${catFilter}
+     WHERE p.is_active = true AND p.in_stock = true AND p.status != 'draft'
+       AND COALESCE(s.status, 'approved') = 'approved' ${catFilter}
      ORDER BY p.is_featured DESC, (p.rating * GREATEST(p.reviews_count, 1)) DESC
      LIMIT 12`,
     values
@@ -264,7 +265,7 @@ export async function getDeals(query: Request['query'] = {}) {
 
   const categoryIds = await resolveCategoryAndChildren(category);
   const values: unknown[] = [];
-  const conditions = [`p.is_active = true`, `p.status != 'draft'`];
+  const conditions = [`p.is_active = true`, `p.status != 'draft'`, `COALESCE(s.status, 'approved') = 'approved'`];
 
   if (mode === 'curated') {
     conditions.push(`p.is_deal = true`);
@@ -336,7 +337,8 @@ export async function getProduct(productId: string) {
        FROM products p
        LEFT JOIN shops s ON s.id = p.shop_id
        LEFT JOIN categories c ON c.id = p.category_id
-       WHERE p.id = $1 AND p.is_active = true`,
+       WHERE p.id = $1 AND p.is_active = true
+           AND EXISTS (SELECT 1 FROM shops sx WHERE sx.id = p.shop_id AND sx.status = 'approved')`,
       [productId]
     );
   } else {
@@ -365,7 +367,8 @@ export async function getProduct(productId: string) {
        FROM products p
        LEFT JOIN shops s ON s.id = p.shop_id
        LEFT JOIN categories c ON c.id = p.category_id
-       WHERE p.sku = $1 AND p.is_active = true`,
+       WHERE p.sku = $1 AND p.is_active = true
+           AND EXISTS (SELECT 1 FROM shops sx WHERE sx.id = p.shop_id AND sx.status = 'approved')`,
       [productId]
     );
   }
@@ -392,6 +395,7 @@ export async function getProduct(productId: string) {
        LEFT JOIN shops s ON s.id = p.shop_id
        LEFT JOIN categories c ON c.id = p.category_id
        WHERE p.shop_id = $1 AND p.id != $2 AND p.is_active = true AND p.status != 'draft'
+       AND EXISTS (SELECT 1 FROM shops sx WHERE sx.id = p.shop_id AND sx.status = 'approved')
        ORDER BY p.rating DESC, p.created_at DESC
        LIMIT 4`,
       [product.shop_id, product.id]

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Building2,
+  CreditCard,
   ExternalLink,
   Flame,
   FolderTree,
@@ -77,6 +78,7 @@ export default function AdminSidebar({
   const financeItems: NavItem[] = [
     { id: 'finance', label: 'Commission & payouts', href: '/admin/commission', icon: Percent },
     { id: 'categories', label: 'Categories', href: '/admin/categories', icon: FolderTree },
+    { id: 'subscription', label: 'Subscription plans', href: '/admin/subscription', icon: CreditCard },
   ];
 
   const storefrontItems: NavItem[] = [
@@ -104,6 +106,7 @@ export default function AdminSidebar({
           (item.id === 'users' && pathname === '/admin/users') ||
           (item.id === 'finance' && pathname === '/admin/commission') ||
           (item.id === 'categories' && pathname === '/admin/categories') ||
+          (item.id === 'subscription' && pathname === '/admin/subscription') ||
           (item.id === 'popup' && pathname === '/admin/popup') ||
           (item.id === 'deals' && pathname === '/admin/deals') ||
           (item.id === 'showcase' && pathname === '/admin/showcase');

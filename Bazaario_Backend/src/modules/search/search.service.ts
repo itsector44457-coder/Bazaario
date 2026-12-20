@@ -26,7 +26,7 @@ export async function search(query: Request['query']) {
   const rawQ = String(q).trim();
   const normalizedQ = rawQ.toLowerCase();
 
-  const conditions: string[] = ['p.is_active = true', `p.status != 'draft'`];
+  const conditions: string[] = ['p.is_active = true', `p.status != 'draft'`, `COALESCE(s.status, 'approved') = 'approved'`];
   const values: unknown[] = [];
   let idx = 1;
 

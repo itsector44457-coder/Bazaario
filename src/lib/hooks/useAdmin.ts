@@ -3,7 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as adminApi from '../api/admin';
 import { useAuthStore } from '../store/authStore';
-import type { Category } from '../api/types';
+import type { Category, SubscriptionPlan } from '../api/types';
 
 export function useAdminDashboard() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -215,5 +215,32 @@ export function useUpdateAdminCommission() {
       qc.invalidateQueries({ queryKey: ['admin', 'commission'] });
       qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
     },
+  });
+}
+
+export function useAdminSubscriptionPlans() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'subscription-plans'],
+    queryFn: adminApi.adminGetSubscriptionPlans,
+    enabled: isAuthenticated,
+    staleTime: 60 * 1000,
+  });
+}
+
+export function useAdminCreateSubscriptionPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.adminCreateSubscriptionPlan,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'subscription-plans'] }),
+  });
+}
+
+export function useAdminUpdateSubscriptionPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Partial<SubscriptionPlan> }) =>
+      adminApi.adminUpdateSubscriptionPlan(id, data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'subscription-plans'] }),
   });
 }

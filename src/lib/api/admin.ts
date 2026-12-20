@@ -9,6 +9,7 @@ import type {
   Product,
   Shop,
   ShopVerificationDocument,
+  SubscriptionPlan,
   User,
 } from './types';
 
@@ -167,5 +168,33 @@ export async function updateAdminCommission(shopId: string, rate: number): Promi
   await apiFetch('/admin/commission', {
     method: 'PATCH',
     body: JSON.stringify({ shop_id: shopId, rate }),
+  });
+}
+
+export async function adminGetSubscriptionPlans(): Promise<SubscriptionPlan[]> {
+  const data = await apiFetch<SubscriptionPlan[]>('/admin/subscription-plans');
+  return Array.isArray(data) ? data : [];
+}
+
+export async function adminCreateSubscriptionPlan(data: {
+  name: string;
+  price: number;
+  billing_cycle?: string;
+  description?: string;
+  is_active?: boolean;
+}): Promise<SubscriptionPlan> {
+  return apiFetch<SubscriptionPlan>('/admin/subscription-plans', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function adminUpdateSubscriptionPlan(
+  id: string,
+  data: Partial<Pick<SubscriptionPlan, 'name' | 'price' | 'description' | 'is_active'>>
+): Promise<SubscriptionPlan> {
+  return apiFetch<SubscriptionPlan>(`/admin/subscription-plans/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
   });
 }

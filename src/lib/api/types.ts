@@ -506,3 +506,45 @@ export interface Notification {
   is_read: boolean;
   created_at: string;
 }
+
+export interface SubscriptionPlan {
+  id: string;
+  name: string;
+  price: number;
+  billing_cycle: string;
+  is_active: boolean;
+  description?: string;
+  created_at: string;
+}
+
+export interface SellerSubscription {
+  id: string;
+  seller_id: string;
+  shop_id?: string;
+  plan_id: string;
+  payu_txn_id?: string;
+  amount: number;
+  status: 'pending' | 'paid' | 'failed' | 'refunded';
+  created_at: string;
+}
+
+export interface SubscriptionStatus {
+  is_active: boolean;
+  plan?: { name: string; price: number; billing_cycle: string };
+  subscription?: { id: string; txnid: string; amount: number; created_at: string };
+}
+
+export interface PayUOrderResponse {
+  txnid: string;
+  amount: string;
+  productinfo: string | unknown;
+  firstname: string;
+  email: string;
+  phone: string;
+  surl: string;
+  furl: string;
+  key: string;
+  hash: string;
+  payu_base_url: string;
+  demo_mode?: boolean;
+}

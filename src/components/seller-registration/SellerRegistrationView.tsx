@@ -1,15 +1,17 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import Step1ShopDetails, { ShopDetailsFormData } from './Step1ShopDetails';
 import Step2OwnerKYC, { OwnerKYCFormData } from './Step2OwnerKYC';
 import Step3BankDetails, { BankDetailsFormData } from './Step3BankDetails';
 import Step4Review from './Step4Review';
+import StepSubscription from './StepSubscription';
 import { useCreateShop } from '@/lib/hooks/useShops';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useSellerSignupStore } from '@/lib/store/sellerSignupStore';
+import { useSubscriptionStatus } from '@/lib/hooks/useSubscription';
 import * as authApi from '@/lib/api/auth';
 import type { SellerApplicationDocumentType } from '@/lib/api/auth';
 import { uploadVerification } from '@/lib/api/seller';
@@ -28,8 +30,9 @@ const CATEGORY_MAP: Record<string, string> = {
 const STEPS = [
   { id: 1, label: '1. Shop details' },
   { id: 2, label: '2. Owner & KYC' },
-  { id: 3, label: '3. Bank details' },
-  { id: 4, label: '4. Review' },
+  { id: 3, label: '3. Subscription' },
+  { id: 4, label: '4. Bank details' },
+  { id: 5, label: '5. Review' },
 ];
 
 const DOCUMENT_TYPES: SellerApplicationDocumentType[] = [
@@ -68,7 +71,18 @@ export default function SellerRegistrationView() {
     Partial<Record<SellerApplicationDocumentType, string>>
   >({});
 
-  // Form State across all 4 steps
+  const searchParams = useSearchParams();
+  const paymentResult = searchParams.get('payment');
+  const { data: subscriptionStatus } = useSubscriptionStatus();
+
+  // When user returns from PayU with payment=success, advance to bank details (step 4)
+  React.useEffect(() => {
+    if (paymentResult === 'success' && currentStep === 3) {
+      setCurrentStep(4);
+    }
+  }, [paymentResult, currentStep]);
+
+  // Form State across all steps
   const [shopData, setShopData] = useState<ShopDetailsFormData>({
     shopName: '',
     category: '',
@@ -302,11 +316,14 @@ export default function SellerRegistrationView() {
     }
   };
 
+  // suppress unused variable warning — subscriptionStatus used for context only
+  void subscriptionStatus;
+
   return (
     <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-xs flex-1">
-      {/* 1. 4-Step Progress Stepper */}
+      {/* 5-Step Progress Stepper */}
       <div className="border-b border-gray-100 pb-5 mb-6">
-        <div className="grid grid-cols-4 gap-2 sm:gap-4 text-center">
+        <div className="grid grid-cols-5 gap-2 sm:gap-4 text-center">
           {STEPS.map((s) => {
             const isActive = currentStep === s.id;
             const isCompleted = currentStep > s.id;
@@ -336,7 +353,7 @@ export default function SellerRegistrationView() {
         </div>
       </div>
 
-      {/* 2. Step Views */}
+      {/* Step Views */}
       {currentStep === 1 && (
         <Step1ShopDetails
           data={shopData}
@@ -375,11 +392,19 @@ export default function SellerRegistrationView() {
       )}
 
       {currentStep === 3 && (
+        <StepSubscription
+          onBack={() => setCurrentStep(2)}
+          onAlreadyPaid={() => setCurrentStep(4)}
+          shopId={undefined}
+        />
+      )}
+
+      {currentStep === 4 && (
         <Step3BankDetails
           data={bankData}
           onChange={handleUpdateBank}
-          onNext={() => setCurrentStep(4)}
-          onBack={() => setCurrentStep(2)}
+          onNext={() => setCurrentStep(5)}
+          onBack={() => setCurrentStep(3)}
           bankProofFile={documentFiles.bank_proof}
           isUploadingBankProof={documentUploading.bank_proof}
           isBankProofUploaded={Boolean(documentUrls.bank_proof)}
@@ -389,14 +414,18 @@ export default function SellerRegistrationView() {
         />
       )}
 
-      {currentStep === 4 && (
+      {currentStep === 5 && (
         <Step4Review
           shopData={shopData}
           kycData={ownerKycData}
           bankData={bankData}
-          onEditStep={(step) => setCurrentStep(step)}
+          onEditStep={(step) => {
+            // Map old step numbers (1,2,3) to new (1,2,4) since subscription is step 3
+            if (step === 3) setCurrentStep(4);
+            else setCurrentStep(step);
+          }}
           onSubmit={handleSubmitAll}
-          onBack={() => setCurrentStep(3)}
+          onBack={() => setCurrentStep(4)}
           isSubmitting={
             createShop.isPending || isSubmittingGoogleSignup || hasDocumentUploadInProgress
           }
@@ -406,4 +435,3 @@ export default function SellerRegistrationView() {
     </div>
   );
 }
-

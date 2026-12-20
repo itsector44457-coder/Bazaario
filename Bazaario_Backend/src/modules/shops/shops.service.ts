@@ -67,6 +67,11 @@ export async function getShop(shopId: string) {
   );
   if (!result.rowCount) throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
 
+  const shopRow = result.rows[0] as { status?: string };
+  if (shopRow.status === 'suspended' || shopRow.status === 'rejected') {
+    throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
+  }
+
   const coupons = await db.query(
     `SELECT code, title, discount_type, discount_value, min_order, max_discount
      FROM coupons
@@ -211,7 +216,12 @@ export async function getShopProducts(shopId: string, query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
   const { category, q, sort = 'created_at' } = query;
 
-  const conditions: string[] = [`p.shop_id = $1`, `p.is_active = true`, `p.status != 'draft'`];
+    const conditions: string[] = [
+    `p.shop_id = $1`,
+    `p.is_active = true`,
+    `p.status != 'draft'`,
+    `EXISTS (SELECT 1 FROM shops sx WHERE sx.id = p.shop_id AND sx.status = 'approved')`,
+  ];
   const values: unknown[] = [shopId];
   let idx = 2;
 
