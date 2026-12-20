@@ -58,7 +58,7 @@ export default function SearchProductCard({
     >
       {/* Product Image Container */}
       <div
-        className="relative h-56 w-full overflow-hidden flex items-center justify-center p-4 transition-colors"
+        className="relative h-40 sm:h-52 w-full overflow-hidden flex items-center justify-center p-3 sm:p-4 transition-colors"
         style={{ backgroundColor: product.bgColor || '#f3f7f5' }}
       >
         {product.image ? (

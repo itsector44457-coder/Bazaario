@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Header, { HeaderProps } from './Header';
 import CategoryNav, { CategoryItem, DEFAULT_CATEGORIES } from './CategoryNav';
+import { useCategories } from '@/lib/hooks/useCategories';
 
 export interface NavbarProps extends HeaderProps {
   categories?: CategoryItem[];
@@ -26,14 +27,30 @@ export default function Navbar({
   onOpenMessages,
   onOpenSellerModal,
   // CategoryNav props
-  categories = DEFAULT_CATEGORIES,
+  categories,
   selectedCategory,
   onSelectCategory,
   deliveryPromoText,
   className = '',
 }: NavbarProps) {
+  const { data: apiCategories } = useCategories();
+
+  const resolvedCategories = useMemo<CategoryItem[]>(() => {
+    if (categories) return categories;
+    if (apiCategories && apiCategories.length > 0) {
+      return [
+        { id: 'all', name: 'All' },
+        ...apiCategories.map((c) => ({
+          id: c.slug || c.id,
+          name: c.name,
+        })),
+      ];
+    }
+    return DEFAULT_CATEGORIES;
+  }, [categories, apiCategories]);
+
   return (
-    <div className={`sticky top-0 z-40 bg-white shadow-xs ${className}`}>
+    <div className={`relative md:sticky md:top-0 z-40 bg-white shadow-xs ${className}`}>
       {/* 1. Main Header */}
       <Header
         cartCount={cartCount}
@@ -52,7 +69,7 @@ export default function Navbar({
 
       {/* 2. Sub-Category Navigation */}
       <CategoryNav
-        categories={categories}
+        categories={resolvedCategories}
         selectedCategory={selectedCategory}
         onSelectCategory={onSelectCategory}
         deliveryPromoText={deliveryPromoText}

@@ -91,12 +91,12 @@ export default function Header({
         </div>
 
         {/* Mobile: full-width search row */}
-        <div className="sm:hidden pb-2.5 pt-0">
+        <div className="sm:hidden pb-2 pt-0">
           <SearchBar initialQuery={initialSearchQuery} onSearch={onSearch} />
         </div>
 
-        {/* Mobile: Location bar */}
-        <div className="sm:hidden pb-2.5 flex items-center gap-2 border-t border-gray-100 pt-2">
+        {/* Mobile: compact location bar */}
+        <div className="sm:hidden pb-1.5 flex items-center gap-2 border-t border-gray-100 pt-1.5">
           <LocationSelector
             currentLocation={resolvedLocation}
             onLocationChange={handleLocationChange}

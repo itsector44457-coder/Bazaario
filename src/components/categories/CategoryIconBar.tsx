@@ -86,15 +86,16 @@ export default function CategoryIconBar({
 
   return (
     <div className={`w-full select-none ${className}`}>
-      <div className="grid grid-cols-4 sm:grid-cols-4 md:grid-cols-8 gap-2.5 sm:gap-3.5">
+      <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0 md:grid-cols-8 sm:gap-3.5">
 
         {validItems.map((item) => (
-          <CategoryIconCard
-            key={item.id}
-            item={item}
-            isActive={activeCategoryId === item.id}
-            onClick={onSelectCategory}
-          />
+          <div key={item.id} className="shrink-0 w-[76px] sm:w-auto">
+            <CategoryIconCard
+              item={item}
+              isActive={activeCategoryId === item.id}
+              onClick={onSelectCategory}
+            />
+          </div>
         ))}
 
       </div>

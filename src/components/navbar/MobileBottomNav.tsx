@@ -32,7 +32,7 @@ export default function MobileBottomNav({
     },
     {
       label: 'Search',
-      href: '/search?q=headphones',
+      href: '/search',
       icon: Search,
       isActive: pathname.startsWith('/search'),
     },

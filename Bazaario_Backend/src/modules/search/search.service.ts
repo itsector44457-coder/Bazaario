@@ -8,11 +8,15 @@ export async function search(query: Request['query']) {
   const {
     q = '',
     category,
+    brand,
     min_price,
     max_price,
     min_rating,
     has_delivery,
     has_pickup,
+    cod,
+    verified_only,
+    open_now,
     in_stock,
     deals_only,
     sort = 'relevance',
@@ -30,7 +34,7 @@ export async function search(query: Request['query']) {
   const isSpecialDeals = normalizedQ === 'deals' || normalizedQ === 'deals of the day';
   const isSpecialAll = !rawQ || normalizedQ === 'all' || normalizedQ === 'nearby' || normalizedQ === 'shops';
 
-  let tsRankExpr = '0';
+  let tsRankExpr = '';
   if (isSpecialDeals) {
     conditions.push(`p.original_price IS NOT NULL AND p.original_price > p.price`);
   } else if (!isSpecialAll) {
@@ -61,15 +65,25 @@ export async function search(query: Request['query']) {
     }
   }
 
-  if (min_price !== undefined && min_price !== '') {
+  if (brand && String(brand).trim()) {
+    const brandList = String(brand)
+      .split(',')
+      .map((b) => b.trim().toLowerCase())
+      .filter(Boolean);
+    if (brandList.length > 0) {
+      conditions.push(`LOWER(COALESCE(p.brand, '')) = ANY($${idx++}::text[])`);
+      values.push(brandList);
+    }
+  }
+  if (min_price !== undefined && min_price !== '' && Number.isFinite(Number(min_price))) {
     conditions.push(`p.price >= $${idx++}`);
     values.push(Number(min_price));
   }
-  if (max_price !== undefined && max_price !== '') {
+  if (max_price !== undefined && max_price !== '' && Number.isFinite(Number(max_price))) {
     conditions.push(`p.price <= $${idx++}`);
     values.push(Number(max_price));
   }
-  if (min_rating !== undefined && min_rating !== '') {
+  if (min_rating !== undefined && min_rating !== '' && Number.isFinite(Number(min_rating)) && Number(min_rating) > 0) {
     conditions.push(`p.rating >= $${idx++}`);
     values.push(Number(min_rating));
   }
@@ -77,14 +91,30 @@ export async function search(query: Request['query']) {
     conditions.push(`p.in_stock = true`);
   }
   if (has_delivery === 'true') {
-    conditions.push(`s.has_delivery = true`);
+    conditions.push(`(s.has_delivery = true OR COALESCE((p.fulfillment->>'homeDelivery')::boolean, false) = true)`);
   }
   if (has_pickup === 'true') {
-    conditions.push(`s.has_pickup = true`);
+    conditions.push(`(s.has_pickup = true OR COALESCE((p.fulfillment->>'storePickup')::boolean, false) = true)`);
+  }
+  if (cod === 'true') {
+    conditions.push(`COALESCE((p.fulfillment->>'cod')::boolean, false) = true`);
+  }
+  if (verified_only === 'true') {
+    conditions.push(`s.status = 'approved'`);
+  }
+  if (open_now === 'true') {
+    conditions.push(
+      `(s.open_time IS NOT NULL AND s.close_time IS NOT NULL AND (
+        (s.open_time <= s.close_time AND (NOW() AT TIME ZONE 'Asia/Kolkata')::time BETWEEN s.open_time AND s.close_time)
+        OR (s.open_time > s.close_time AND ((NOW() AT TIME ZONE 'Asia/Kolkata')::time >= s.open_time OR (NOW() AT TIME ZONE 'Asia/Kolkata')::time <= s.close_time))
+      ))`
+    );
   }
 
   const sortMap: Record<string, string> = {
-    relevance: `${tsRankExpr} DESC, p.rating DESC, p.reviews_count DESC`,
+    relevance: tsRankExpr
+      ? `${tsRankExpr} DESC, p.rating DESC, p.reviews_count DESC`
+      : 'p.rating DESC, p.reviews_count DESC, p.created_at DESC',
     price_asc: 'p.price ASC',
     price_desc: 'p.price DESC',
     rating: 'p.rating DESC, p.reviews_count DESC',

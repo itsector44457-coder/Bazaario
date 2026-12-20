@@ -20,10 +20,19 @@ interface TrendingProductsGridProps {
   products?: TrendingProductItem[];
   activeCategoryId?: string;
   searchQuery?: string;
+  brands?: string[];
+  minPrice?: number;
   maxPrice?: number;
   minRating?: number;
+  dealsOnly?: boolean;
+  inStockOnly?: boolean;
+  openNow?: boolean;
   homeDelivery?: boolean;
   storePickup?: boolean;
+  cod?: boolean;
+  verifiedOnly?: boolean;
+  activeFilterCount?: number;
+  onOpenFilters?: () => void;
   onAddToCart?: (product: TrendingProductItem) => void;
   onToggleWishlist?: (id: string) => void;
   className?: string;
@@ -43,10 +52,19 @@ export default function TrendingProductsGrid({
   products: propProducts,
   activeCategoryId = 'all',
   searchQuery = '',
+  brands,
+  minPrice,
   maxPrice,
   minRating,
+  dealsOnly,
+  inStockOnly,
+  openNow,
   homeDelivery,
   storePickup,
+  cod,
+  verifiedOnly,
+  activeFilterCount = 0,
+  onOpenFilters,
   onAddToCart,
   onToggleWishlist,
   className = '',
@@ -70,11 +88,17 @@ export default function TrendingProductsGrid({
   const { data: apiResult, isLoading, isError, error, refetch } = useProducts({
     category: activeCategoryId && activeCategoryId !== 'all' ? activeCategoryId : undefined,
     q: searchQuery.trim() || undefined,
+    brand: brands && brands.length > 0 ? brands.join(',') : undefined,
+    min_price: minPrice,
     max_price: maxPrice,
-    min_rating: minRating,
+    min_rating: minRating && minRating > 0 ? minRating : undefined,
+    deals_only: dealsOnly || undefined,
+    in_stock: inStockOnly || undefined,
+    open_now: openNow || undefined,
     has_delivery: homeDelivery || undefined,
     has_pickup: storePickup || undefined,
-    in_stock: true,
+    cod: cod || undefined,
+    verified_only: verifiedOnly || undefined,
     sort: sortToBackend[sortOption],
     limit: 16,
   });
@@ -160,7 +184,11 @@ export default function TrendingProductsGrid({
     }
   };
 
-  const hasFilters = Boolean((activeCategoryId && activeCategoryId !== 'all') || searchQuery.trim());
+  const hasFilters = Boolean(
+    activeFilterCount > 0 ||
+    (activeCategoryId && activeCategoryId !== 'all') ||
+    searchQuery.trim()
+  );
 
   return (
     <section aria-label="Trending products in your area" className={`w-full space-y-6 ${className}`}>
@@ -182,30 +210,41 @@ export default function TrendingProductsGrid({
           </p>
         </div>
 
-        {/* SORT */}
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:justify-start">
-          <div className="flex items-center gap-2 text-slate-500">
-            <SlidersHorizontal size={16} />
-            <span className="text-xs font-bold">Sort by</span>
-          </div>
-
-          <div className="relative">
-            <select
-              value={sortOption}
-              onChange={(e) => setSortOption(e.target.value as SortOption)}
-              aria-label="Sort products"
-              className="appearance-none cursor-pointer bg-transparent py-1 pl-2 pr-7 text-xs font-bold text-slate-900 outline-none"
+        {/* MOBILE FILTER + SORT */}
+        <div className="flex items-center gap-2">
+          {onOpenFilters && (
+            <button
+              type="button"
+              onClick={onOpenFilters}
+              className="flex lg:hidden items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 text-xs font-bold text-slate-800 shadow-sm hover:bg-slate-50 transition cursor-pointer shrink-0"
             >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDown
-              size={14}
-              className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 text-slate-500"
-            />
+              <SlidersHorizontal size={15} className="text-emerald-600" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </button>
+          )}
+          <div className="flex flex-1 sm:flex-initial items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:justify-start">
+            <div className="flex items-center gap-1.5 text-slate-500">
+              <span className="text-xs font-bold whitespace-nowrap">Sort by</span>
+            </div>
+
+            <div className="relative">
+              <select
+                value={sortOption}
+                onChange={(e) => setSortOption(e.target.value as SortOption)}
+                aria-label="Sort products"
+                className="appearance-none cursor-pointer bg-transparent py-1 pl-1 pr-6 text-xs font-bold text-slate-900 outline-none"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                className="pointer-events-none absolute right-0.5 top-1/2 -translate-y-1/2 text-slate-500"
+              />
+            </div>
           </div>
         </div>
       </div>

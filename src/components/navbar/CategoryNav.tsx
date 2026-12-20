@@ -128,7 +128,7 @@ export default function CategoryNav({
   selectedCategory,
   onSelectCategory,
   onSelectSubcategory,
-  deliveryPromoText = 'Same-day delivery from 1,200+ local shops',
+  deliveryPromoText = 'Same-day delivery from local shops',
   className = '',
 }: CategoryNavProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -193,8 +193,8 @@ export default function CategoryNav({
       aria-label="Main category navigation"
       className={`relative z-40 w-full border-b border-gray-100 bg-white/95 shadow-sm backdrop-blur-xl ${className}`}
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-14 items-center justify-between gap-4">
+      <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+        <div className="flex h-11 sm:h-14 items-center justify-between gap-2 sm:gap-4">
 
           {/* Left Navigation */}
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -391,7 +391,7 @@ export default function CategoryNav({
                     type="button"
                     onClick={() => handleCategoryClick(cat.id)}
                     aria-pressed={isSelected}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold transition-all duration-200 sm:text-[13px] ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 sm:px-3 sm:py-2 text-xs font-semibold transition-all duration-200 sm:text-[13px] ${
                       isSelected
                         ? 'bg-emerald-800 text-white shadow-sm shadow-emerald-900/10'
                         : 'text-gray-600 hover:bg-emerald-50 hover:text-emerald-800'

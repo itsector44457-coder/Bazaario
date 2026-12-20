@@ -20,6 +20,12 @@ export async function list(req: Request, res: Response, next: NextFunction): Pro
   } catch (err) { next(err); }
 }
 
+export async function facets(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    success(res, await productsService.getProductFacets());
+  } catch (err) { next(err); }
+}
+
 export async function trending(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     success(res, await productsService.getTrending(req.query));

@@ -14,12 +14,16 @@ export async function listProducts(query: Request['query']) {
     category,
     category_id,
     shop_id,
+    brand,
     min_price,
     max_price,
     min_rating,
     in_stock,
     has_delivery,
     has_pickup,
+    cod,
+    verified_only,
+    open_now,
     deals_only,
     featured,
     tag,
@@ -47,15 +51,25 @@ export async function listProducts(query: Request['query']) {
     conditions.push(`p.shop_id = $${idx++}`);
     values.push(shop_id);
   }
-  if (min_price !== undefined && min_price !== '') {
+  if (brand && String(brand).trim()) {
+    const brandList = String(brand)
+      .split(',')
+      .map((b) => b.trim().toLowerCase())
+      .filter(Boolean);
+    if (brandList.length > 0) {
+      conditions.push(`LOWER(COALESCE(p.brand, '')) = ANY($${idx++}::text[])`);
+      values.push(brandList);
+    }
+  }
+  if (min_price !== undefined && min_price !== '' && Number.isFinite(Number(min_price))) {
     conditions.push(`p.price >= $${idx++}`);
     values.push(Number(min_price));
   }
-  if (max_price !== undefined && max_price !== '') {
+  if (max_price !== undefined && max_price !== '' && Number.isFinite(Number(max_price))) {
     conditions.push(`p.price <= $${idx++}`);
     values.push(Number(max_price));
   }
-  if (min_rating !== undefined && min_rating !== '') {
+  if (min_rating !== undefined && min_rating !== '' && Number.isFinite(Number(min_rating)) && Number(min_rating) > 0) {
     conditions.push(`p.rating >= $${idx++}`);
     values.push(Number(min_rating));
   }
@@ -63,10 +77,24 @@ export async function listProducts(query: Request['query']) {
     conditions.push(`p.in_stock = true`);
   }
   if (has_delivery === 'true') {
-    conditions.push(`s.has_delivery = true`);
+    conditions.push(`(s.has_delivery = true OR COALESCE((p.fulfillment->>'homeDelivery')::boolean, false) = true)`);
   }
   if (has_pickup === 'true') {
-    conditions.push(`s.has_pickup = true`);
+    conditions.push(`(s.has_pickup = true OR COALESCE((p.fulfillment->>'storePickup')::boolean, false) = true)`);
+  }
+  if (cod === 'true') {
+    conditions.push(`COALESCE((p.fulfillment->>'cod')::boolean, false) = true`);
+  }
+  if (verified_only === 'true') {
+    conditions.push(`s.status = 'approved'`);
+  }
+  if (open_now === 'true') {
+    conditions.push(
+      `(s.open_time IS NOT NULL AND s.close_time IS NOT NULL AND (
+        (s.open_time <= s.close_time AND (NOW() AT TIME ZONE 'Asia/Kolkata')::time BETWEEN s.open_time AND s.close_time)
+        OR (s.open_time > s.close_time AND ((NOW() AT TIME ZONE 'Asia/Kolkata')::time >= s.open_time OR (NOW() AT TIME ZONE 'Asia/Kolkata')::time <= s.close_time))
+      ))`
+    );
   }
   if (deals_only === 'true') {
     conditions.push(`p.original_price IS NOT NULL AND p.original_price > p.price`);
@@ -128,6 +156,56 @@ export async function listProducts(query: Request['query']) {
   return {
     products: data.rows,
     meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit),
+  };
+}
+
+export async function getProductFacets() {
+  const [catsRes, brandsRes, priceRes, totalRes] = await Promise.all([
+    db.query(
+      `SELECT c.id, c.name, c.slug, c.icon_name,
+         COUNT(p.id)::int as product_count
+       FROM categories c
+       LEFT JOIN categories sc ON sc.parent_id = c.id AND sc.is_active = true
+       LEFT JOIN products p
+         ON (p.category_id = c.id OR p.category_id = sc.id)
+         AND p.is_active = true
+         AND p.status != 'draft'
+       WHERE c.parent_id IS NULL AND c.is_active = true
+       GROUP BY c.id
+       ORDER BY c.sort_order ASC, c.name ASC`
+    ),
+    db.query(
+      `SELECT TRIM(p.brand) as name, COUNT(*)::int as count
+       FROM products p
+       WHERE p.is_active = true
+         AND p.status != 'draft'
+         AND p.brand IS NOT NULL
+         AND TRIM(p.brand) != ''
+       GROUP BY TRIM(p.brand)
+       ORDER BY count DESC, name ASC
+       LIMIT 30`
+    ),
+    db.query(
+      `SELECT COALESCE(MIN(p.price), 0) as min_price,
+              COALESCE(MAX(p.price), 0) as max_price
+       FROM products p
+       WHERE p.is_active = true AND p.status != 'draft'`
+    ),
+    db.query(
+      `SELECT COUNT(*)::int as total
+       FROM products p
+       WHERE p.is_active = true AND p.status != 'draft'`
+    ),
+  ]);
+
+  return {
+    total_products: Number((totalRes.rows[0] as { total: number }).total ?? 0),
+    categories: catsRes.rows,
+    brands: brandsRes.rows,
+    price_range: {
+      min: Number((priceRes.rows[0] as { min_price: number }).min_price ?? 0),
+      max: Number((priceRes.rows[0] as { max_price: number }).max_price ?? 0),
+    },
   };
 }
 

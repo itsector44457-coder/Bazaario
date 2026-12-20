@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SlidersHorizontal, X } from 'lucide-react';
 import SearchBreadcrumb from './SearchBreadcrumb';
 import SearchResultsHeader, { SearchTabType, SortOptionType } from './SearchResultsHeader';
 import ActiveFiltersBar, { ActiveFilterItem } from './ActiveFiltersBar';
-import SearchFilterSidebar, { SearchFilterState } from './SearchFilterSidebar';
+import SearchFilterSidebar, { EMPTY_SEARCH_FILTERS, SearchFilterState } from './SearchFilterSidebar';
 import SearchProductCard, { SearchProductItem } from './SearchProductCard';
 import TopShopBanner from './TopShopBanner';
 import SearchPagination from './SearchPagination';
@@ -35,9 +35,18 @@ export default function SearchResultsView({
   const [currentPage, setCurrentPage] = useState(1);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const [filters, setFilters] = useState<Partial<SearchFilterState>>({
-    category: initialCategory || '',
+  const [filters, setFilters] = useState<SearchFilterState>({
+    ...EMPTY_SEARCH_FILTERS,
+    category: initialCategory || 'all',
   });
+
+  useEffect(() => {
+    setFilters((prev) => ({
+      ...prev,
+      category: initialCategory || 'all',
+    }));
+    setCurrentPage(1);
+  }, [initialCategory, searchQuery]);
 
   const sortMap: Record<SortOptionType, 'relevance' | 'price_asc' | 'price_desc' | 'rating'> = {
     relevance: 'relevance',
@@ -52,12 +61,18 @@ export default function SearchResultsView({
 
   const { data: searchData, isLoading: productsLoading } = useSearch({
     q: searchQuery,
-    category: (filters.category && filters.category !== 'all' ? filters.category : initialCategory) || undefined,
+    category: filters.category && filters.category !== 'all' ? filters.category : undefined,
+    brand: filters.brands.length > 0 ? filters.brands.join(',') : undefined,
     min_price: filters.minPrice,
     max_price: filters.maxPrice,
     min_rating: minRating,
-    has_delivery: filters.fulfilment?.homeDelivery || undefined,
-    has_pickup: filters.fulfilment?.storePickup || undefined,
+    deals_only: filters.dealsOnly || undefined,
+    in_stock: filters.inStockOnly || undefined,
+    has_delivery: filters.fulfilment.homeDelivery || undefined,
+    has_pickup: filters.fulfilment.storePickup || undefined,
+    cod: filters.fulfilment.cashOnDelivery || undefined,
+    open_now: filters.fulfilment.openNow || undefined,
+    verified_only: filters.fulfilment.verifiedOnly || undefined,
     sort: sortMap[sortOption] ?? 'relevance',
     page: currentPage,
     limit: 12,
@@ -118,11 +133,17 @@ export default function SearchResultsView({
 
   const activeFilters: ActiveFilterItem[] = useMemo(() => {
     const list: ActiveFilterItem[] = [];
-    if (filters.category) {
+    if (filters.category && filters.category !== 'all') {
       list.push({ id: 'category', label: `Category: ${filters.category}` });
     }
-    if (filters.maxPrice) {
-      list.push({ id: 'price', label: `Under ₹${filters.maxPrice}` });
+    for (const brand of filters.brands) {
+      list.push({ id: `brand:${brand}`, label: `Brand: ${brand}` });
+    }
+    if (filters.minPrice !== undefined) {
+      list.push({ id: 'minPrice', label: `From ₹${filters.minPrice}` });
+    }
+    if (filters.maxPrice !== undefined) {
+      list.push({ id: 'maxPrice', label: `Under ₹${filters.maxPrice}` });
     }
     if (filters.rating && filters.rating !== 'any') {
       list.push({
@@ -130,21 +151,40 @@ export default function SearchResultsView({
         label: filters.rating === '4plus' ? '4★ & above' : '3★ & above',
       });
     }
+    if (filters.dealsOnly) list.push({ id: 'dealsOnly', label: 'Deals only' });
+    if (filters.inStockOnly) list.push({ id: 'inStockOnly', label: 'In stock' });
+    if (filters.fulfilment.homeDelivery) list.push({ id: 'homeDelivery', label: 'Home delivery' });
+    if (filters.fulfilment.storePickup) list.push({ id: 'storePickup', label: 'Store pickup' });
+    if (filters.fulfilment.cashOnDelivery) list.push({ id: 'cashOnDelivery', label: 'Cash on delivery' });
+    if (filters.fulfilment.openNow) list.push({ id: 'openNow', label: 'Open now' });
+    if (filters.fulfilment.verifiedOnly) list.push({ id: 'verifiedOnly', label: 'Verified shops' });
     return list;
   }, [filters]);
 
   const handleRemoveFilter = (filterId: string) => {
     setFilters((prev) => {
-      const next = { ...prev };
-      if (filterId === 'category') next.category = '';
-      if (filterId === 'price') next.maxPrice = undefined;
-      if (filterId === 'rating') next.rating = 'any';
-      return next;
+      if (filterId.startsWith('brand:')) {
+        const brandName = filterId.slice(6);
+        return { ...prev, brands: prev.brands.filter((b) => b !== brandName) };
+      }
+      if (filterId === 'category') return { ...prev, category: 'all' };
+      if (filterId === 'minPrice') return { ...prev, minPrice: undefined };
+      if (filterId === 'maxPrice') return { ...prev, maxPrice: undefined };
+      if (filterId === 'rating') return { ...prev, rating: 'any' };
+      if (filterId === 'dealsOnly') return { ...prev, dealsOnly: false };
+      if (filterId === 'inStockOnly') return { ...prev, inStockOnly: false };
+      if (filterId === 'homeDelivery') return { ...prev, fulfilment: { ...prev.fulfilment, homeDelivery: false } };
+      if (filterId === 'storePickup') return { ...prev, fulfilment: { ...prev.fulfilment, storePickup: false } };
+      if (filterId === 'cashOnDelivery') return { ...prev, fulfilment: { ...prev.fulfilment, cashOnDelivery: false } };
+      if (filterId === 'openNow') return { ...prev, fulfilment: { ...prev.fulfilment, openNow: false } };
+      if (filterId === 'verifiedOnly') return { ...prev, fulfilment: { ...prev.fulfilment, verifiedOnly: false } };
+      return prev;
     });
+    setCurrentPage(1);
   };
 
   const handleClearAllFilters = () => {
-    setFilters({});
+    setFilters({ ...EMPTY_SEARCH_FILTERS });
     setCurrentPage(1);
   };
 
@@ -156,14 +196,14 @@ export default function SearchResultsView({
   const totalPages = Math.max(1, searchData?.meta?.totalPages ?? 1);
 
   return (
-    <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 2xl:px-12 py-6 space-y-5 ${className}`}>
+    <div className={`max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 2xl:px-12 py-4 sm:py-6 pb-24 md:pb-8 space-y-4 sm:space-y-5 ${className}`}>
       <SearchBreadcrumb
-        category={filters.category || initialCategory || 'Marketplace'}
+        category={filters.category !== 'all' ? filters.category : 'Marketplace'}
         subCategory={searchQuery || 'All Products'}
       />
 
       <SearchResultsHeader
-        query={searchQuery || initialCategory || 'all products'}
+        query={searchQuery || (filters.category !== 'all' ? filters.category : 'all products')}
         totalProducts={totalProducts}
         totalShops={totalShops}
         radiusKm={5}
@@ -173,13 +213,13 @@ export default function SearchResultsView({
         onSortChange={setSortOption}
       />
 
-      <div className="flex items-center gap-3 lg:hidden">
+      <div className="flex flex-wrap items-center gap-2 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileFilterOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 transition shadow-xs"
+          className="flex shrink-0 items-center gap-2 px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-bold text-gray-800 bg-white hover:bg-gray-50 transition shadow-xs"
         >
-          <SlidersHorizontal className="w-4 h-4" />
+          <SlidersHorizontal className="w-4 h-4 text-emerald-600" />
           Filters {activeFilters.length > 0 && `(${activeFilters.length})`}
         </button>
         <ActiveFiltersBar
@@ -211,13 +251,13 @@ export default function SearchResultsView({
         <div className="flex-1 w-full space-y-6">
           {activeTab === 'products' ? (
             productsLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
                 {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <div key={n} className="h-80 rounded-2xl bg-white border border-gray-100 animate-pulse" />
+                  <div key={n} className="h-64 sm:h-80 rounded-2xl bg-white border border-gray-100 animate-pulse" />
                 ))}
               </div>
             ) : products.length === 0 ? (
-              <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-12 text-center space-y-2">
+              <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-10 text-center space-y-2">
                 <h3 className="text-base font-bold text-gray-900">No matching products found</h3>
                 <p className="text-xs text-gray-500">
                   Try clearing some filters or searching a broader keyword.
@@ -244,8 +284,8 @@ export default function SearchResultsView({
                     shopName={topShop.name}
                     stockCountText={`${topShop.productsCount} products in stock`}
                     rating={topShop.rating}
-                    distance={`${topShop.distance} away`}
-                    deliveryTime={`Delivers in ${topShop.deliveryTime}`}
+                    distance={topShop.distance ? `${topShop.distance} away` : undefined}
+                    deliveryTime={topShop.deliveryTime}
                     onVisitShop={() => onVisitShop?.(topShop.id)}
                   />
                 )}
@@ -290,22 +330,31 @@ export default function SearchResultsView({
           <div className="absolute right-0 top-0 bottom-0 w-80 max-w-[90vw] bg-white flex flex-col shadow-2xl">
             <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 shrink-0">
               <span className="text-sm font-extrabold text-gray-900">Filters</span>
-              <button onClick={() => setMobileFilterOpen(false)} className="p-1.5 rounded-xl hover:bg-gray-100 transition">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                aria-label="Close filters"
+                className="p-1.5 rounded-xl hover:bg-gray-100 transition"
+              >
                 <X className="w-5 h-5 text-gray-600" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               <SearchFilterSidebar
                 initialFilters={filters}
-                onFilterChange={(next) => setFilters(next)}
+                onFilterChange={(next) => {
+                  setFilters(next);
+                  setCurrentPage(1);
+                }}
               />
             </div>
             <div className="px-4 py-3 border-t border-gray-100 shrink-0">
               <button
+                type="button"
                 onClick={() => setMobileFilterOpen(false)}
                 className="w-full bg-[#059669] hover:bg-[#047857] text-white text-sm font-extrabold py-3 rounded-2xl transition"
               >
-                Apply Filters
+                Show {totalProducts} Result{totalProducts === 1 ? '' : 's'}
               </button>
             </div>
           </div>

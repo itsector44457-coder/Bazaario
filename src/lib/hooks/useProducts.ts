@@ -7,12 +7,21 @@ import type { Product } from '../api/types';
 
 export const productKeys = {
   all: ['products'] as const,
+  facets: () => [...productKeys.all, 'facets'] as const,
   lists: () => [...productKeys.all, 'list'] as const,
   list: (q: ProductsQuery) => [...productKeys.lists(), q] as const,
   trending: (category?: string) => [...productKeys.all, 'trending', category ?? 'all'] as const,
   deals: (params?: { category?: string; limit?: number }) => [...productKeys.all, 'deals', params] as const,
   detail: (id: string) => [...productKeys.all, 'detail', id] as const,
 };
+
+export function useProductFacets() {
+  return useQuery({
+    queryKey: productKeys.facets(),
+    queryFn: () => productsApi.getProductFacets(),
+    staleTime: 2 * 60 * 1000,
+  });
+}
 
 export function useProducts(query: ProductsQuery = {}) {
   return useQuery({

@@ -4,6 +4,7 @@ import { verifyToken } from '../../middleware/auth';
 import { handleFileUpload } from '../../middleware/upload';
 
 const router = Router();
+router.get('/facets', productsController.facets);
 router.get('/trending', productsController.trending);
 router.get('/deals', productsController.deals);
 router.get('/', productsController.list);

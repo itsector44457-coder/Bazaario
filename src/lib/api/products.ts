@@ -6,18 +6,41 @@ export interface ProductsQuery extends QueryParams {
   category?: string;
   category_id?: string;
   shop_id?: string;
+  brand?: string;
   min_price?: number;
   max_price?: number;
   min_rating?: number;
   in_stock?: boolean;
   has_delivery?: boolean;
   has_pickup?: boolean;
+  cod?: boolean;
+  verified_only?: boolean;
+  open_now?: boolean;
   deals_only?: boolean;
   featured?: boolean;
   tag?: string;
   sort?: 'price_asc' | 'price_desc' | 'rating' | 'newest' | 'discount';
   page?: number;
   limit?: number;
+}
+
+export interface ProductFacets {
+  total_products: number;
+  categories: {
+    id: string;
+    name: string;
+    slug: string;
+    icon_name?: string;
+    product_count: number;
+  }[];
+  brands: {
+    name: string;
+    count: number;
+  }[];
+  price_range: {
+    min: number;
+    max: number;
+  };
 }
 
 export interface ProductsResponse {
@@ -31,6 +54,10 @@ export async function getProducts(query: ProductsQuery = {}): Promise<ProductsRe
     products: Array.isArray(data) ? data : [],
     meta,
   };
+}
+
+export async function getProductFacets(): Promise<ProductFacets> {
+  return apiFetch<ProductFacets>('/products/facets');
 }
 
 export async function getTrendingProducts(category?: string): Promise<Product[]> {

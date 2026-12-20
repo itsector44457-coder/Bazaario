@@ -33,14 +33,14 @@ export default function CategoryIconCard({
       aria-pressed={isActive}
       className={`
         group w-full flex flex-col items-center justify-center
-        rounded-xl sm:rounded-2xl p-3
+        rounded-xl sm:rounded-2xl p-2 sm:p-3
         transition-all duration-300
         hover:-translate-y-1 hover:shadow-md
         ${item.bgColor}
         ${isActive ? 'ring-2 ring-green-600 shadow-md' : ''}
       `}
     >
-      <div className="relative w-12 h-12 sm:w-14 sm:h-14 mb-2">
+      <div className="relative w-10 h-10 sm:w-14 sm:h-14 mb-1 sm:mb-2">
         <Image
           src={item.image}
           alt={item.name}
@@ -50,7 +50,7 @@ export default function CategoryIconCard({
         />
       </div>
 
-      <span className="text-xs sm:text-sm font-semibold text-gray-800">
+      <span className="text-[11px] sm:text-sm font-semibold text-gray-800 whitespace-nowrap">
         {item.name}
       </span>
     </button>
