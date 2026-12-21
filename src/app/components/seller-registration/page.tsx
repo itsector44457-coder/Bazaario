@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Copy, Check } from 'lucide-react';
 import SellerHeader from '@/components/seller-registration/SellerHeader';
@@ -110,7 +110,9 @@ export default function MySellerRegistrationPage() {
               <SellerHeader />
               <div className="p-6 sm:p-8 bg-gray-50 flex flex-col lg:flex-row gap-8 items-start">
                 <SellerBenefitsSidebar />
-                <SellerRegistrationView />
+                <Suspense fallback={<div className="w-full h-[400px] bg-gray-50 rounded-3xl animate-pulse" />}>
+                  <SellerRegistrationView />
+                </Suspense>
               </div>
             </div>
           </div>

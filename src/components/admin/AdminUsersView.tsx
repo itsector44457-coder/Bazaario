@@ -95,7 +95,7 @@ export default function AdminUsersView() {
     }
   };
 
-  const detail = userDetail as Record<string, unknown> | undefined;
+  const detail = userDetail as Record<string, any> | undefined;
 
   // Helper to safely extract string from detail
   const ds = (key: string, fallback = '—') => String((detail?.[key] ?? fallback));
@@ -359,25 +359,29 @@ export default function AdminUsersView() {
                   </div>
                 </div>
 
-                {/* Account Info */}
-                <Section title="Account Info" icon={<UserIcon className="w-3.5 h-3.5" />}>
-                  <Row label="ID" value={ds('id')} mono />
-                  <Row label="Email" value={ds('email')} />
-                  <Row label="Phone" value={ds('phone')} />
-                  <Row label="Joined" value={detail?.created_at ? new Date(String(detail.created_at)).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'} />
-                  <Row label="Status" value={
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge(db('is_active'))}`}>
-                      {db('is_active') ? 'Active' : 'Blocked'}
-                    </span>
-                  } />
-                  <Row label="Email verified" value={db('email_verified') ? '✅ Yes' : '❌ No'} />
-                  <Row label="Google linked" value={detail?.google_id ? '✅ Yes' : '—'} />
-                  <Row label="Must change password" value={db('must_change_password') ? '⚠️ Yes (temp password pending)' : '✅ No'} />
-                </Section>
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-gray-500">
+                    <KeyRound className="w-3.5 h-3.5" />Account Info
+                  </div>
+                  <div className="bg-gray-50 rounded-2xl border border-gray-100 p-3 space-y-2">
+                    <Row label="ID" value={ds('id')} mono />
+                    <Row label="Email" value={ds('email')} />
+                    <Row label="Phone" value={ds('phone')} />
+                    <Row label="Joined" value={detail?.created_at ? new Date(String(detail.created_at)).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'} />
+                    <Row label="Status" value={
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${statusBadge(db('is_active'))}`}>
+                        {db('is_active') ? 'Active' : 'Blocked'}
+                      </span>
+                    } />
+                    <Row label="Email verified" value={db('email_verified') ? '✅ Yes' : '❌ No'} />
+                    <Row label="Google linked" value={detail?.google_id ? '✅ Yes' : '—'} />
+                    <Row label="Must change password" value={db('must_change_password') ? '⚠️ Yes (temp password pending)' : '✅ No'} />
+                  </div>
+                </div>
 
                 {/* Shop Info (sellers) */}
                 {detail?.shop_id && (
-                  <Section title="Shop" icon={<Store className="w-3.5 h-3.5" />}>
+                  <AccountSection title="Shop" icon={<Store className="w-3.5 h-3.5" />}>
                     <Row label="Shop name" value={ds('shop_name')} />
                     <Row label="City" value={ds('shop_city')} />
                     <Row label="Shop status" value={
@@ -390,11 +394,11 @@ export default function AdminUsersView() {
                     <Row label="Commission" value={detail?.shop_commission_rate ? `${String(detail.shop_commission_rate)}%` : '—'} />
                     <Row label="Subscription" value={db('shop_subscription_active') ? '✅ Active' : '❌ Not paid'} />
                     <Row label="Shop created" value={detail?.shop_created_at ? new Date(String(detail.shop_created_at)).toLocaleDateString('en-IN') : '—'} />
-                  </Section>
+                  </AccountSection>
                 )}
 
                 {/* Password Activity */}
-                <Section title="Password Activity" icon={<KeyRound className="w-3.5 h-3.5" />}>
+                <AccountSection title="Password Activity" icon={<KeyRound className="w-3.5 h-3.5" />}>
                   {(detail?.password_activity as unknown[])?.length ? (
                     <div className="space-y-2">
                       {(detail.password_activity as Array<Record<string, unknown>>).map((entry, idx) => (
@@ -414,11 +418,11 @@ export default function AdminUsersView() {
                   ) : (
                     <p className="text-xs text-gray-400 italic">No password activity logged yet.</p>
                   )}
-                </Section>
+                </AccountSection>
 
                 {/* Recent Orders */}
                 {(detail?.recent_orders as unknown[])?.length ? (
-                  <Section title="Recent Orders" icon={<Package className="w-3.5 h-3.5" />}>
+                  <AccountSection title="Recent Orders" icon={<Package className="w-3.5 h-3.5" />}>
                     <div className="space-y-2">
                       {(detail.recent_orders as Array<Record<string, unknown>>).map((o) => (
                         <div key={String(o.id)} className="flex items-center justify-between text-xs bg-gray-50 rounded-xl px-3 py-2">
@@ -432,12 +436,12 @@ export default function AdminUsersView() {
                         </div>
                       ))}
                     </div>
-                  </Section>
+                  </AccountSection>
                 ) : null}
 
                 {/* Subscriptions */}
                 {(detail?.subscriptions as unknown[])?.length ? (
-                  <Section title="Subscriptions" icon={<CreditCard className="w-3.5 h-3.5" />}>
+                  <AccountSection title="Subscriptions" icon={<CreditCard className="w-3.5 h-3.5" />}>
                     {(detail.subscriptions as Array<Record<string, unknown>>).map((s) => (
                       <div key={String(s.id)} className="text-xs bg-gray-50 rounded-xl px-3 py-2 space-y-1">
                         <Row label="Plan" value={String(s.plan_name ?? '—')} />
@@ -451,7 +455,7 @@ export default function AdminUsersView() {
                         <Row label="Date" value={s.created_at ? new Date(s.created_at as string).toLocaleDateString('en-IN') : '—'} />
                       </div>
                     ))}
-                  </Section>
+                  </AccountSection>
                 ) : null}
 
                 {/* Actions */}
@@ -529,7 +533,7 @@ export default function AdminUsersView() {
 }
 
 // ── Helper sub-components ─────────────────────────────────────────────────────
-function Section({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+function AccountSection({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-gray-500">

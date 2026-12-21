@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { Metadata } from 'next';
 import SellerHeader from '@/components/seller-registration/SellerHeader';
 import SellerBenefitsSidebar from '@/components/seller-registration/SellerBenefitsSidebar';
@@ -36,7 +36,9 @@ export default function SellerRegistrationPage() {
 
           {/* Registration form */}
           <div className="flex-1 min-w-0">
-            <SellerRegistrationView />
+            <Suspense fallback={<div className="w-full h-[600px] bg-gray-50 rounded-2xl animate-pulse" />}>
+              <SellerRegistrationView />
+            </Suspense>
           </div>
         </div>
       </main>
