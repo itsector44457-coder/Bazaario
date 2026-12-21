@@ -27,6 +27,7 @@ import rentalRoutes from './modules/rental/rental.routes';
 import wishlistRoutes from './modules/wishlist/wishlist.routes';
 import notificationsRoutes from './modules/notifications/notifications.routes';
 import storefrontRoutes from './modules/storefront/storefront.routes';
+import subscriptionRoutes from './modules/subscriptions/subscriptions.routes';
 
 export function createApp(): Application {
   const app = express();
@@ -68,6 +69,10 @@ export function createApp(): Application {
   // ── Body Parsers ──────────────────────────────────────────────────────────────
   // NOTE: /api/v1/payments/webhook uses raw body — must be registered BEFORE json()
   app.use('/api/v1/payments/webhook', express.raw({ type: 'application/json' }));
+  // NOTE: /api/v1/subscriptions/payu-callback uses URL-encoded body (PayU POST)
+  app.use('/api/v1/subscriptions/payu-callback', express.urlencoded({ extended: false }));
+  // NOTE: /api/v1/payments/payu-callback uses URL-encoded body (PayU POST)
+  app.use('/api/v1/payments/payu-callback', express.urlencoded({ extended: false }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
@@ -117,6 +122,7 @@ export function createApp(): Application {
   app.use('/api/v1/wishlist', wishlistRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
   app.use('/api/v1/storefront', storefrontRoutes);
+  app.use('/api/v1/subscriptions', subscriptionRoutes);
 
   // ── 404 Handler ───────────────────────────────────────────────────────────────
   app.use((_req, res) => {

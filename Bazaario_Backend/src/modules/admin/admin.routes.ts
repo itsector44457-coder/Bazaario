@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import * as adminController from './admin.controller';
 import * as storefrontController from '../storefront/storefront.controller';
+import * as subscriptionService from '../subscriptions/subscriptions.service';
 import { verifyToken } from '../../middleware/auth';
 import { handleFileUpload } from '../../middleware/upload';
+import { success } from '../../utils/response';
 
 const router = Router();
 router.use(verifyToken('admin'));
@@ -15,7 +17,9 @@ router.post('/shops/:id/approve', adminController.approveShop);
 router.post('/shops/:id/reject', adminController.rejectShop);
 router.post('/shops/:id/suspend', adminController.suspendShop);
 router.get('/users', adminController.getUsers);
+router.get('/users/:id', adminController.getUserDetail);
 router.patch('/users/:id/ban', adminController.banUser);
+router.delete('/users/:id', adminController.deleteUser);
 router.get('/products/flagged', adminController.getFlaggedProducts);
 router.post('/products/:id/moderate', adminController.moderateProduct);
 router.get('/orders', adminController.getOrders);
@@ -38,5 +42,16 @@ router.get('/storefront/showcase', storefrontController.adminGetShowcase);
 router.patch('/storefront/showcase/config', storefrontController.adminUpdateShowcaseConfig);
 router.get('/storefront/products', storefrontController.adminGetProducts);
 router.patch('/storefront/products/:id', storefrontController.adminUpdateProduct);
+
+// Subscription plan management
+router.get('/subscription-plans', async (_req, res, next) => {
+  try { success(res, await subscriptionService.adminGetPlans()); } catch (err) { next(err); }
+});
+router.post('/subscription-plans', async (req, res, next) => {
+  try { success(res, await subscriptionService.adminCreatePlan(req.body), undefined, 201); } catch (err) { next(err); }
+});
+router.patch('/subscription-plans/:id', async (req, res, next) => {
+  try { success(res, await subscriptionService.adminUpdatePlan(req.params.id, req.body)); } catch (err) { next(err); }
+});
 
 export default router;

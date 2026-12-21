@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { parsePagination, buildMeta } from '../../utils/pagination';
@@ -380,10 +382,73 @@ async function notifyShopStatus(shopId: string, status: 'approved' | 'rejected' 
   });
 }
 
+// In-app only notification — used by approveShop which sends its own email with temp password
+async function notifyShopStatusOnly(shopId: string, status: 'approved' | 'rejected' | 'suspended') {
+  const res = await db.query(
+    `SELECT s.id, s.name, s.owner_id FROM shops s WHERE s.id = $1`,
+    [shopId]
+  );
+  const shop = res.rows[0] as { id: string; name: string; owner_id: string } | undefined;
+  if (!shop) return;
+
+  await createNotification({
+    userId: shop.owner_id,
+    type: `shop_${status}`,
+    payload: {
+      title: `Shop ${status}: ${shop.name}`,
+      message: status === 'approved'
+        ? 'Your shop is now live! Check your email for login credentials.'
+        : `Your shop status was updated to ${status}.`,
+      shopId: shop.id,
+      href: status === 'approved' ? '/login?role=seller' : '/seller/verification',
+    },
+  });
+}
+
 export async function approveShop(shopId: string) {
-  await db.query(`UPDATE shops SET status = 'approved' WHERE id = $1`, [shopId]);
+  // Generate a secure 10-char temporary password
+  const rawTemp = crypto.randomBytes(8).toString('base64url').slice(0, 10);
+  const tempHash = await bcrypt.hash(rawTemp, 12);
+
+  // Update shop status AND set temp password + must_change_password flag on the owner
+  const result = await db.query(
+    `UPDATE shops SET status = 'approved' WHERE id = $1
+     RETURNING owner_id`,
+    [shopId]
+  );
+  if (result.rowCount) {
+    const ownerId = (result.rows[0] as { owner_id: string }).owner_id;
+    await db.query(
+      `UPDATE users
+       SET password_hash = $1, must_change_password = true
+       WHERE id = $2`,
+      [tempHash, ownerId]
+    );
+    // Fetch email for the notification
+    const ownerRes = await db.query(
+      `SELECT u.email, u.name, s.name as shop_name
+       FROM users u JOIN shops s ON s.owner_id = u.id
+       WHERE u.id = $1 AND s.id = $2`,
+      [ownerId, shopId]
+    );
+    const owner = ownerRes.rows[0] as
+      | { email?: string; name?: string; shop_name?: string }
+      | undefined;
+
+    sendShopStatusEmail({
+      to: owner?.email,
+      ownerName: owner?.name,
+      shopName: owner?.shop_name ?? '',
+      status: 'approved',
+      temporaryPassword: rawTemp,
+      loginEmail: owner?.email,
+    });
+  }
+
   await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
-  fireAndForget(notifyShopStatus(shopId, 'approved'), 'approveShop.notify');
+
+  // Also send in-app notification (without exposing temp password)
+  fireAndForget(notifyShopStatusOnly(shopId, 'approved'), 'approveShop.notify');
 }
 
 export async function rejectShop(shopId: string) {
@@ -407,15 +472,15 @@ export async function getAllUsers(query: Request['query']) {
   let idx = 1;
 
   if (role && role !== 'all') {
-    conditions.push(`role = $${idx++}`);
+    conditions.push(`u.role = $${idx++}`);
     values.push(role);
   }
   if (status === 'active' || status === 'blocked') {
-    conditions.push(`is_active = $${idx++}`);
+    conditions.push(`u.is_active = $${idx++}`);
     values.push(status === 'active');
   }
   if (q && String(q).trim()) {
-    conditions.push(`(name ILIKE $${idx} OR COALESCE(email, '') ILIKE $${idx} OR COALESCE(phone, '') ILIKE $${idx})`);
+    conditions.push(`(u.name ILIKE $${idx} OR COALESCE(u.email, '') ILIKE $${idx} OR COALESCE(u.phone, '') ILIKE $${idx})`);
     values.push(`%${String(q).trim()}%`);
     idx++;
   }
@@ -423,13 +488,121 @@ export async function getAllUsers(query: Request['query']) {
 
   const [data, count] = await Promise.all([
     db.query(
-      `SELECT id, name, email, phone, role, is_active, created_at FROM users ${where}
-       ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      `SELECT
+         u.id, u.name, u.email, u.phone, u.role, u.is_active,
+         u.must_change_password, u.email_verified, u.created_at,
+         -- for sellers: attach shop info
+         s.id as shop_id, s.name as shop_name, s.status as shop_status,
+         s.city as shop_city,
+         -- order count
+         (SELECT COUNT(*)::int FROM orders o WHERE o.shopper_id = u.id) as orders_count
+       FROM users u
+       LEFT JOIN shops s ON s.owner_id = u.id
+       ${where}
+       ORDER BY u.created_at DESC
+       LIMIT $${idx} OFFSET $${idx + 1}`,
       [...values, limit, offset]
     ),
-    db.query(`SELECT COUNT(*) FROM users ${where}`, values),
+    db.query(`SELECT COUNT(*) FROM users u ${where}`, values),
   ]);
   return { users: data.rows, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
+}
+
+export async function getUserDetail(userId: string) {
+  const userRes = await db.query(
+    `SELECT
+       u.id, u.name, u.email, u.phone, u.role, u.is_active,
+       u.must_change_password, u.email_verified, u.email_verified_at,
+       u.created_at, u.google_id,
+       -- activity log (last 20 from audit_logs if exists, else empty)
+       s.id as shop_id, s.name as shop_name, s.status as shop_status,
+       s.city as shop_city, s.phone as shop_phone,
+       s.commission_rate as shop_commission_rate,
+       s.created_at as shop_created_at,
+       s.subscription_active as shop_subscription_active
+     FROM users u
+     LEFT JOIN shops s ON s.owner_id = u.id
+     WHERE u.id = $1`,
+    [userId]
+  );
+  if (!userRes.rowCount) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+  const user = userRes.rows[0] as Record<string, unknown>;
+
+  // Recent orders (shopper)
+  const ordersRes = await db.query(
+    `SELECT id, status, total, payment_method, payment_status, created_at
+     FROM orders WHERE shopper_id = $1
+     ORDER BY created_at DESC LIMIT 10`,
+    [userId]
+  );
+
+  // Password activity log
+  const pwdLogRes = await db.query(
+    `SELECT action, created_at, ip_address, user_agent
+     FROM user_activity_log
+     WHERE user_id = $1 AND action IN ('password_changed','password_reset','temp_password_issued')
+     ORDER BY created_at DESC LIMIT 20`,
+    [userId]
+  ).catch(() => ({ rows: [] })); // table may not exist in all envs
+
+  // Subscription (sellers)
+  const subRes = await db.query(
+    `SELECT ss.id, ss.payu_txn_id, ss.amount, ss.status, ss.created_at,
+            sp.name as plan_name, sp.price as plan_price
+     FROM seller_subscriptions ss
+     JOIN subscription_plans sp ON sp.id = ss.plan_id
+     WHERE ss.seller_id = $1
+     ORDER BY ss.created_at DESC LIMIT 5`,
+    [userId]
+  ).catch(() => ({ rows: [] }));
+
+  return {
+    ...user,
+    recent_orders: ordersRes.rows,
+    password_activity: pwdLogRes.rows,
+    subscriptions: subRes.rows,
+  };
+}
+
+export async function deleteUser(userId: string) {
+  // Prevent deleting admin accounts
+  const userRes = await db.query('SELECT role FROM users WHERE id = $1', [userId]);
+  if (!userRes.rowCount) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+  const user = userRes.rows[0] as { role: string };
+  if (user.role === 'admin') {
+    throw new AppError(403, 'CANNOT_DELETE_ADMIN', 'Admin accounts cannot be deleted');
+  }
+
+  // Soft delete — anonymize PII, deactivate
+  await db.query(
+    `UPDATE users
+     SET
+       name       = 'Deleted User',
+       email      = NULL,
+       phone      = NULL,
+       google_id  = NULL,
+       avatar_url = NULL,
+       is_active  = false,
+       password_hash = ''
+     WHERE id = $1`,
+    [userId]
+  );
+
+  // Suspend their shop if seller
+  await db.query(
+    `UPDATE shops SET status = 'suspended' WHERE owner_id = $1`,
+    [userId]
+  );
+
+  // Invalidate cache
+  const shopRes = await db.query('SELECT id FROM shops WHERE owner_id = $1', [userId]);
+  for (const row of shopRes.rows) {
+    await cacheDel(`shop:${(row as { id: string }).id}`);
+  }
+  await cacheDel('admin:dashboard:stats');
+  await cacheDel('products:trending:all');
+
+  return { deleted: true };
 }
 
 export async function toggleBanUser(userId: string) {
@@ -439,6 +612,7 @@ export async function toggleBanUser(userId: string) {
   );
   return res.rows[0];
 }
+
 
 export async function getFlaggedProducts(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);

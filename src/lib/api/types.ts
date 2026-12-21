@@ -23,6 +23,7 @@ export interface User {
 export interface AuthTokens {
   accessToken: string;
   user: User;
+  must_change_password?: boolean;
 }
 
 export interface Category {

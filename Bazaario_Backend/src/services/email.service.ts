@@ -776,6 +776,8 @@ export function sendShopStatusEmail(params: {
   ownerName?: string | null;
   shopName: string;
   status: 'approved' | 'rejected' | 'suspended';
+  temporaryPassword?: string; // only sent on 'approved'
+  loginEmail?: string;
 }): void {
   if (!params.to) return;
   const siteUrl = getAppBaseUrl();
@@ -785,9 +787,17 @@ export function sendShopStatusEmail(params: {
       badge: 'Shop Approved',
       tone: 'success' as EmailTone,
       title: 'Your shop is live!',
-      body: `Great news! <strong>${escapeHtml(params.shopName)}</strong> has been verified and is now live on ${escapeHtml(env.APP_NAME)}. You can start adding products and accepting orders from nearby shoppers.`,
-      ctaLabel: 'Open Seller Dashboard',
-      ctaUrl: `${siteUrl}/seller/products`,
+      body: params.temporaryPassword
+        ? `Great news! <strong>${escapeHtml(params.shopName)}</strong> has been verified and is now live on ${escapeHtml(env.APP_NAME)}.<br><br>
+           Your seller account is ready. Use the credentials below to sign in:<br><br>
+           <table style="border-collapse:collapse;margin:16px 0;width:100%;">
+             <tr><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px 6px 0 0;font-size:13px;color:#374151;"><strong>Login Email / ID</strong></td><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-top:none;border-radius:0 0 6px 6px;font-size:13px;color:#059669;font-family:monospace;">${escapeHtml(params.loginEmail ?? params.to ?? '')}</td></tr>
+             <tr><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-top:none;font-size:13px;color:#374151;"><strong>Temporary Password</strong></td><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-top:none;font-size:13px;color:#059669;font-family:monospace;letter-spacing:2px;">${escapeHtml(params.temporaryPassword)}</td></tr>
+           </table>
+           <strong style="color:#b45309;">⚠ You will be asked to create a new password on your first login. Keep this email safe.</strong>`
+        : `Great news! <strong>${escapeHtml(params.shopName)}</strong> has been verified and is now live on ${escapeHtml(env.APP_NAME)}. You can start adding products and accepting orders from nearby shoppers.`,
+      ctaLabel: 'Sign In to Seller Dashboard',
+      ctaUrl: `${siteUrl}/login?role=seller`,
     },
     rejected: {
       subject: `Update regarding ${params.shopName}'s application`,
@@ -1082,5 +1092,118 @@ export function sendPayoutProcessedEmail(params: {
       }),
     }),
     'sendPayoutProcessedEmail'
+  );
+}
+
+// ─── Subscription Receipt / Invoice Emails ───────────────────────────────────
+
+export function sendSubscriptionReceiptEmail(params: {
+  to?: string | null;
+  sellerName?: string | null;
+  shopName?: string | null;
+  subscriptionId?: string | null;
+  txnid?: string | null;
+  planName: string;
+  planDescription?: string | null;
+  billingCycle?: string | null;
+  amount: number;
+  paymentMethod?: string | null;
+  paidAt?: string | null;
+  status?: string | null;
+  action?: 'renewal' | 'new' | 'upgrade' | 'downgrade';
+}): void {
+  if (!params.to) return;
+
+  const txnid = params.txnid ?? 'N/A';
+  const shortTxnid = txnid.length > 20 ? txnid.slice(0, 16) + '…' : txnid;
+  const subIdShort = params.subscriptionId
+    ? `#${params.subscriptionId.slice(0, 8).toUpperCase()}`
+    : '#----';
+
+  const cycleLabel =
+    params.billingCycle === 'monthly'
+      ? 'Monthly'
+      : params.billingCycle === 'annual'
+        ? 'Annual'
+        : params.billingCycle === 'one_time'
+          ? 'One-time'
+          : params.billingCycle || 'Standard';
+
+  const statusIsPaid = (params.status ?? 'paid').toLowerCase() === 'paid';
+  const actionLabel =
+    params.action === 'renewal' ? 'Subscription Renewal' : params.action === 'upgrade' ? 'Subscription Upgrade' : params.action === 'downgrade' ? 'Subscription Change' : 'Subscription Purchase';
+
+  const receiptNumber = `INV-${new Date().getFullYear()}-${txnid.replace(/[^a-zA-Z0-9]/g, '').slice(-8).toUpperCase()}`;
+
+  fireAndForget(
+    sendEmail({
+      to: params.to,
+      subject: `${actionLabel} Receipt — ${params.planName} (${formatInr(params.amount)})`,
+      html: renderEmailShell({
+        preheader: `Your ${params.planName} subscription payment of ${formatInr(params.amount)} was received.`,
+        badge: statusIsPaid ? 'Payment Received' : 'Payment Failed',
+        tone: statusIsPaid ? 'success' : 'danger',
+        title: `${actionLabel} Receipt`,
+        greeting: `Hi ${params.sellerName || 'Seller'},`,
+        bodyHtml: `
+          <p style="margin:0 0 18px;">
+            ${statusIsPaid
+              ? `Your payment for the <strong>${escapeHtml(params.planName)}</strong> plan was successfully received. Thank you for renewing or continuing your ${escapeHtml(env.APP_NAME)} seller subscription.`
+              : `We tried to process your payment for the <strong>${escapeHtml(params.planName)}</strong> plan, but the payment did not go through. Please try again if you still wish to subscribe.`}
+          </p>
+
+          <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#64748b;">
+            <strong>${escapeHtml(env.APP_NAME)}</strong>${params.shopName ? ` — Shop: ${escapeHtml(params.shopName)}` : ''}
+          </p>
+
+          ${renderInfoCard([
+            { label: 'Receipt Number', value: receiptNumber },
+            { label: 'Subscription', value: subIdShort },
+            { label: 'Plan', value: params.planName },
+            { label: 'Billing Cycle', value: cycleLabel },
+            ...(params.planDescription
+              ? [{ label: 'Plan Description', value: params.planDescription, bold: false }]
+              : []),
+            { label: 'Payment Method', value: (params.paymentMethod ?? 'PayU').toUpperCase() },
+            { label: 'Transaction ID', value: shortTxnid },
+            { label: 'Payment Status', value: statusIsPaid ? 'PAID' : 'FAILED', valueColor: statusIsPaid ? '#047857' : '#be123c' },
+            ...(params.paidAt
+              ? [{ label: 'Paid At (IST)', value: params.paidAt }]
+              : []),
+          ])}
+
+          <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0 0;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;border-collapse:separate;">
+            <tr>
+              <td style="padding:14px 18px 4px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+                <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td style="font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">Amount Charged</td>
+                    <td align="right" style="font-size:11px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;">Total</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:14px 18px;">
+                <table role="presentation" border="0" width="100%" cellspacing="0" cellpadding="0">
+                  <tr>
+                    <td style="font-size:14px;font-weight:700;color:#0f172a;">${escapeHtml(params.planName)} (${escapeHtml(cycleLabel)})</td>
+                    <td align="right" style="font-size:16px;font-weight:800;color:#059669;white-space:nowrap;">${escapeHtml(formatInr(params.amount))}</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+
+          <p style="margin:18px 0 0;font-size:12px;line-height:1.6;color:#64748b;">
+            This is a receipt for your ${escapeHtml(env.APP_NAME)} seller subscription payment. You can use it for your records.
+            If you have any questions, reply to this email or contact us at ${escapeHtml(env.SUPPORT_EMAIL)}.
+          </p>
+        `,
+        ctaLabel: statusIsPaid ? 'Open Seller Dashboard' : 'Retry Subscription',
+        ctaUrl: statusIsPaid ? `${getAppBaseUrl()}/seller/products` : `${getAppBaseUrl()}/seller-registration`,
+      }),
+    }),
+    'sendSubscriptionReceiptEmail'
   );
 }

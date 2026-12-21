@@ -42,8 +42,16 @@ export async function getUsers(req: Request, res: Response, next: NextFunction):
   try { const { users, meta } = await adminService.getAllUsers(req.query); success(res, users, meta); } catch (err) { next(err); }
 }
 
+export async function getUserDetail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.getUserDetail(req.params.id)); } catch (err) { next(err); }
+}
+
 export async function banUser(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await adminService.toggleBanUser(req.params.id)); } catch (err) { next(err); }
+}
+
+export async function deleteUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.deleteUser(req.params.id)); } catch (err) { next(err); }
 }
 
 export async function getFlaggedProducts(req: Request, res: Response, next: NextFunction): Promise<void> {

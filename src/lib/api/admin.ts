@@ -73,6 +73,14 @@ export async function toggleBanUser(userId: string): Promise<{ id: string; is_ac
   return apiFetch(`/admin/users/${userId}/ban`, { method: 'PATCH' });
 }
 
+export async function getUserDetail(userId: string): Promise<Record<string, unknown>> {
+  return apiFetch(`/admin/users/${userId}`);
+}
+
+export async function deleteUser(userId: string): Promise<{ deleted: boolean }> {
+  return apiFetch(`/admin/users/${userId}`, { method: 'DELETE' });
+}
+
 export async function getFlaggedProducts(params?: {
   all?: boolean;
   page?: number;

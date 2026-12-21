@@ -3,15 +3,15 @@
 import React, { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import Step1ShopDetails, { ShopDetailsFormData } from './Step1ShopDetails';
-import Step2OwnerKYC, { OwnerKYCFormData } from './Step2OwnerKYC';
-import Step3BankDetails, { BankDetailsFormData } from './Step3BankDetails';
+import Step1ShopDetails from './Step1ShopDetails';
+import Step2OwnerKYC from './Step2OwnerKYC';
+import Step3BankDetails from './Step3BankDetails';
 import Step4Review from './Step4Review';
 import StepSubscription from './StepSubscription';
 import { useCreateShop } from '@/lib/hooks/useShops';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useSellerSignupStore } from '@/lib/store/sellerSignupStore';
-import { useSubscriptionStatus } from '@/lib/hooks/useSubscription';
+import { useSellerRegistrationStore } from '@/lib/store/sellerRegistrationStore';
 import * as authApi from '@/lib/api/auth';
 import type { SellerApplicationDocumentType } from '@/lib/api/auth';
 import { uploadVerification } from '@/lib/api/seller';
@@ -52,17 +52,30 @@ export default function SellerRegistrationView() {
   const pendingGoogleSignup = useSellerSignupStore((s) => s.pendingGoogleSignup);
   const clearGoogleSignup = useSellerSignupStore((s) => s.clearGoogleSignup);
   const createShop = useCreateShop();
+
+  // ── Persisted store (survives refresh) ──────────────────────────────────────
+  const {
+    currentStep,
+    shopData,
+    kycData,
+    bankData,
+    documentUrls,
+    documentPublicIds,
+    setCurrentStep,
+    updateShopData,
+    updateKycData,
+    updateBankData,
+    setDocumentUrl,
+    setDocumentPublicId,
+    clearDocumentUrl,
+    clearAll,
+  } = useSellerRegistrationStore();
+
+  // ── Non-persisted state (files can't be serialized to localStorage) ──────────
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [currentStep, setCurrentStep] = useState(1);
   const [isSubmittingGoogleSignup, setIsSubmittingGoogleSignup] = useState(false);
   const [documentFiles, setDocumentFiles] = useState<
     Partial<Record<SellerApplicationDocumentType, File>>
-  >({});
-  const [documentUrls, setDocumentUrls] = useState<
-    Partial<Record<SellerApplicationDocumentType, string>>
-  >({});
-  const [documentPublicIds, setDocumentPublicIds] = useState<
-    Partial<Record<SellerApplicationDocumentType, string>>
   >({});
   const [documentUploading, setDocumentUploading] = useState<
     Partial<Record<SellerApplicationDocumentType, boolean>>
@@ -73,120 +86,71 @@ export default function SellerRegistrationView() {
 
   const searchParams = useSearchParams();
   const paymentResult = searchParams.get('payment');
-  const { data: subscriptionStatus } = useSubscriptionStatus();
 
-  // When user returns from PayU with payment=success, advance to bank details (step 4)
+  // When user returns from PayU with ?payment=success, advance to bank details
   React.useEffect(() => {
     if (paymentResult === 'success' && currentStep === 3) {
       setCurrentStep(4);
     }
-  }, [paymentResult, currentStep]);
+  }, [paymentResult, currentStep, setCurrentStep]);
 
-  // Form State across all steps
-  const [shopData, setShopData] = useState<ShopDetailsFormData>({
-    shopName: '',
-    category: '',
-    phone: '',
-    address: '',
-    city: '',
-    pincode: '',
-    openTime: '',
-    closeTime: '',
-    hasDelivery: false,
-    hasPickup: false,
-  });
-
-  const [kycData, setKycData] = useState<OwnerKYCFormData>({
-    ownerName: authUser?.name ?? pendingGoogleSignup?.name ?? '',
-    email: authUser?.email ?? pendingGoogleSignup?.email ?? '',
-    phone: authUser?.phone ?? '',
-    panNumber: '',
-    aadhaarNumber: '',
-    gstin: '',
-  });
-
-  const [bankData, setBankData] = useState<BankDetailsFormData>({
-    accountNumber: '',
-    confirmAccountNumber: '',
-    ifscCode: '',
-  });
-
-  const ownerKycData: OwnerKYCFormData = {
+  // Merge auth user data into KYC so name/email/phone prefill after login
+  const ownerKycData = {
     ...kycData,
     ownerName: authUser?.name ?? pendingGoogleSignup?.name ?? kycData.ownerName,
     email: authUser?.email ?? pendingGoogleSignup?.email ?? kycData.email,
     phone: authUser?.phone ?? kycData.phone,
   };
 
-  const handleUpdateShop = (updates: Partial<ShopDetailsFormData>) => {
-    setShopData((prev) => ({ ...prev, ...updates }));
-  };
-
-  const handleUpdateKyc = (updates: Partial<OwnerKYCFormData>) => {
-    setKycData((prev) => ({ ...prev, ...updates }));
-  };
-
-  const handleUpdateBank = (updates: Partial<BankDetailsFormData>) => {
-    setBankData((prev) => ({ ...prev, ...updates }));
-  };
-
+  // ── Document handlers ───────────────────────────────────────────────────────
   const handleDocumentSelect = async (
     docType: SellerApplicationDocumentType,
     file: File
   ) => {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setDocumentUploadErrors((previous) => ({
-        ...previous,
-        [docType]: 'Choose a JPG, PNG, or WebP image.',
-      }));
+      setDocumentUploadErrors((prev) => ({ ...prev, [docType]: 'Choose a JPG, PNG, or WebP image.' }));
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setDocumentUploadErrors((previous) => ({
-        ...previous,
-        [docType]: 'Image must be 5 MB or smaller.',
-      }));
+      setDocumentUploadErrors((prev) => ({ ...prev, [docType]: 'Image must be 5 MB or smaller.' }));
       return;
     }
 
-    setDocumentFiles((previous) => ({ ...previous, [docType]: file }));
-    setDocumentUploadErrors((previous) => ({ ...previous, [docType]: undefined }));
-    setDocumentUrls((previous) => ({ ...previous, [docType]: undefined }));
-    setDocumentPublicIds((previous) => ({ ...previous, [docType]: undefined }));
+    setDocumentFiles((prev) => ({ ...prev, [docType]: file }));
+    setDocumentUploadErrors((prev) => ({ ...prev, [docType]: undefined }));
+    clearDocumentUrl(docType);
 
     if (!pendingGoogleSignup) return;
 
-    setDocumentUploading((previous) => ({ ...previous, [docType]: true }));
+    setDocumentUploading((prev) => ({ ...prev, [docType]: true }));
     try {
       const uploaded = await authApi.uploadGoogleSellerDocument(
         pendingGoogleSignup.idToken,
         docType,
         file
       );
-      setDocumentUrls((previous) => ({ ...previous, [docType]: uploaded.file_url }));
-      if (uploaded.public_id) {
-        setDocumentPublicIds((previous) => ({ ...previous, [docType]: uploaded.public_id }));
-      }
+      setDocumentUrl(docType, uploaded.file_url);
+      if (uploaded.public_id) setDocumentPublicId(docType, uploaded.public_id);
     } catch (err) {
-      setDocumentUploadErrors((previous) => ({
-        ...previous,
+      setDocumentUploadErrors((prev) => ({
+        ...prev,
         [docType]: err instanceof Error ? err.message : 'Image upload failed. Try again.',
       }));
     } finally {
-      setDocumentUploading((previous) => ({ ...previous, [docType]: false }));
+      setDocumentUploading((prev) => ({ ...prev, [docType]: false }));
     }
   };
 
   const handleDocumentClear = (docType: SellerApplicationDocumentType) => {
-    setDocumentFiles((previous) => ({ ...previous, [docType]: undefined }));
-    setDocumentUrls((previous) => ({ ...previous, [docType]: undefined }));
-    setDocumentPublicIds((previous) => ({ ...previous, [docType]: undefined }));
-    setDocumentUploadErrors((previous) => ({ ...previous, [docType]: undefined }));
+    setDocumentFiles((prev) => ({ ...prev, [docType]: undefined }));
+    setDocumentUploadErrors((prev) => ({ ...prev, [docType]: undefined }));
+    clearDocumentUrl(docType);
   };
 
   const hasDocumentUploadInProgress = Object.values(documentUploading).some(Boolean);
   const hasDocumentUploadError = Object.values(documentUploadErrors).some(Boolean);
 
+  // ── Submit ──────────────────────────────────────────────────────────────────
   const handleSubmitAll = async () => {
     setSubmitError(null);
     if (hasDocumentUploadInProgress) {
@@ -203,9 +167,7 @@ export default function SellerRegistrationView() {
       try {
         const normalizePhone = (value: string) => {
           const phone = value.replace(/\D/g, '').slice(-10);
-          if (phone.length !== 10) {
-            throw new Error('Enter a valid 10-digit mobile number for the owner and shop.');
-          }
+          if (phone.length !== 10) throw new Error('Enter a valid 10-digit mobile number for the owner and shop.');
           return phone;
         };
         const auth = await authApi.registerGoogleSeller({
@@ -213,15 +175,15 @@ export default function SellerRegistrationView() {
           ownerPhone: normalizePhone(ownerKycData.phone),
           termsAccepted: true,
           documents: Object.fromEntries(
-            DOCUMENT_TYPES.flatMap((docType) => {
-              const fileUrl = documentUrls[docType];
-              return fileUrl ? [[docType, fileUrl]] : [];
+            DOCUMENT_TYPES.flatMap((dt) => {
+              const url = documentUrls[dt];
+              return url ? [[dt, url]] : [];
             })
           ),
           document_public_ids: Object.fromEntries(
-            DOCUMENT_TYPES.flatMap((docType) => {
-              const publicId = documentPublicIds[docType];
-              return publicId ? [[docType, publicId]] : [];
+            DOCUMENT_TYPES.flatMap((dt) => {
+              const pid = documentPublicIds[dt];
+              return pid ? [[dt, pid]] : [];
             })
           ),
           shop: {
@@ -244,15 +206,14 @@ export default function SellerRegistrationView() {
         });
         setAuth(auth.user, auth.accessToken);
         clearGoogleSignup();
+        clearAll(); // clear persisted form
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ['seller', 'settings'] }),
           queryClient.invalidateQueries({ queryKey: ['shops'] }),
         ]);
         router.push('/seller-verification?submitted=1');
       } catch (err) {
-        setSubmitError(
-          err instanceof Error ? err.message : 'Unable to submit application. Please try again.'
-        );
+        setSubmitError(err instanceof Error ? err.message : 'Unable to submit application. Please try again.');
       } finally {
         setIsSubmittingGoogleSignup(false);
       }
@@ -284,24 +245,18 @@ export default function SellerRegistrationView() {
       })) as Shop & { accessToken?: string };
 
       if (authUser && (created.accessToken || accessToken)) {
-        setAuth(
-          { ...authUser, role: 'seller' },
-          created.accessToken || accessToken || ''
-        );
+        setAuth({ ...authUser, role: 'seller' }, created.accessToken || accessToken || '');
       }
 
       const uploadResults = await Promise.all(
-        DOCUMENT_TYPES.flatMap((docType) => {
-          const file = documentFiles[docType];
+        DOCUMENT_TYPES.flatMap((dt) => {
+          const file = documentFiles[dt];
           if (!file) return [];
-          return [
-            uploadVerification(docType, file).then(
-              () => null,
-              () => docType
-            ),
-          ];
+          return [uploadVerification(dt, file).then(() => null, () => dt)];
         })
       );
+
+      clearAll(); // clear persisted form on success
       await queryClient.invalidateQueries({ queryKey: ['seller', 'settings'] });
       const uploadsFailed = uploadResults.some(Boolean);
       router.push(
@@ -310,14 +265,9 @@ export default function SellerRegistrationView() {
           : '/seller-verification?submitted=1'
       );
     } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : 'Unable to submit application. Please try again.'
-      );
+      setSubmitError(err instanceof Error ? err.message : 'Unable to submit application. Please try again.');
     }
   };
-
-  // suppress unused variable warning — subscriptionStatus used for context only
-  void subscriptionStatus;
 
   return (
     <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-xs flex-1">
@@ -327,21 +277,15 @@ export default function SellerRegistrationView() {
           {STEPS.map((s) => {
             const isActive = currentStep === s.id;
             const isCompleted = currentStep > s.id;
-
             return (
               <div key={s.id} className="relative">
                 <span
                   className={`block text-[11px] sm:text-xs font-bold truncate mb-2 ${
-                    isActive
-                      ? 'text-[#059669]'
-                      : isCompleted
-                      ? 'text-gray-900'
-                      : 'text-gray-400'
+                    isActive ? 'text-[#059669]' : isCompleted ? 'text-gray-900' : 'text-gray-400'
                   }`}
                 >
                   {s.label}
                 </span>
-
                 <div
                   className={`h-1 rounded-full transition-all ${
                     isActive || isCompleted ? 'bg-[#059669]' : 'bg-gray-100'
@@ -357,7 +301,7 @@ export default function SellerRegistrationView() {
       {currentStep === 1 && (
         <Step1ShopDetails
           data={shopData}
-          onChange={handleUpdateShop}
+          onChange={updateShopData}
           onNext={() => setCurrentStep(2)}
           shopFrontFile={documentFiles.shop_front}
           isUploadingShopFront={documentUploading.shop_front}
@@ -371,7 +315,7 @@ export default function SellerRegistrationView() {
       {currentStep === 2 && (
         <Step2OwnerKYC
           data={ownerKycData}
-          onChange={handleUpdateKyc}
+          onChange={updateKycData}
           onNext={() => setCurrentStep(3)}
           onBack={() => setCurrentStep(1)}
           identityReadOnly={Boolean(authUser?.email || pendingGoogleSignup?.email)}
@@ -402,7 +346,7 @@ export default function SellerRegistrationView() {
       {currentStep === 4 && (
         <Step3BankDetails
           data={bankData}
-          onChange={handleUpdateBank}
+          onChange={updateBankData}
           onNext={() => setCurrentStep(5)}
           onBack={() => setCurrentStep(3)}
           bankProofFile={documentFiles.bank_proof}
@@ -420,15 +364,13 @@ export default function SellerRegistrationView() {
           kycData={ownerKycData}
           bankData={bankData}
           onEditStep={(step) => {
-            // Map old step numbers (1,2,3) to new (1,2,4) since subscription is step 3
+            // step 3 (bank) in old 4-step maps to step 4 in new 5-step
             if (step === 3) setCurrentStep(4);
             else setCurrentStep(step);
           }}
           onSubmit={handleSubmitAll}
           onBack={() => setCurrentStep(4)}
-          isSubmitting={
-            createShop.isPending || isSubmittingGoogleSignup || hasDocumentUploadInProgress
-          }
+          isSubmitting={createShop.isPending || isSubmittingGoogleSignup || hasDocumentUploadInProgress}
           error={submitError}
         />
       )}

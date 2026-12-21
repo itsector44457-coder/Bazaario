@@ -95,12 +95,19 @@ export default function LoginForm({
     }
   };
 
-  const completeSignIn = async (auth: { user: { role: UserRole } & Record<string, unknown>; accessToken: string }) => {
+  const completeSignIn = async (auth: { user: { role: UserRole } & Record<string, unknown>; accessToken: string; must_change_password?: boolean }) => {
     if (auth.user.role !== role) {
       throw new Error('This account cannot sign in through this portal.');
     }
     setAuth(auth.user as never, auth.accessToken);
     if (role === 'shopper') await syncGuestCartToServer();
+
+    // Seller approved for first time — force password change
+    if (auth.must_change_password && auth.user.role === 'seller') {
+      router.push('/set-password');
+      return;
+    }
+
     const targetRole = auth.user.role;
     if (onSuccess) onSuccess(targetRole);
     else router.push(roleRedirects[targetRole]);

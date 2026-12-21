@@ -3,6 +3,7 @@ import { db } from '../../config/db';
 import { env, isConfiguredSecret } from '../../config/env';
 import { AppError } from '../../middleware/errorHandler';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
+import { sendSubscriptionReceiptEmail } from '../../services/email.service';
 
 function getPayuBaseUrl(): string {
   return env.PAYU_MODE === 'prod'
@@ -151,12 +152,50 @@ export async function verifyPayUCallback(body: Record<string, string>) {
     `UPDATE seller_subscriptions
      SET status = $1, payment_response = $2, updated_at = NOW()
      WHERE payu_txn_id = $3
-     RETURNING id, seller_id, shop_id`,
+     RETURNING id, seller_id, shop_id, amount`,
     [newStatus, JSON.stringify(body), txnid]
   );
 
   if (result.rowCount && newStatus === 'paid') {
-    const sub = result.rows[0] as { shop_id: string | null };
+    const sub = result.rows[0] as { id: string; shop_id: string | null; amount: number };
+
+    // Fetch full subscription details for the receipt email
+    const detailsResult = await db.query(
+      `SELECT ss.amount, ss.created_at, u.name AS seller_name, u.email AS seller_email,
+              s.name AS shop_name, sp.name AS plan_name, sp.description AS plan_description,
+              sp.billing_cycle
+       FROM seller_subscriptions ss
+       JOIN users u ON u.id = ss.seller_id
+       LEFT JOIN shops s ON s.id = ss.shop_id
+       JOIN subscription_plans sp ON sp.id = ss.plan_id
+       WHERE ss.id = $1`,
+      [sub.id]
+    );
+
+    if (detailsResult.rowCount) {
+      const d = detailsResult.rows[0] as Record<string, unknown>;
+      const paidAt = new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Kolkata',
+      });
+      sendSubscriptionReceiptEmail({
+        to: d.seller_email as string,
+        sellerName: d.seller_name as string | null,
+        shopName: d.shop_name as string | null,
+        subscriptionId: sub.id,
+        txnid,
+        planName: d.plan_name as string,
+        planDescription: d.plan_description as string | null,
+        billingCycle: d.billing_cycle as string | null,
+        amount: Number(sub.amount),
+        paymentMethod: 'payu',
+        paidAt,
+        status: newStatus,
+        action: 'new',
+      });
+    }
+
     if (sub.shop_id) {
       await db.query(
         `UPDATE shops SET subscription_active = true WHERE id = $1`,

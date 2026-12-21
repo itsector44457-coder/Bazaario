@@ -131,3 +131,14 @@ export async function resetPassword(req: Request, res: Response, next: NextFunct
     success(res, { message: 'Password reset successful' });
   } catch (err) { next(err); }
 }
+
+export async function setPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    await authService.setPasswordAfterApproval(
+      req.user!.id,
+      req.body.current_password as string,
+      req.body.new_password as string
+    );
+    success(res, { message: 'Password updated successfully. Please sign in again.' });
+  } catch (err) { next(err); }
+}

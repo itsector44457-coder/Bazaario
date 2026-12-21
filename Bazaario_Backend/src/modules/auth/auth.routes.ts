@@ -3,6 +3,7 @@ import * as authController from './auth.controller';
 import { validateBody } from '../../middleware/validate';
 import { authLimiter } from '../../middleware/rateLimiter';
 import { parseSingleFile } from '../../middleware/upload';
+import { verifyToken } from '../../middleware/auth';
 import {
   registerSchema, loginSchema, otpSendSchema,
   otpVerifySchema, emailOtpSendSchema, emailOtpVerifySchema,
@@ -32,5 +33,7 @@ router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);
 router.post('/forgot-password', authLimiter, validateBody(forgotPasswordSchema), authController.forgotPassword);
 router.post('/reset-password', authLimiter, validateBody(resetPasswordSchema), authController.resetPassword);
+// Set new password after first login with temporary password (requires auth)
+router.post('/set-password', verifyToken(), authController.setPassword);
 
 export default router;

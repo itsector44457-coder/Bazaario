@@ -163,6 +163,13 @@ export async function logout(): Promise<void> {
   clearToken();
 }
 
+export async function setPassword(currentPassword: string, newPassword: string): Promise<void> {
+  await apiFetch('/auth/set-password', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+}
+
 export async function getMe(): Promise<User> {
   return apiFetch<User>('/users/me');
 }

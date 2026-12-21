@@ -123,7 +123,7 @@ export async function login(input: LoginInput) {
   const { password } = input;
 
   const result = await db.query(
-    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, email_verified, email_verified_at, created_at
+    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, must_change_password, email_verified, email_verified_at, created_at
      FROM users
      WHERE (LOWER(email) = $1 OR phone = $1)`,
     [normalizedIdentifier]
@@ -136,6 +136,7 @@ export async function login(input: LoginInput) {
   const user = result.rows[0] as {
     id: string; name: string; email: string; phone: string; avatar_url?: string;
     role: 'shopper' | 'seller' | 'admin'; password_hash: string; is_active: boolean;
+    must_change_password?: boolean;
     email_verified?: boolean; email_verified_at?: string | null; created_at: string;
   };
 
@@ -168,7 +169,11 @@ export async function login(input: LoginInput) {
     'login.notification'
   );
 
-  return { user: safeUser, ...tokens };
+  return {
+    user: safeUser,
+    ...tokens,
+    must_change_password: Boolean(user.must_change_password),
+  };
 }
 
 export async function sendLoginOtp(phone: string) {
@@ -682,6 +687,31 @@ export async function forgotPassword(email: string): Promise<void> {
 
   sendPasswordResetEmail({ to: user.email, name: user.name, token });
   logger.info(`Password reset email dispatched for ${email}`);
+}
+
+export async function setPasswordAfterApproval(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+  const result = await db.query(
+    'SELECT id, password_hash, must_change_password FROM users WHERE id = $1',
+    [userId]
+  );
+  if (!result.rowCount) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+
+  const user = result.rows[0] as { id: string; password_hash: string; must_change_password: boolean };
+
+  if (!user.must_change_password) {
+    throw new AppError(400, 'NOT_REQUIRED', 'Password change is not required for this account');
+  }
+
+  const valid = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!valid) {
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'The temporary password you entered is incorrect');
+  }
+
+  const hash = await bcrypt.hash(newPassword, 12);
+  await db.query(
+    'UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2',
+    [hash, userId]
+  );
 }
 
 export async function resetPassword(token: string, newPassword: string): Promise<void> {

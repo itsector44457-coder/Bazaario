@@ -98,6 +98,24 @@ export function useToggleBanUser() {
   });
 }
 
+export function useAdminUserDetail(userId: string | null) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'users', 'detail', userId],
+    queryFn: () => adminApi.getUserDetail(userId!),
+    enabled: isAuthenticated && Boolean(userId),
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useDeleteUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.deleteUser,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
+  });
+}
+
 export function useFlaggedProducts(params?: { all?: boolean; page?: number }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({
