@@ -3,6 +3,8 @@
 import React from 'react';
 import { Check, Lock } from 'lucide-react';
 import RegistrationImageUpload from './RegistrationImageUpload';
+import { useCategories } from '@/lib/hooks/useCategories';
+import type { Category } from '@/lib/api/types';
 
 export interface ShopDetailsFormData {
   shopName: string;
@@ -30,16 +32,6 @@ interface Step1ShopDetailsProps {
   className?: string;
 }
 
-const CATEGORIES = [
-  'Electronics & Mobiles',
-  'Grocery & Staples',
-  'Fashion & Apparel',
-  'Home & Kitchen',
-  'Pharmacy & Wellness',
-  'Footwear & Accessories',
-  'Bakery & Sweets',
-];
-
 export default function Step1ShopDetails({
   data,
   onChange,
@@ -53,6 +45,8 @@ export default function Step1ShopDetails({
   className = '',
 }: Step1ShopDetailsProps) {
   const [fulfillmentError, setFulfillmentError] = React.useState<string | null>(null);
+  const { data: categories, isLoading: categoriesLoading } = useCategories();
+  const categoryOptions: Category[] = categories ?? [];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,12 +108,13 @@ export default function Step1ShopDetails({
               required
               value={data.category}
               onChange={(e) => onChange({ category: e.target.value })}
-              className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white cursor-pointer"
+              disabled={categoriesLoading}
+              className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white cursor-pointer disabled:bg-gray-50 disabled:text-gray-400 disabled:cursor-not-allowed"
             >
-              <option value="" disabled>Choose a category</option>
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              <option value="" disabled>{categoriesLoading ? 'Loading categories…' : 'Choose a category'}</option>
+              {categoryOptions.map((c) => (
+                <option key={c.id} value={c.slug}>
+                  {c.name}
                 </option>
               ))}
             </select>
