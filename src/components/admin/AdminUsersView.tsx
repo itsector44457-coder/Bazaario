@@ -498,7 +498,7 @@ export default function AdminUsersView() {
               </div>
               <div>
                 <h4 className="font-black text-gray-950">Delete user?</h4>
-                <p className="text-xs text-gray-500 mt-0.5">This will anonymize all PII and suspend their shop.</p>
+                <p className="text-xs text-gray-500 mt-0.5">This will permanently delete the user and all their data.</p>
               </div>
             </div>
             <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3 text-xs text-rose-700 font-semibold">
