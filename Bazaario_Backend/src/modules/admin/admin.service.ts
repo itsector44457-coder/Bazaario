@@ -1,6 +1,8 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import { v2 as cloudinary } from 'cloudinary';
 import { db } from '../../config/db';
+import { env, isConfiguredSecret } from '../../config/env';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { parsePagination, buildMeta } from '../../utils/pagination';
 import { AppError } from '../../middleware/errorHandler';
@@ -564,6 +566,36 @@ export async function getUserDetail(userId: string) {
   };
 }
 
+const cloudinaryConfigured =
+  isConfiguredSecret(env.CLOUDINARY_CLOUD_NAME) &&
+  isConfiguredSecret(env.CLOUDINARY_API_KEY) &&
+  isConfiguredSecret(env.CLOUDINARY_API_SECRET);
+
+function cloudinaryPublicIdFromUrl(url: string): string | null {
+  try {
+    const u = new URL(url);
+    const pathname = u.pathname;
+    const uploadIdx = pathname.indexOf('/upload/');
+    if (uploadIdx === -1) return null;
+    let after = pathname.slice(uploadIdx + 8);
+    after = after.replace(/^v\d+\//, '');
+    const lastDot = after.lastIndexOf('.');
+    if (lastDot !== -1) after = after.slice(0, lastDot);
+    return after || null;
+  } catch {
+    return null;
+  }
+}
+
+async function destroyCloudinaryImage(publicId: string) {
+  if (!cloudinaryConfigured || !publicId) return;
+  try {
+    await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+  } catch {
+    // non-fatal
+  }
+}
+
 export async function deleteUser(userId: string) {
   // Prevent deleting admin accounts
   const userRes = await db.query('SELECT role FROM users WHERE id = $1', [userId]);
@@ -573,31 +605,89 @@ export async function deleteUser(userId: string) {
     throw new AppError(403, 'CANNOT_DELETE_ADMIN', 'Admin accounts cannot be deleted');
   }
 
-  // Soft delete — anonymize PII, deactivate
-  await db.query(
-    `UPDATE users
-     SET
-       name       = 'Deleted User',
-       email      = NULL,
-       phone      = NULL,
-       google_id  = NULL,
-       avatar_url = NULL,
-       is_active  = false,
-       password_hash = ''
-     WHERE id = $1`,
-    [userId]
-  );
-
-  // Suspend their shop if seller
-  await db.query(
-    `UPDATE shops SET status = 'suspended' WHERE owner_id = $1`,
-    [userId]
-  );
-
-  // Invalidate cache
+  // Collect shop IDs for cache invalidation before cascade delete
+  const shopIds: string[] = [];
   const shopRes = await db.query('SELECT id FROM shops WHERE owner_id = $1', [userId]);
   for (const row of shopRes.rows) {
-    await cacheDel(`shop:${(row as { id: string }).id}`);
+    shopIds.push((row as { id: string }).id);
+  }
+
+  // Collect Cloudinary public IDs for cleanup before cascade delete removes rows
+  const publicIds: string[] = [];
+
+  // User avatar
+  const avatarRes = await db.query('SELECT avatar_url FROM users WHERE id = $1', [userId]);
+  const avatarUrl = avatarRes.rows[0]?.avatar_url as string | null;
+  if (avatarUrl && avatarUrl.includes('cloudinary.com')) {
+    const pid = cloudinaryPublicIdFromUrl(avatarUrl);
+    if (pid) publicIds.push(pid);
+  }
+
+  // Shops owned by user + photos, kyc docs, products, rental items
+  for (const shopId of shopIds) {
+    const photoRes = await db.query('SELECT photo_url FROM shops WHERE id = $1', [shopId]);
+    const photoUrl = photoRes.rows[0]?.photo_url as string | null;
+    if (photoUrl && photoUrl.includes('cloudinary.com')) {
+      const pid = cloudinaryPublicIdFromUrl(photoUrl);
+      if (pid) publicIds.push(pid);
+    }
+
+    // KYC documents
+    const kycRes = await db.query(
+      `SELECT cloudinary_public_id, public_id, file_url FROM kyc_documents WHERE shop_id = $1`,
+      [shopId]
+    );
+    for (const doc of kycRes.rows) {
+      const d = doc as { cloudinary_public_id: string | null; public_id: string | null; file_url: string | null };
+      const pid = d.cloudinary_public_id || d.public_id;
+      if (pid) publicIds.push(pid);
+      else if (d.file_url && d.file_url.includes('cloudinary.com')) {
+        const p2 = cloudinaryPublicIdFromUrl(d.file_url);
+        if (p2) publicIds.push(p2);
+      }
+    }
+
+    // Products images
+    const productsRes = await db.query(`SELECT images FROM products WHERE shop_id = $1`, [shopId]);
+    for (const p of productsRes.rows) {
+      const images = (p as { images: string[] }).images ?? [];
+      for (const url of images) {
+        if (url && url.includes('cloudinary.com')) {
+          const pid = cloudinaryPublicIdFromUrl(url);
+          if (pid) publicIds.push(pid);
+        }
+      }
+    }
+
+    // Rental items images
+    const rentalRes = await db.query(`SELECT images FROM rental_items WHERE shop_id = $1`, [shopId]);
+    for (const r of rentalRes.rows) {
+      const images = (r as { images: string[] }).images ?? [];
+      for (const url of images) {
+        if (url && url.includes('cloudinary.com')) {
+          const pid = cloudinaryPublicIdFromUrl(url);
+          if (pid) publicIds.push(pid);
+        }
+      }
+    }
+  }
+
+  // Delete seller_subscriptions first (seller_id FK has no ON DELETE CASCADE)
+  await db.query(`DELETE FROM seller_subscriptions WHERE seller_id = $1`, [userId]);
+
+  // Hard delete user — ON DELETE CASCADE handles shops, addresses, reviews,
+  // cart, messages, rental_cart, rental_orders, wishlists, notifications,
+  // orders (+ order_items, payout_order_map), and shop-cascaded data.
+  await db.query(`DELETE FROM users WHERE id = $1`, [userId]);
+
+  // Clean up Cloudinary images
+  if (cloudinaryConfigured && publicIds.length > 0) {
+    await Promise.all(publicIds.map(pid => destroyCloudinaryImage(pid)));
+  }
+
+  // Invalidate cache
+  for (const shopId of shopIds) {
+    await cacheDel(`shop:${shopId}`);
   }
   await cacheDel('admin:dashboard:stats');
   await cacheDel('products:trending:all');
