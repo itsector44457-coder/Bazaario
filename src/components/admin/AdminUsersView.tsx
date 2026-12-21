@@ -451,7 +451,7 @@ export default function AdminUsersView() {
                             {String(s.status)}
                           </span>
                         } />
-                        <Row label="Txn ID" value={String(s.payu_txn_id ?? '—')} mono />
+                        <Row label="Txn ID" value={String(s.razorpay_order_id ?? '—')} mono />
                         <Row label="Date" value={s.created_at ? new Date(s.created_at as string).toLocaleDateString('en-IN') : '—'} />
                       </div>
                     ))}

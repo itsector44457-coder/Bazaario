@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchWithMeta, QueryParams } from './client';
-import type { Order, OrderTracking, PaginationMeta, PayUOrderResponse } from './types';
+import type { Order, OrderTracking, PaginationMeta, RazorpayOrder } from './types';
 
 export interface PlaceOrderInput {
   payment_method: string;
@@ -37,8 +37,8 @@ export async function trackOrder(id: string): Promise<OrderTracking> {
   return apiFetch<OrderTracking>(`/orders/${id}/track`);
 }
 
-export async function createPayUOrder(orderId: string): Promise<PayUOrderResponse> {
-  return apiFetch<PayUOrderResponse>('/payments/payu/create-order', {
+export async function createRazorpayOrder(orderId: string): Promise<RazorpayOrder> {
+  return apiFetch<RazorpayOrder>('/payments/create-order', {
     method: 'POST',
     body: JSON.stringify({ order_id: orderId }),
   });

@@ -535,18 +535,11 @@ export interface SubscriptionStatus {
   subscription?: { id: string; txnid: string; amount: number; created_at: string };
 }
 
-export interface PayUOrderResponse {
-  txnid: string;
-  amount: string;
-  productinfo: string | unknown;
-  firstname: string;
-  email: string;
-  phone: string;
-  surl: string;
-  furl: string;
+export interface RazorpaySubscriptionOrder {
+  razorpay_order_id: string;
+  amount: number;
+  currency: string;
   key: string;
-  hash: string;
-  service_provider?: string;
-  payu_base_url: string;
-  demo_mode?: boolean;
+  plan_name: string;
+  subscription_id: string;
 }

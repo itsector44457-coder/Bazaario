@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, LogIn, Loader2 } from 'lucide-react';
@@ -10,9 +10,39 @@ import CheckoutOrderSummary, { CheckoutItem } from './CheckoutOrderSummary';
 import { useMarketplaceCart } from '@/lib/hooks/useCart';
 import { useAddresses } from '@/lib/hooks/useUsers';
 import { usePlaceOrder } from '@/lib/hooks/useOrders';
-import { createPayUOrder } from '@/lib/api/orders';
+import { createRazorpayOrder, verifyPayment } from '@/lib/api/orders';
 import { useAuthStore } from '@/lib/store/authStore';
-import type { PayUOrderResponse } from '@/lib/api/types';
+import type { RazorpayOrder } from '@/lib/api/types';
+
+interface RazorpayResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  prefill?: { name?: string; email?: string; contact?: string };
+  theme?: { color?: string };
+  handler: (response: RazorpayResponse) => void;
+  modal?: { ondismiss?: () => void };
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (window.Razorpay) { resolve(true); return; }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export default function CheckoutView() {
   const router = useRouter();
@@ -20,8 +50,6 @@ export default function CheckoutView() {
   const { user, isAuthenticated } = useAuthStore();
   const { data: addresses } = useAddresses();
   const placeOrderMutation = usePlaceOrder();
-  const formRef = useRef<HTMLFormElement>(null);
-  const payuDataRef = useRef<PayUOrderResponse | null>(null);
 
   const [selectedAddressId, setSelectedAddressId] = useState('home');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
@@ -61,18 +89,6 @@ export default function CheckoutView() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
-
-  // Auto-submit PayU form when data is ready
-  useEffect(() => {
-    const payuData = payuDataRef.current;
-    const form = formRef.current;
-    if (payuData && form) {
-      const timer = setTimeout(() => {
-        form.submit();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [payuDataRef.current]);
 
   const checkoutItems: CheckoutItem[] = cart.items.map((item) => ({
     id: item.product_id,
@@ -119,15 +135,55 @@ export default function CheckoutView() {
       };
 
       const order = await placeOrderMutation.mutateAsync({
-        payment_method: selectedMethod === 'cod' ? 'cod' : 'payu',
+        payment_method: selectedMethod === 'cod' ? 'cod' : 'razorpay',
         address_snapshot: addressSnapshot,
         coupon_code: couponState.code || undefined,
       });
 
       if (selectedMethod === 'online') {
-        const payuData = await createPayUOrder(order.id);
-        payuDataRef.current = payuData;
-        setIsPaying(false);
+        const loaded = await loadRazorpayScript();
+        if (!loaded) {
+          setErrorMsg('Could not load Razorpay. Check your internet connection.');
+          setIsPaying(false);
+          return;
+        }
+        const orderData: RazorpayOrder = await createRazorpayOrder(order.id);
+        const options: RazorpayOptions = {
+          key: orderData.key,
+          amount: orderData.amount,
+          currency: orderData.currency,
+          name: 'Bazaario',
+          description: 'Order payment',
+          order_id: orderData.razorpay_order_id,
+          prefill: {
+            name: user?.name ?? '',
+            email: user?.email ?? '',
+            contact: user?.phone ?? '',
+          },
+          theme: { color: '#059669' },
+          handler: (response: RazorpayResponse) => {
+            verifyPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            })
+              .then(() => {
+                sessionStorage.removeItem('bazaario_coupon');
+                router.push(`/order-success?id=${encodeURIComponent(order.id)}`);
+              })
+              .catch((err) => {
+                setErrorMsg(err instanceof Error ? err.message : 'Payment verification failed.');
+                setIsPaying(false);
+              });
+          },
+          modal: {
+            ondismiss: () => {
+              setIsPaying(false);
+            },
+          },
+        };
+        const rzp = new window.Razorpay(options);
+        rzp.open();
         return;
       }
 
@@ -135,10 +191,7 @@ export default function CheckoutView() {
       router.push(`/order-success?id=${encodeURIComponent(order.id)}`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to place order.');
-    } finally {
-      if (!payuDataRef.current) {
-        setIsPaying(false);
-      }
+      setIsPaying(false);
     }
   };
 
@@ -206,27 +259,6 @@ export default function CheckoutView() {
           {isPaying ? 'Processing...' : `Pay ₹${total.toLocaleString('en-IN')}`}
         </button>
       </div>
-
-      {/* Hidden PayU form — submitted programmatically */}
-      {payuDataRef.current && (
-        <form
-          ref={formRef}
-          method="POST"
-          action={payuDataRef.current.payu_base_url}
-          style={{ display: 'none' }}
-        >
-          <input type="hidden" name="key" value={payuDataRef.current.key} />
-          <input type="hidden" name="txnid" value={payuDataRef.current.txnid} />
-          <input type="hidden" name="amount" value={payuDataRef.current.amount} />
-          <input type="hidden" name="productinfo" value={String(payuDataRef.current.productinfo)} />
-          <input type="hidden" name="firstname" value={payuDataRef.current.firstname} />
-          <input type="hidden" name="email" value={payuDataRef.current.email} />
-          <input type="hidden" name="phone" value={payuDataRef.current.phone} />
-          <input type="hidden" name="surl" value={payuDataRef.current.surl} />
-          <input type="hidden" name="furl" value={payuDataRef.current.furl} />
-          <input type="hidden" name="hash" value={payuDataRef.current.hash} />
-        </form>
-      )}
     </div>
   );
 }

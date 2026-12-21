@@ -549,7 +549,7 @@ export async function getUserDetail(userId: string) {
 
   // Subscription (sellers)
   const subRes = await db.query(
-    `SELECT ss.id, ss.payu_txn_id, ss.amount, ss.status, ss.created_at,
+    `SELECT ss.id, ss.razorpay_order_id, ss.amount, ss.status, ss.created_at,
             sp.name as plan_name, sp.price as plan_price
      FROM seller_subscriptions ss
      JOIN subscription_plans sp ON sp.id = ss.plan_id

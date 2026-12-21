@@ -67,12 +67,8 @@ export function createApp(): Application {
   app.options('*', cors(corsOptions));
 
   // ── Body Parsers ──────────────────────────────────────────────────────────────
-  // NOTE: /api/v1/payments/webhook uses raw body — must be registered BEFORE json()
-  app.use('/api/v1/payments/webhook', express.raw({ type: 'application/json' }));
-  // NOTE: /api/v1/subscriptions/payu-callback uses URL-encoded body (PayU POST)
-  app.use('/api/v1/subscriptions/payu-callback', express.urlencoded({ extended: false }));
-  // NOTE: /api/v1/payments/payu-callback uses URL-encoded body (PayU POST)
-  app.use('/api/v1/payments/payu-callback', express.urlencoded({ extended: false }));
+  // NOTE: /api/v1/subscriptions/webhook uses raw body for Razorpay signature verification
+  app.use('/api/v1/subscriptions/webhook', express.raw({ type: 'application/json' }));
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());

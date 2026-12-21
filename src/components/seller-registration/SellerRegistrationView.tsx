@@ -87,7 +87,7 @@ export default function SellerRegistrationView() {
   const searchParams = useSearchParams();
   const paymentResult = searchParams.get('payment');
 
-  // When user returns from PayU with ?payment=success, advance to bank details
+  // When user returns from a redirect-based payment with ?payment=success, advance to bank details
   React.useEffect(() => {
     if (paymentResult === 'success' && currentStep === 3) {
       setCurrentStep(4);

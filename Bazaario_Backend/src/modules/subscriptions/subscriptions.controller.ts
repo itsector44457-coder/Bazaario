@@ -14,22 +14,26 @@ export async function createOrder(req: Request, res: Response, next: NextFunctio
   } catch (err) { next(err); }
 }
 
-export async function payuCallback(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function verifyPayment(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const result = await subscriptionsService.verifyPayUCallback(req.body as Record<string, string>);
-    // PayU expects a redirect or plain response; we redirect based on status
-    const frontendBase = process.env.CORS_ORIGIN?.split(',')[0]?.trim() ?? 'http://localhost:3000';
-    const redirectUrl = result.success
-      ? `${frontendBase}/seller-registration?payment=success&txnid=${result.txnid}`
-      : `${frontendBase}/seller-registration?payment=failed&txnid=${result.txnid}`;
-    res.redirect(302, redirectUrl);
+    const result = await subscriptionsService.verifySubscriptionPayment(
+      req.body as {
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }
+    );
+    success(res, result);
   } catch (err) { next(err); }
 }
 
-export async function payuWebhook(req: Request, res: Response, next: NextFunction): Promise<void> {
+export async function razorpayWebhook(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const result = await subscriptionsService.handlePayUWebhook(req.body as Record<string, string>);
-    success(res, result);
+    await subscriptionsService.handleRazorpayWebhook(
+      req.body as Buffer,
+      req.headers['x-razorpay-signature'] as string
+    );
+    res.json({ received: true });
   } catch (err) { next(err); }
 }
 

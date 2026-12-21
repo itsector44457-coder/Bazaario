@@ -1164,7 +1164,7 @@ export function sendSubscriptionReceiptEmail(params: {
             ...(params.planDescription
               ? [{ label: 'Plan Description', value: params.planDescription, bold: false }]
               : []),
-            { label: 'Payment Method', value: (params.paymentMethod ?? 'PayU').toUpperCase() },
+            { label: 'Payment Method', value: (params.paymentMethod ?? 'Razorpay').toUpperCase() },
             { label: 'Transaction ID', value: shortTxnid },
             { label: 'Payment Status', value: statusIsPaid ? 'PAID' : 'FAILED', valueColor: statusIsPaid ? '#047857' : '#be123c' },
             ...(params.paidAt

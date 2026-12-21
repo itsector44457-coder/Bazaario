@@ -1,19 +1,19 @@
 import { Router } from 'express';
 import * as subscriptionsController from './subscriptions.controller';
 import { verifyToken } from '../../middleware/auth';
+import { raw } from 'express';
 
 const router = Router();
 
-// Public — returns active plan price (no auth needed)
+// Public — returns active plan price
 router.get('/plan', subscriptionsController.getActivePlan);
 
-// Seller — authenticated (shopper or seller can subscribe)
+// Seller — authenticated
 router.post('/create-order', verifyToken('shopper', 'seller'), subscriptionsController.createOrder);
+router.post('/verify-payment', verifyToken('shopper', 'seller'), subscriptionsController.verifyPayment);
 router.get('/status', verifyToken('shopper', 'seller'), subscriptionsController.getStatus);
 
-// PayU callbacks — no auth (PayU posts here)
-// Note: express.urlencoded is registered in app.ts BEFORE express.json() for this path
-router.post('/payu-callback', subscriptionsController.payuCallback);
-router.post('/webhook', subscriptionsController.payuWebhook);
+// Razorpay webhook — raw body, no auth
+router.post('/webhook', raw({ type: 'application/json' }), subscriptionsController.razorpayWebhook);
 
 export default router;

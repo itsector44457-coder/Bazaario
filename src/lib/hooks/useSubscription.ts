@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as subscriptionApi from '../api/subscription';
 import { useAuthStore } from '../store/authStore';
 
@@ -25,5 +25,15 @@ export function useSubscriptionStatus() {
 export function useCreateSubscriptionOrder() {
   return useMutation({
     mutationFn: (shopId?: string) => subscriptionApi.createSubscriptionOrder(shopId),
+  });
+}
+
+export function useVerifySubscriptionPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: subscriptionApi.verifySubscriptionPayment,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['subscription', 'status'] });
+    },
   });
 }

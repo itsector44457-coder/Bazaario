@@ -32,12 +32,6 @@ const envSchema = z.object({
   RAZORPAY_KEY_SECRET: z.string().optional(),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
 
-  // PayU — seller subscription payments
-  PAYU_MERCHANT_KEY: z.string().optional(),
-  PAYU_MERCHANT_SALT: z.string().optional(),
-  PAYU_MODE: z.enum(['test', 'prod']).default('test'),
-  PAYU_WEBHOOK_SECRET: z.string().optional(),
-
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
@@ -72,8 +66,6 @@ const PLACEHOLDER_VALUES = new Set([
   'your_msg91_key',
   'your_template_id',
   'xxx.apps.googleusercontent.com',
-  'your_payu_merchant_key',
-  'your_payu_salt',
 ]);
 
 export function isConfiguredSecret(value?: string): value is string {

@@ -1,6 +1,9 @@
--- Migration 018: add payu_txn_id to orders for PayU checkout
+-- Migration 018: add Razorpay columns to seller_subscriptions
+ALTER TABLE seller_subscriptions
+  ADD COLUMN IF NOT EXISTS razorpay_order_id   TEXT,
+  ADD COLUMN IF NOT EXISTS razorpay_payment_id TEXT,
+  ADD COLUMN IF NOT EXISTS razorpay_signature  TEXT;
 
-ALTER TABLE orders
-  ADD COLUMN IF NOT EXISTS payu_txn_id TEXT;
-
-CREATE INDEX IF NOT EXISTS idx_orders_payu_txn_id ON orders(payu_txn_id);
+-- Remove old PayU columns (safe — payu_txn_id was UNIQUE constraint, rename to avoid conflicts)
+ALTER TABLE seller_subscriptions
+  ALTER COLUMN payu_txn_id DROP NOT NULL;
