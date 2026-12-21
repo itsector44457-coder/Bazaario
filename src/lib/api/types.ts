@@ -546,6 +546,7 @@ export interface PayUOrderResponse {
   furl: string;
   key: string;
   hash: string;
+  service_provider?: string;
   payu_base_url: string;
   demo_mode?: boolean;
 }

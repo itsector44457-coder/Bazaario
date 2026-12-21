@@ -87,9 +87,11 @@ export async function createSubscriptionOrder(sellerId: string, shopId?: string)
   if (!userResult.rowCount) throw new AppError(404, 'USER_NOT_FOUND', 'Seller not found');
   const user = userResult.rows[0] as { name: string; email: string; phone: string };
 
-  const firstname = (user.name ?? 'Seller').split(' ')[0];
-  const email = user.email ?? 'seller@bazaario.com';
-  const phone = user.phone ?? '9999999999';
+  const firstname = (user.name ?? 'Seller').split(' ')[0].trim() || 'Seller';
+  const email = user.email?.trim() ?? 'seller@bazaario.com';
+  // PayU requires exactly 10-digit phone — strip country code and non-digits
+  const rawPhone = (user.phone ?? '').replace(/\D/g, '');
+  const phone = rawPhone.length > 10 ? rawPhone.slice(-10) : rawPhone || '9999999999';
 
   // Create pending subscription record
   await db.query(
@@ -99,17 +101,27 @@ export async function createSubscriptionOrder(sellerId: string, shopId?: string)
     [sellerId, shopId ?? null, plan.id, txnid, amount]
   );
 
-  const surl = `${env.API_BASE_URL}/api/v1/subscriptions/payu-callback`;
-  const furl = `${env.API_BASE_URL}/api/v1/subscriptions/payu-callback`;
+  // surl/furl must be a publicly accessible URL — PayU will POST to it after payment.
+  // In production, API_BASE_URL must be set to the deployed backend domain (not localhost).
+  // After callback, backend redirects the browser to the frontend success/failure page.
+  const backendBase = env.API_BASE_URL.startsWith('http://localhost')
+    ? (env.APP_URL ?? 'https://bazaario.online').replace(/\/$/, '')
+    : env.API_BASE_URL.replace(/\/$/, '');
+
+  const surl = `${backendBase}/api/v1/subscriptions/payu-callback`;
+  const furl = `${backendBase}/api/v1/subscriptions/payu-callback`;
 
   const key = isConfiguredSecret(merchantKey) ? merchantKey : 'test_key';
   const salt = isConfiguredSecret(merchantSalt) ? merchantSalt : 'test_salt';
+
+  // PayU productinfo must not contain special chars that break URL encoding
+  const productinfo = String(plan.name).replace(/[&=#]/g, '').trim() || 'Bazaario Seller Plan';
 
   const hash = generatePayUHash({
     key,
     txnid,
     amount,
-    productinfo: String(plan.name),
+    productinfo,
     firstname,
     email,
     salt,
@@ -118,7 +130,7 @@ export async function createSubscriptionOrder(sellerId: string, shopId?: string)
   return {
     txnid,
     amount,
-    productinfo: plan.name,
+    productinfo,
     firstname,
     email,
     phone,
@@ -126,6 +138,7 @@ export async function createSubscriptionOrder(sellerId: string, shopId?: string)
     furl,
     key,
     hash,
+    service_provider: 'payu_paisa',
     payu_base_url: getPayuBaseUrl(),
     demo_mode: !isConfiguredSecret(merchantKey),
   };

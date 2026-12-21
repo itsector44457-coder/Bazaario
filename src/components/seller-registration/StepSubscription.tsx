@@ -29,12 +29,12 @@ export default function StepSubscription({ onBack, onAlreadyPaid, shopId }: Step
     createOrder.mutate(shopId, {
       onSuccess: (data) => {
         payuDataRef.current = data;
-        // Programmatically submit the hidden PayU form
+        // Small delay so React can render the hidden form before submit
         setTimeout(() => {
           if (formRef.current) {
             formRef.current.submit();
           }
-        }, 100);
+        }, 150);
       },
     });
   };
@@ -88,7 +88,7 @@ export default function StepSubscription({ onBack, onAlreadyPaid, shopId }: Step
               {plan?.billing_cycle === 'one_time' ? 'One-time fee' : plan?.billing_cycle ?? 'Subscription'}
             </span>
             <h3 className="mt-1 text-2xl font-black text-gray-900">
-              ₹{plan ? Number(plan.price).toLocaleString('en-IN') : '999'}
+              ₹{plan ? Number(plan.price).toLocaleString('en-IN') : '—'}
             </h3>
             <p className="mt-0.5 text-sm font-semibold text-gray-700">{plan?.name ?? 'Bazaario Seller Plan'}</p>
           </div>
@@ -143,13 +143,17 @@ export default function StepSubscription({ onBack, onAlreadyPaid, shopId }: Step
         </div>
       )}
 
-      {/* Hidden PayU form — submitted programmatically */}
+      {/*
+        Hidden PayU form — submitted programmatically after createOrder succeeds.
+        PayU requires ALL mandatory fields as POST params to its payment URL.
+        Mandatory: key, txnid, amount, productinfo, firstname, email, phone, surl, furl, hash
+      */}
       {payuData && (
         <form
           ref={formRef}
           method="POST"
           action={payuData.payu_base_url}
-          style={{display: 'none'}}
+          style={{ display: 'none' }}
         >
           <input type="hidden" name="key" value={payuData.key} />
           <input type="hidden" name="txnid" value={payuData.txnid} />
@@ -161,6 +165,7 @@ export default function StepSubscription({ onBack, onAlreadyPaid, shopId }: Step
           <input type="hidden" name="surl" value={payuData.surl} />
           <input type="hidden" name="furl" value={payuData.furl} />
           <input type="hidden" name="hash" value={payuData.hash} />
+          <input type="hidden" name="service_provider" value={payuData.service_provider ?? 'payu_paisa'} />
         </form>
       )}
 
@@ -176,7 +181,7 @@ export default function StepSubscription({ onBack, onAlreadyPaid, shopId }: Step
         <button
           type="button"
           onClick={handlePayNow}
-          disabled={createOrder.isPending}
+          disabled={createOrder.isPending || !plan}
           className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#059669] py-3 text-sm font-bold text-white transition hover:bg-[#047857] disabled:opacity-60"
         >
           {createOrder.isPending ? (
@@ -185,10 +190,17 @@ export default function StepSubscription({ onBack, onAlreadyPaid, shopId }: Step
               Preparing payment...
             </>
           ) : (
-            `Pay ₹${plan ? Number(plan.price).toLocaleString('en-IN') : '999'} via PayU`
+            <>
+              <Shield className="h-4 w-4" />
+              Pay ₹{plan ? Number(plan.price).toLocaleString('en-IN') : '—'} via PayU
+            </>
           )}
         </button>
       </div>
+
+      <p className="text-center text-[11px] text-gray-400">
+        🔒 Secured by PayU · 256-bit SSL encryption
+      </p>
     </div>
   );
 }
