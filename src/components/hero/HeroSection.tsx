@@ -59,6 +59,30 @@ export default function HeroSection({
           />
         </div>
       </div>
+
+      {/* Mobile-only compact promo strip */}
+      <div className="lg:hidden mt-3 flex gap-3 overflow-x-auto pb-1 -mx-1 px-1 snap-x">
+        <div className="min-w-[78%] snap-start">
+          <PromoCard
+            badge="DAILY FRESH"
+            title="Groceries in 30 minutes"
+            ctaText="Shop now"
+            onCtaClick={onShopGroceries}
+            variant="yellow"
+            iconType="groceries"
+          />
+        </div>
+        <div className="min-w-[78%] snap-start">
+          <PromoCard
+            badge="FOR SHOP OWNERS"
+            title="Take your shop online today"
+            ctaText="Register free"
+            onCtaClick={onRegisterShop}
+            variant="green"
+            iconType="shop"
+          />
+        </div>
+      </div>
     </section>
   );
 }
