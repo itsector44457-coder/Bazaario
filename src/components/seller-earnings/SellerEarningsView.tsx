@@ -88,7 +88,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
     return raw.map((o: Order) => {
       const rate = commissionRate ?? 0;
       const gross = Number(o.subtotal ?? o.total ?? 0);
-      const comm = o.status === 'cancelled' ? 0 : Math.round(gross * rate * 100) / 100;
+      const comm = o.status === 'cancelled' ? 0 : Math.round(gross * (rate / 100) * 100) / 100;
       const gst = o.status === 'cancelled' ? 0 : Math.round(comm * 0.18 * 100) / 100;
       const net = o.status === 'cancelled' ? 0 : Math.max(0, Math.round((gross - comm - gst) * 100) / 100);
       const status: TransactionItem['status'] =
