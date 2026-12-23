@@ -85,7 +85,7 @@ export default function CategoryIconBar({
   );
 
   return (
-    <div className={`w-full select-none ${className}`}>
+    <div className={`w-full select-none sticky top-16 z-30 bg-[#f8fafc] py-2 sm:static sm:bg-transparent sm:py-0 ${className}`}>
       <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1 sm:grid sm:grid-cols-4 sm:overflow-visible sm:pb-0 md:grid-cols-8 sm:gap-3.5">
 
         {validItems.map((item) => (
