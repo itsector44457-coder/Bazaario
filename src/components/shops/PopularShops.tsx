@@ -96,11 +96,22 @@ export default function PopularShops({
           <p className="mt-1 text-sm text-slate-500">New local shops will appear here after approval.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-5">
-          {shops.map((shop) => (
-            <ShopCard key={shop.id} shop={shop} onClick={onSelectShop} />
-          ))}
-        </div>
+        <>
+          {/* Mobile: horizontal swipeable cards */}
+          <div className="md:hidden flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-2 -mx-1 px-1">
+            {shops.map((shop) => (
+              <div key={shop.id} className="snap-center shrink-0 w-[82%]">
+                <ShopCard shop={shop} onClick={onSelectShop} />
+              </div>
+            ))}
+          </div>
+          {/* Desktop/tablet: grid */}
+          <div className="hidden md:grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 sm:gap-5">
+            {shops.map((shop) => (
+              <ShopCard key={shop.id} shop={shop} onClick={onSelectShop} />
+            ))}
+          </div>
+        </>
       )}
     </section>
   );
