@@ -23,8 +23,18 @@ export default function Footer({
       aria-label="Bazaario Footer"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Main Footer Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 pb-12 border-b border-emerald-900/60">
+        {/* Mobile compact footer */}
+        <div className="md:hidden text-center space-y-3 pb-6">
+          <Logo variant="dark" size="sm" />
+          <p className="text-xs text-emerald-100/70">Your neighbourhood bazaar, online.</p>
+          <a href="mailto:connect@bazaario.online" className="text-xs text-emerald-200/80 underline">
+            connect@bazaario.online
+          </a>
+          <p className="text-[10px] text-emerald-300/60">© {new Date().getFullYear()} Bazaario</p>
+        </div>
+
+        {/* Main Footer Grid (desktop/tablet) */}
+        <div className="hidden md:grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 pb-12 border-b border-emerald-900/60">
           {/* Column 1: Brand & Bio (Spans 4 cols) */}
           <div className="md:col-span-4 space-y-4">
             {/* Logo */}
@@ -208,7 +218,7 @@ export default function Footer({
         </div>
 
         {/* Bottom Centered Copyright Bar */}
-        <div className="pt-8 text-center">
+        <div className="hidden md:block pt-8 text-center">
           <p className="text-xs text-emerald-200/50 font-medium">
             © 2026 Bazaario · <a href="https://bazaario.online" className="hover:text-emerald-100 transition">bazaario.online</a>
           </p>
