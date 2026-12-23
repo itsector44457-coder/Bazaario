@@ -23,6 +23,7 @@ router.delete('/users/:id', adminController.deleteUser);
 router.get('/products/flagged', adminController.getFlaggedProducts);
 router.post('/products/:id/moderate', adminController.moderateProduct);
 router.get('/orders', adminController.getOrders);
+router.patch('/orders/:id/status', adminController.updateOrderStatus);
 router.get('/categories', adminController.getCategories);
 router.post('/categories', adminController.createCategory);
 router.patch('/categories/:id', adminController.updateCategory);

@@ -149,6 +149,15 @@ export function useAdminOrders(params?: { status?: string; q?: string; page?: nu
   });
 }
 
+export function useUpdateAdminOrderStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, status }: { orderId: string; status: string }) =>
+      adminApi.updateAdminOrderStatus(orderId, status),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'orders'] }),
+  });
+}
+
 export function useAdminCategories() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({

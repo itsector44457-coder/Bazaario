@@ -806,6 +806,18 @@ export async function getAllOrders(query: Request['query']) {
   return { orders: data.rows, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
 }
 
+export async function updateOrderStatus(orderId: string, status: string) {
+  const allowed = ['placed', 'confirmed', 'packed', 'shipped', 'out_for_delivery', 'delivered', 'cancelled'];
+  if (!allowed.includes(status)) throw new AppError(400, 'INVALID_STATUS', 'Invalid order status');
+  const paymentStatusClause = status === 'delivered' ? `, payment_status = 'paid'` : '';
+  const result = await db.query(
+    `UPDATE orders SET status = $1 ${paymentStatusClause} WHERE id = $2 RETURNING *`,
+    [status, orderId]
+  );
+  if (!result.rowCount) throw new AppError(404, 'ORDER_NOT_FOUND', 'Order not found');
+  return result.rows[0];
+}
+
 export async function getCommission() {
   const result = await db.query(
     `SELECT s.id, s.name, s.commission_rate, c.name as category_name

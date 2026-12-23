@@ -69,6 +69,10 @@ export async function getOrders(req: Request, res: Response, next: NextFunction)
   try { const { orders, meta } = await adminService.getAllOrders(req.query); success(res, orders, meta); } catch (err) { next(err); }
 }
 
+export async function updateOrderStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.updateOrderStatus(req.params.id, req.body?.status)); } catch (err) { next(err); }
+}
+
 export async function getCategories(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await categoriesService.listAdminCategories()); } catch (err) { next(err); }
 }

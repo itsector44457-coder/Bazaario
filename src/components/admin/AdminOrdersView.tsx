@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import AdminSidebar from './AdminSidebar';
 import AdminHeaderNav from './AdminHeaderNav';
-import { useAdminOrders } from '@/lib/hooks/useAdmin';
+import { useAdminOrders, useUpdateAdminOrderStatus } from '@/lib/hooks/useAdmin';
 import type { Order } from '@/lib/api/types';
 
 type OrderTab = 'all' | 'live' | 'delivered' | 'cancelled';
@@ -81,6 +81,7 @@ export default function AdminOrdersView() {
   });
   const orders = data?.orders ?? [];
   const meta = data?.meta;
+  const updateStatus = useUpdateAdminOrderStatus();
 
   return (
     <div className="min-h-screen bg-[#F5F7FA] text-slate-900 flex antialiased">
@@ -192,9 +193,15 @@ export default function AdminOrdersView() {
                           </span>
                         </td>
                         <td className="py-3 px-4">
-                        <span className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-black capitalize ${ORDER_STATUS_TONE[order.status] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                          {formatStatus(order.status)}
-                        </span>
+                        <select
+                          value={order.status}
+                          onChange={(e) => updateStatus.mutate({ orderId: order.id, status: e.target.value })}
+                          className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-[10px] font-bold capitalize"
+                        >
+                          {['placed','confirmed','packed','shipped','out_for_delivery','delivered','cancelled'].map((s) => (
+                            <option key={s} value={s}>{formatStatus(s)}</option>
+                          ))}
+                        </select>
                       </td>
                         <td className="py-3 px-4 text-slate-500">{new Date(order.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</td>
                       </tr>

@@ -113,6 +113,13 @@ export async function getAdminOrders(params?: {
   return { orders: Array.isArray(data) ? data : [], meta };
 }
 
+export async function updateAdminOrderStatus(orderId: string, status: string): Promise<Order> {
+  return apiFetch<Order>(`/admin/orders/${orderId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
 export async function getAdminCategories(): Promise<Category[]> {
   const data = await apiFetch<Category[]>('/admin/categories');
   return Array.isArray(data) ? data : [];
