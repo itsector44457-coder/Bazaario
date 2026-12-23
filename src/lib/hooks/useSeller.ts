@@ -80,6 +80,8 @@ export function useSellerSettings() {
     queryFn: sellerApi.getSellerSettings,
     enabled: isAuthenticated,
     staleTime: 60 * 1000,
+    // Poll shop status so the verification page auto-detects approval/rejection
+    refetchInterval: 30_000,
   });
 }
 

@@ -218,6 +218,31 @@ export default function SellerVerificationView({
         </div>
       </div>
 
+      {/* Approved CTA — re-login with temporary password then set a new one */}
+      {isApproved && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-[#059669] flex items-center justify-center shrink-0">
+              <Shield className="w-5 h-5 stroke-[2.2]" />
+            </div>
+            <div>
+              <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
+                Your shop is approved — activate your account
+              </h3>
+              <p className="text-[11px] text-emerald-800/80 mt-0.5 leading-relaxed">
+                For your security, sign in again with the <span className="font-semibold">temporary password</span> from your approval email. You&apos;ll be asked to set a new password right away.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/login?role=seller"
+            className="inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-center bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold py-2.5 px-4 rounded-xl shadow-xs transition"
+          >
+            Sign in to continue <ChevronRight className="w-4 h-4" />
+          </Link>
+        </div>
+      )}
+
       {/* 3. Lower Two-Column Section */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
         {/* Left Column: Progress Stepper, Missing Photo Alert, Status Badges */}
