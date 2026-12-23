@@ -103,7 +103,7 @@ export default function LoginForm({
     if (role === 'shopper') await syncGuestCartToServer();
 
     // Seller approved for first time — force password change
-    if (auth.must_change_password && auth.user.role === 'seller') {
+    if ((auth.must_change_password || (auth.user as any)?.must_change_password) && auth.user.role === 'seller') {
       router.push('/set-password');
       return;
     }

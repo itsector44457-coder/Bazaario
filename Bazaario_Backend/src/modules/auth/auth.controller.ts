@@ -26,7 +26,7 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
   try {
     const result = await authService.login(req.body);
     res.cookie('refreshToken', result.refreshToken, refreshCookieOptions());
-    success(res, { user: result.user, accessToken: result.accessToken });
+    success(res, { user: result.user, accessToken: result.accessToken, must_change_password: result.must_change_password });
   } catch (err) { next(err); }
 }
 

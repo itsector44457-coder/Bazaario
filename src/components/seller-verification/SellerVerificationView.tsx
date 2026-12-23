@@ -259,7 +259,7 @@ export default function SellerVerificationView({
                 <Check className="w-4 h-4 stroke-[3]" />
               </div>
               <span className="text-xs font-bold text-gray-900">Submitted</span>
-              <span className="text-[10px] text-gray-400 mt-0.5">29 Oct, 11:20 AM</span>
+              <span className="text-[10px] text-gray-400 mt-0.5">{displaySubmitted}</span>
             </div>
 
             {/* Step 2: Document check (Active) */}
