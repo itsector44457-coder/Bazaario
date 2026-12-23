@@ -51,7 +51,7 @@ export default function SearchPagination({
 
         return (
           <button
-            key={`page-${p}`}
+            key={`page-${p}-${idx}`}
             type="button"
             onClick={() => onPageChange?.(Number(p))}
             className={`w-8 h-8 rounded-lg text-xs font-bold flex items-center justify-center transition cursor-pointer ${
