@@ -73,6 +73,14 @@ export function useSellerEarnings() {
   });
 }
 
+export function useRequestSellerPayout() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: sellerApi.requestSellerPayout,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['seller', 'earnings'] }),
+  });
+}
+
 export function useSellerSettings() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({

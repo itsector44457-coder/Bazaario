@@ -72,6 +72,10 @@ export async function getSellerEarnings(): Promise<SellerEarningsResponse> {
   return apiFetch<SellerEarningsResponse>('/seller/earnings');
 }
 
+export async function requestSellerPayout(): Promise<unknown> {
+  return apiFetch('/seller/payouts/request', { method: 'POST' });
+}
+
 export async function getSellerSettings(): Promise<Shop> {
   return apiFetch<Shop>('/seller/settings');
 }

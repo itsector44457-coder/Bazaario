@@ -453,3 +453,56 @@ export async function deleteSubcategory(sellerId: string, subcategoryId: string)
   await invalidateCategoryCaches();
   return { deleted: true };
 }
+
+export async function requestPayout(sellerId: string) {
+  const shop = await getSellerShop(sellerId);
+  const rate = Number(shop.commission_rate ?? 0);
+
+  // Eligible delivered+paid orders not yet included in any payout
+  const eligible = await db.query(
+    `SELECT o.id, COALESCE(SUM(oi.price * oi.quantity), 0) as gross
+     FROM orders o
+     JOIN order_items oi ON oi.order_id = o.id
+     WHERE oi.shop_id = $1
+       AND o.status = 'delivered'
+       AND o.payment_status = 'paid'
+       AND NOT EXISTS (
+         SELECT 1 FROM payout_order_map pom WHERE pom.order_id = o.id
+       )
+     GROUP BY o.id`,
+    [shop.id]
+  );
+
+  if (!eligible.rowCount) {
+    throw new AppError(400, 'NO_ELIGIBLE_ORDERS', 'No delivered & paid orders available for payout');
+  }
+
+  let gross = 0;
+  for (const r of eligible.rows as { gross: string }[]) gross += Number(r.gross);
+  const commission = (gross * rate) / 100;
+  const net = gross - commission;
+
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const payoutRes = await client.query(
+      `INSERT INTO payouts (shop_id, amount, commission, net, status)
+       VALUES ($1, $2, $3, $4, 'pending') RETURNING *`,
+      [shop.id, gross, commission, net]
+    );
+    const payoutId = (payoutRes.rows[0] as { id: string }).id;
+    for (const r of eligible.rows as { id: string }[]) {
+      await client.query(
+        `INSERT INTO payout_order_map (payout_id, order_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [payoutId, r.id]
+      );
+    }
+    await client.query('COMMIT');
+    return payoutRes.rows[0];
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

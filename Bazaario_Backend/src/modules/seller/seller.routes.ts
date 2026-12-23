@@ -12,6 +12,7 @@ router.patch('/products/bulk-stock', sellerController.bulkUpdateStock);
 router.get('/orders', sellerController.getOrders);
 router.patch('/orders/:id/status', sellerController.updateOrderStatus);
 router.get('/earnings', sellerController.getEarnings);
+router.post('/payouts/request', sellerController.requestPayout);
 router.get('/settings', sellerController.getSettings);
 router.patch('/settings', sellerController.updateSettings);
 router.post('/verification/upload', parseSingleFile, sellerController.uploadVerification);

@@ -37,6 +37,10 @@ export async function getEarnings(req: Request, res: Response, next: NextFunctio
   try { success(res, await sellerService.getEarnings(req.user!.id)); } catch (err) { next(err); }
 }
 
+export async function requestPayout(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await sellerService.requestPayout(req.user!.id)); } catch (err) { next(err); }
+}
+
 export async function getSettings(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await sellerService.getSettings(req.user!.id)); } catch (err) { next(err); }
 }

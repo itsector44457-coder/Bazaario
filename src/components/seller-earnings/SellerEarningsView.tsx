@@ -4,6 +4,7 @@ import {
   useSellerOrders,
   useSellerSettings,
   useUpdateSellerSettings,
+  useRequestSellerPayout,
 } from '@/lib/hooks/useSeller';
 import { useAuthStore } from '@/lib/store/authStore';
 import type { Order } from '@/lib/api/types';
@@ -66,6 +67,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data: earningsData, isLoading: earningsLoading } = useSellerEarnings();
+  const requestPayout = useRequestSellerPayout();
   const { data: sellerOrdersData } = useSellerOrders({ limit: 50 });
   const { data: sellerShop } = useSellerSettings();
   const updateSettingsMutation = useUpdateSellerSettings();
@@ -590,6 +592,15 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
               className="w-full pl-9 pr-3 py-1.5 bg-[#f8faf9] border border-gray-200 rounded-xl text-xs text-gray-900 outline-none focus:border-[#059669]"
             />
           </div>
+
+          <button
+            type="button"
+            disabled={requestPayout.isPending}
+            onClick={() => requestPayout.mutate()}
+            className="rounded-xl bg-[#059669] hover:bg-[#047857] disabled:opacity-50 text-white text-xs font-bold px-4 py-2 cursor-pointer"
+          >
+            {requestPayout.isPending ? 'Requesting...' : 'Request payout'}
+          </button>
         </div>
 
         {/* Content Tab 1: Order Transactions Table */}
