@@ -19,6 +19,13 @@ export async function createRazorpayOrder(orderId: string, userId: string) {
   if (!result.rowCount) throw new AppError(404, 'ORDER_NOT_FOUND', 'Order not found');
 
   const order = result.rows[0] as { id: string; total: number };
+
+  // Razorpay minimum is ₹1 (100 paise)
+  const amountPaise = Math.round(Number(order.total) * 100);
+  if (amountPaise < 100) {
+    throw new AppError(400, 'INVALID_AMOUNT', 'Order total must be at least ₹1 for online payment');
+  }
+
   const razorpay = getRazorpay();
 
   if (!razorpay) {
@@ -26,10 +33,14 @@ export async function createRazorpayOrder(orderId: string, userId: string) {
   }
 
   const rzpOrder = await razorpay.orders.create({
-    amount: Math.round(Number(order.total) * 100),
+    amount: amountPaise,
     currency: 'INR',
     receipt: order.id,
   });
+
+  if (!rzpOrder?.id) {
+    throw new AppError(502, 'RAZORPAY_ERROR', 'Could not create Razorpay order');
+  }
 
   await db.query('UPDATE orders SET razorpay_order_id = $1 WHERE id = $2', [rzpOrder.id, orderId]);
 

@@ -147,6 +147,14 @@ export default function CheckoutView() {
           setIsPaying(false);
           return;
         }
+
+        // Guard: Razorpay minimum is ₹1
+        if (total < 1) {
+          setErrorMsg('Order total must be at least ₹1 to pay online. Please check your cart.');
+          setIsPaying(false);
+          return;
+        }
+
         const orderData: RazorpayOrder = await createRazorpayOrder(order.id);
         const options: RazorpayOptions = {
           key: orderData.key,
