@@ -35,9 +35,9 @@ export default function SellerBenefitsSidebar({
 
   const commissions = [
     { category: 'Grocery & Staples', rate: '5%' },
-    { category: 'Pharmacy', rate: '6%' },
     { category: 'Electronics', rate: '8%' },
     { category: 'Fashion & Footwear', rate: '12%' },
+    { category: 'Home & Kitchen', rate: '10%' },
   ];
 
   return (

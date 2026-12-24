@@ -11,7 +11,6 @@ import Grocery from '../Icons/icons/Grocery.png';
 import Home from '../Icons/icons/Home.png';
 import Kitchen from '../Icons/icons/kitchen.png';
 import More from '../Icons/icons/more.png';
-import Pharmacy from '../Icons/icons/pharmacy.png';
 
 export const CATEGORY_ICON_ITEMS: CategoryIconItem[] = [
   {
@@ -37,12 +36,6 @@ export const CATEGORY_ICON_ITEMS: CategoryIconItem[] = [
     name: 'Home',
     image: Home,
     bgColor: 'bg-[#fef3c7]',
-  },
-  {
-    id: 'pharmacy',
-    name: 'Pharmacy',
-    image: Pharmacy,
-    bgColor: 'bg-[#ffe4e6]',
   },
   {
     id: 'footwear',

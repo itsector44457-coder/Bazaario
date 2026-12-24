@@ -9,7 +9,6 @@ function mapCategoryToSlug(cat: string): string {
   if (lower.includes('grocer') || lower.includes('staple')) return 'grocery';
   if (lower.includes('fashion') || lower.includes('apparel') || lower.includes('shoe') || lower.includes('footwear')) return 'fashion';
   if (lower.includes('home') || lower.includes('kitchen')) return 'home';
-  if (lower.includes('health') || lower.includes('pharm')) return 'health';
   if (lower.includes('food') || lower.includes('baker')) return 'food';
   if (lower.includes('sport')) return 'sports';
   if (lower.includes('book')) return 'books';

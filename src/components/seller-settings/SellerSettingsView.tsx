@@ -295,9 +295,10 @@ export default function SellerSettingsView({ className = '' }: SellerSettingsVie
                   >
                     <option value="Electronics & Mobiles">Electronics & Mobiles</option>
                     <option value="Grocery & Staples">Grocery & Staples</option>
-                    <option value="Pharmacy & Health">Pharmacy & Health</option>
                     <option value="Fashion & Footwear">Fashion & Footwear</option>
                     <option value="Home & Kitchen">Home & Kitchen</option>
+                    <option value="Footwear & Accessories">Footwear & Accessories</option>
+                    <option value="Bakery & Sweets">Bakery & Sweets</option>
                   </select>
                 </div>
               </div>

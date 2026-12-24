@@ -22,7 +22,6 @@ const CATEGORY_MAP: Record<string, string> = {
   'Grocery & Staples': 'grocery',
   'Fashion & Apparel': 'fashion',
   'Home & Kitchen': 'home',
-  'Pharmacy & Wellness': 'health',
   'Footwear & Accessories': 'fashion',
   'Bakery & Sweets': 'food',
 };

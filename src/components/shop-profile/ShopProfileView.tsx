@@ -21,7 +21,6 @@ const MOBILE_CATEGORIES = [
   { id: 'fashion', label: 'Fashion', icon: ShoppingBag },
   { id: 'grocery', label: 'Grocery', icon: Store },
   { id: 'home', label: 'Home', icon: SlidersHorizontal },
-  { id: 'health', label: 'Health', icon: SlidersHorizontal },
   { id: 'sports', label: 'Sports', icon: Store },
 ];
 

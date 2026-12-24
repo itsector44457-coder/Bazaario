@@ -77,17 +77,6 @@ export const DEFAULT_CATEGORIES: CategoryItem[] = [
     ],
   },
   {
-    id: 'pharmacy-beauty',
-    name: 'Pharmacy & Beauty',
-    icon: HeartPulse,
-    subcategories: [
-      'Ayurvedic & Wellness',
-      'Skin Care & Sunscreen',
-      'Hair Care',
-      'First Aid & Essentials',
-    ],
-  },
-  {
     id: 'footwear',
     name: 'Footwear',
     icon: Footprints,

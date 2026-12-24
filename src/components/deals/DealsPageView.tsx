@@ -49,7 +49,7 @@ interface Deal {
   stockLeft?: number;
 }
 
-const CATEGORIES = ['All', 'Grocery', 'Electronics', 'Fashion', 'Home', 'Health'];
+const CATEGORIES = ['All', 'Grocery', 'Electronics', 'Fashion', 'Home'];
 
 const SORT_OPTIONS = [
   { value: 'discount', label: 'Highest Discount' },
