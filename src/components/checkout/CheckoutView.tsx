@@ -53,7 +53,7 @@ export default function CheckoutView() {
 
   const [selectedAddressId, setSelectedAddressId] = useState('home');
   const [deliveryInstructions, setDeliveryInstructions] = useState('');
-  const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>('online');
+  const [selectedMethod] = useState<PaymentMethod>('online');
   const [couponState, setCouponState] = useState<{ code: string; discount: number }>({
     code: '',
     discount: 0,
@@ -135,13 +135,12 @@ export default function CheckoutView() {
       };
 
       const order = await placeOrderMutation.mutateAsync({
-        payment_method: selectedMethod === 'cod' ? 'cod' : 'razorpay',
+        payment_method: 'razorpay',
         address_snapshot: addressSnapshot,
         coupon_code: couponState.code || undefined,
       });
 
-      if (selectedMethod === 'online') {
-        const loaded = await loadRazorpayScript();
+      const loaded = await loadRazorpayScript();
         if (!loaded) {
           setErrorMsg('Could not load Razorpay. Check your internet connection.');
           setIsPaying(false);
@@ -192,11 +191,6 @@ export default function CheckoutView() {
         };
         const rzp = new window.Razorpay(options);
         rzp.open();
-        return;
-      }
-
-      sessionStorage.removeItem('bazaario_coupon');
-      router.push(`/order-success?id=${encodeURIComponent(order.id)}`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to place order.');
       setIsPaying(false);
@@ -236,7 +230,7 @@ export default function CheckoutView() {
             deliveryInstructions={deliveryInstructions}
             onInstructionsChange={setDeliveryInstructions}
           />
-          <PaymentMethodSection selectedMethod={selectedMethod} onSelectMethod={setSelectedMethod} />
+          <PaymentMethodSection selectedMethod={selectedMethod} onSelectMethod={() => {}} />
         </div>
 
         <div className="lg:col-span-4">
