@@ -15,6 +15,18 @@ export async function getShopDetail(req: Request, res: Response, next: NextFunct
   try { success(res, await adminService.getShopDetail(req.params.id)); } catch (err) { next(err); }
 }
 
+export async function createShop(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    success(res, await adminService.createShopByAdmin(req.user!.id, req.body), undefined, 201);
+  } catch (err) { next(err); }
+}
+
+export async function createShopProduct(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    success(res, await adminService.createProductForShopByAdmin(req.params.id, req.body), undefined, 201);
+  } catch (err) { next(err); }
+}
+
 export async function updateShopDocumentStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const doc = await adminService.updateShopDocumentStatus(

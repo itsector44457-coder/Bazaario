@@ -15,6 +15,7 @@ import {
   IndianRupee,
   MapPin,
   Package,
+  Plus,
   RotateCcw,
   ShieldAlert,
   ShoppingBag,
@@ -39,6 +40,7 @@ import AdminDocumentLightbox, {
   formatDocLabel,
   shopStatusClasses,
 } from './AdminDocumentLightbox';
+import AdminShopProductForm from './AdminShopProductForm';
 
 type TabKey = 'overview' | 'documents' | 'products' | 'orders' | 'payouts';
 
@@ -57,6 +59,7 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [commissionDraft, setCommissionDraft] = useState<string>('');
   const [commissionError, setCommissionError] = useState<string | null>(null);
+  const [showAddProduct, setShowAddProduct] = useState(false);
 
   const detailQuery = useAdminShopDetail(shopId);
   const shopAction = useAdminShopAction();
@@ -678,6 +681,32 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
 
       {activeTab === 'products' && (
         <section className="overflow-hidden rounded-2xl border border-gray-200/80 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
+            <div>
+              <h2 className="text-sm font-black text-slate-900">Products</h2>
+              <p className="text-[11px] text-slate-500">
+                {detail.products.length} product{detail.products.length === 1 ? '' : 's'} in this shop
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddProduct((current) => !current)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {showAddProduct ? 'Close form' : 'Add product'}
+            </button>
+          </div>
+
+          {showAddProduct && (
+            <div className="border-b border-gray-100 bg-slate-50/60 px-4 py-4 sm:px-5">
+              <AdminShopProductForm
+                shopId={shopId}
+                onCancel={() => setShowAddProduct(false)}
+              />
+            </div>
+          )}
+
           {detail.products.length ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-xs">
