@@ -25,23 +25,77 @@ export async function getActivePlan() {
 
 export async function createSubscriptionOrder(sellerId: string, shopId?: string) {
   const plan = await getActivePlan();
-  const amount = Math.round(Number(plan.price) * 100); // paise
+  const planPrice = Number(plan.price);
+  if (!Number.isFinite(planPrice) || planPrice <= 0) {
+    throw new AppError(400, 'INVALID_PLAN_PRICE', 'Subscription plan price must be greater than 0');
+  }
+  const amount = Math.round(planPrice * 100); // paise
 
-  // Idempotency — reuse pending order if seller hits Pay again
-  const existing = await db.query(
-    `SELECT id, razorpay_order_id FROM seller_subscriptions
+  // Idempotency — reuse a pending order only when it was created for the exact
+  // same plan, amount, and shop. Razorpay fixes the payable amount to the
+  // order_id, so reusing an older order after a price change (for example,
+  // ₹500 → ₹250) makes the checkout popup show the old amount.
+  const existingResult = await db.query(
+    `SELECT id, razorpay_order_id, plan_id, shop_id, amount FROM seller_subscriptions
      WHERE seller_id = $1 AND status = 'pending'
      ORDER BY created_at DESC LIMIT 1`,
     [sellerId]
   );
+  const existing = existingResult.rows[0] as
+    | {
+        id: string;
+        razorpay_order_id: string | null;
+        plan_id: string | null;
+        shop_id: string | null;
+        amount: string | number | null;
+      }
+    | undefined;
+
+  const existingAmount =
+    existing?.amount === null || existing?.amount === undefined
+      ? null
+      : Math.round(Number(existing.amount) * 100);
+  const matchesCurrentPlan =
+    Boolean(existing?.razorpay_order_id) &&
+    existing?.plan_id === String(plan.id) &&
+    existingAmount === amount &&
+    (!shopId || !existing?.shop_id || existing.shop_id === shopId);
+
+  let canReuseExistingOrder = matchesCurrentPlan;
+  if (canReuseExistingOrder && existing?.razorpay_order_id) {
+    try {
+      const razorpayOrder = (await getRazorpay().orders.fetch(existing.razorpay_order_id)) as {
+        amount?: number | string;
+        currency?: string;
+        status?: string;
+      };
+      canReuseExistingOrder =
+        Math.round(Number(razorpayOrder.amount)) === amount &&
+        razorpayOrder.currency === 'INR' &&
+        razorpayOrder.status !== 'paid';
+    } catch {
+      // If Razorpay cannot confirm the old order, create a fresh order below
+      // instead of risking a popup with a stale amount.
+      canReuseExistingOrder = false;
+    }
+  }
 
   let rzpOrderId: string;
   let subscriptionId: string;
 
-  if (existing.rowCount && existing.rows[0].razorpay_order_id) {
-    rzpOrderId = existing.rows[0].razorpay_order_id as string;
-    subscriptionId = existing.rows[0].id as string;
+  if (canReuseExistingOrder && existing?.razorpay_order_id) {
+    rzpOrderId = existing.razorpay_order_id;
+    subscriptionId = existing.id;
   } else {
+    if (existing?.id) {
+      // Supersede the stale pending subscription so it is never reused again.
+      await db.query(
+        `UPDATE seller_subscriptions
+         SET status = 'failed', updated_at = NOW()
+         WHERE id = $1 AND status = 'pending'`,
+        [existing.id]
+      );
+    }
     const rzp = getRazorpay();
     const rzpOrder = await rzp.orders.create({
       amount,
