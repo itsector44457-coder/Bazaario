@@ -465,6 +465,169 @@ export async function suspendShop(shopId: string) {
   fireAndForget(notifyShopStatus(shopId, 'suspended'), 'suspendShop.notify');
 }
 
+// ─── Admin direct creation (bypasses the KYC / approval queue) ────────────────
+
+async function resolveAdminCategoryId(data: Record<string, unknown>): Promise<string | null> {
+  const explicit = String(data.category_id ?? '').trim();
+  if (explicit) {
+    const byId = await db.query(
+      'SELECT id FROM categories WHERE id = $1 AND is_active = true',
+      [explicit]
+    );
+    if (byId.rowCount) return (byId.rows[0] as { id: string }).id;
+  }
+
+  const label = String(data.category ?? '').trim();
+  if (label) {
+    const byLabel = await db.query(
+      `SELECT id FROM categories
+       WHERE (LOWER(slug) = LOWER($1) OR LOWER(name) = LOWER($1)) AND is_active = true
+       LIMIT 1`,
+      [label]
+    );
+    if (byLabel.rowCount) return (byLabel.rows[0] as { id: string }).id;
+  }
+
+  return null;
+}
+
+async function resolveAdminOwnerId(adminId: string, data: Record<string, unknown>): Promise<string> {
+  const explicitOwner = String(data.owner_id ?? '').trim();
+  if (explicitOwner) {
+    const found = await db.query('SELECT id FROM users WHERE id = $1', [explicitOwner]);
+    if (found.rowCount) return (found.rows[0] as { id: string }).id;
+  }
+
+  const email = String(data.owner_email ?? '').trim().toLowerCase();
+  if (email) {
+    const existing = await db.query('SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1', [email]);
+    if (existing.rowCount) return (existing.rows[0] as { id: string }).id;
+
+    // No account yet — create a seller login for the shop owner (forced password reset).
+    const ownerName = String(data.owner_name ?? '').trim() || email.split('@')[0];
+    const rawTemp = crypto.randomBytes(8).toString('base64url').slice(0, 10);
+    const tempHash = await bcrypt.hash(rawTemp, 12);
+    const created = await db.query(
+      `INSERT INTO users (name, email, role, password_hash, must_change_password)
+       VALUES ($1, $2, 'seller', $3, true)
+       RETURNING id`,
+      [ownerName, email, tempHash]
+    );
+    return (created.rows[0] as { id: string }).id;
+  }
+
+  // Nothing supplied — the shop belongs to the admin account that created it.
+  return adminId;
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Super-admin creates a shop directly. Every field except a display name is
+ * optional; the shop goes live immediately with status 'approved' and no KYC
+ * documents are required.
+ */
+export async function createShopByAdmin(adminId: string, data: Record<string, unknown>) {
+  const ownerId = await resolveAdminOwnerId(adminId, data);
+  const categoryId = await resolveAdminCategoryId(data);
+
+  const result = await db.query(
+    `INSERT INTO shops (owner_id, name, category_id, phone, address, city, pincode,
+       lat, lng, open_time, close_time, has_delivery, has_pickup, photo_url,
+       gstin, pan_number, aadhaar_number, bank_account, ifsc_code, description, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,'approved')
+     RETURNING *`,
+    [
+      ownerId,
+      String(data.name ?? '').trim() || 'New Shop',
+      categoryId,
+      String(data.phone ?? '').trim() || null,
+      String(data.address ?? '').trim() || null,
+      String(data.city ?? '').trim() || null,
+      String(data.pincode ?? '').trim() || null,
+      toFiniteNumber(data.lat),
+      toFiniteNumber(data.lng),
+      String(data.open_time ?? '').trim() || '09:30',
+      String(data.close_time ?? '').trim() || '21:30',
+      data.has_delivery === undefined ? true : Boolean(data.has_delivery),
+      data.has_pickup === undefined ? true : Boolean(data.has_pickup),
+      String(data.photo_url ?? '').trim() || null,
+      String(data.gstin ?? '').trim() || null,
+      String(data.pan_number ?? '').trim() || null,
+      String(data.aadhaar_number ?? '').trim() || null,
+      String(data.bank_account ?? '').trim() || null,
+      String(data.ifsc_code ?? '').trim() || null,
+      String(data.description ?? '').trim() || null,
+    ]
+  );
+
+  await cacheDel('admin:dashboard:stats');
+  return result.rows[0];
+}
+
+/**
+ * Super-admin adds a product straight to an existing shop. No seller ownership
+ * check and no approval step — the product is live immediately.
+ */
+export async function createProductForShopByAdmin(shopId: string, data: Record<string, unknown>) {
+  const shopRes = await db.query('SELECT id FROM shops WHERE id = $1', [shopId]);
+  if (!shopRes.rowCount) throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
+
+  const categoryId = await resolveAdminCategoryId(data);
+  const stockCount = Math.max(0, Math.trunc(Number(data.stock_count ?? 0) || 0));
+  const price = Math.max(0, Number(data.price ?? 0) || 0);
+  const statusInput =
+    (data.status as string | undefined) ??
+    (stockCount === 0 ? 'out_of_stock' : stockCount <= 3 ? 'low_stock' : 'active');
+  const isActive =
+    statusInput === 'draft' ? false : data.is_active === undefined ? true : Boolean(data.is_active);
+
+  const result = await db.query(
+    `INSERT INTO products (
+       shop_id, name, description, price, original_price, category_id,
+       stock_count, in_stock, images, features, tag, sku, brand, status,
+       variants, specs, fulfillment, is_featured, delivery_eta, is_active
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18,$19,$20)
+     RETURNING *`,
+    [
+      shopId,
+      String(data.name ?? '').trim() || 'New Product',
+      String(data.description ?? '').trim() || null,
+      price,
+      toFiniteNumber(data.original_price),
+      categoryId,
+      stockCount,
+      stockCount > 0,
+      Array.isArray(data.images) ? data.images : [],
+      Array.isArray(data.features) ? data.features : [],
+      data.tag ?? null,
+      data.sku ?? `BZ-${Date.now().toString().slice(-6)}`,
+      data.brand ?? null,
+      statusInput,
+      JSON.stringify(data.variants ?? []),
+      JSON.stringify(data.specs ?? {}),
+      JSON.stringify(
+        data.fulfillment ?? { homeDelivery: true, storePickup: true, cod: true, returns: true }
+      ),
+      Boolean(data.is_featured ?? false),
+      data.delivery_eta ?? '30-45 mins',
+      isActive,
+    ]
+  );
+
+  await Promise.all([
+    cacheDel('products:trending:all'),
+    cacheDel('products:deals:all:20'),
+    cacheDel('products:deals:all:10'),
+  ]);
+  return result.rows[0];
+}
+
 export async function getAllUsers(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
   const { role, status, q } = query;

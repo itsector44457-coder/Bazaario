@@ -38,6 +38,31 @@ export function useAdminShopDetail(shopId?: string) {
   });
 }
 
+export function useCreateAdminShop() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.createAdminShop,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+      qc.invalidateQueries({ queryKey: ['shops'] });
+    },
+  });
+}
+
+export function useCreateAdminShopProduct() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shopId, data }: { shopId: string; data: Record<string, unknown> }) =>
+      adminApi.createAdminShopProduct(shopId, data),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+}
+
 export function useUpdateAdminShopDocumentStatus() {
   const qc = useQueryClient();
   return useMutation({

@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Eye, FileCheck2, Search, Store } from 'lucide-react';
+import { Eye, FileCheck2, Plus, Search, Store } from 'lucide-react';
 import { useAdminShopAction, useAdminShops, useUpdateAdminCommission } from '@/lib/hooks/useAdmin';
 import type { Shop } from '@/lib/api/types';
 import { shopStatusClasses } from './AdminDocumentLightbox';
+import AdminAddShopModal from './AdminAddShopModal';
 
 const STATUSES = [
   { value: 'all', label: 'All statuses' },
@@ -115,6 +116,7 @@ export default function AdminShopsView({ className = '' }: { className?: string 
   const [page, setPage] = useState(1);
   const [commissionDrafts, setCommissionDrafts] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [isAddShopOpen, setIsAddShopOpen] = useState(false);
   const query = useAdminShops({ q: search.trim() || undefined, status, page, limit: 20 });
   const shopAction = useAdminShopAction();
   const commissionMutation = useUpdateAdminCommission();
@@ -144,13 +146,23 @@ export default function AdminShopsView({ className = '' }: { className?: string 
 
   return (
     <div className={`space-y-6 ${className}`}>
-      <header>
-        <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-          Shops directory
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Inspect full shop dossiers, KYC compliance, uploaded documents, products, orders, and payouts.
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
+            Shops directory
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Inspect full shop dossiers, KYC compliance, uploaded documents, products, orders, and payouts.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsAddShopOpen(true)}
+          className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 sm:inline-flex"
+        >
+          <Plus className="h-4 w-4" />
+          Add shop
+        </button>
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
@@ -195,14 +207,24 @@ export default function AdminShopsView({ className = '' }: { className?: string 
             ))}
           </select>
         </div>
-        <button
-          type="button"
-          disabled={!shops.length}
-          onClick={() => exportShops(shops)}
-          className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50"
-        >
-          Export page CSV
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsAddShopOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 sm:hidden"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add shop
+          </button>
+          <button
+            type="button"
+            disabled={!shops.length}
+            onClick={() => exportShops(shops)}
+            className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50"
+          >
+            Export page CSV
+          </button>
+        </div>
       </div>
 
       {(actionError || shopAction.isError || commissionMutation.isError) && (
@@ -413,6 +435,16 @@ export default function AdminShopsView({ className = '' }: { className?: string 
           </button>
         </div>
       )}
+
+      <AdminAddShopModal
+        open={isAddShopOpen}
+        onClose={() => setIsAddShopOpen(false)}
+        onCreated={() => {
+          setPage(1);
+          setStatus('all');
+          setSearch('');
+        }}
+      />
     </div>
   );
 }

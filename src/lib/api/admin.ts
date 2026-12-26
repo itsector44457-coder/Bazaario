@@ -33,6 +33,56 @@ export async function getAdminShopDetail(shopId: string): Promise<AdminShopDetai
   return apiFetch<AdminShopDetail>(`/admin/shops/${shopId}`);
 }
 
+export interface AdminShopInput {
+  name?: string;
+  category_id?: string;
+  category?: string;
+  owner_id?: string;
+  owner_email?: string;
+  owner_name?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  pincode?: string;
+  lat?: number;
+  lng?: number;
+  photo_url?: string;
+  description?: string;
+  gstin?: string;
+  pan_number?: string;
+  aadhaar_number?: string;
+  bank_account?: string;
+  ifsc_code?: string;
+  open_time?: string;
+  close_time?: string;
+  has_delivery?: boolean;
+  has_pickup?: boolean;
+}
+
+/**
+ * Super-admin creates a shop directly — no verification queue, every field
+ * optional. The shop is approved (live) as soon as it is created.
+ */
+export async function createAdminShop(data: AdminShopInput): Promise<Shop> {
+  return apiFetch<Shop>('/admin/shops', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Super-admin adds a product straight to a shop — no approval step.
+ */
+export async function createAdminShopProduct(
+  shopId: string,
+  data: Record<string, unknown>
+): Promise<Product> {
+  return apiFetch<Product>(`/admin/shops/${encodeURIComponent(shopId)}/products`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
 export async function updateAdminShopDocumentStatus(
   shopId: string,
   docId: string,
