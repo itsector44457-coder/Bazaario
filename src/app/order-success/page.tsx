@@ -5,8 +5,9 @@ import OrderSuccessView from '@/components/order-success/OrderSuccessView';
 import ShopFooter from '@/components/shop-profile/ShopFooter';
 
 export const metadata: Metadata = {
-  title: 'Order Placed Successfully | Bazaario',
+  title: 'Order Placed Successfully',
   description: 'Your hyperlocal marketplace order has been placed successfully.',
+  robots: { index: false, follow: false },
 };
 
 export default function OrderSuccessPage() {

@@ -210,7 +210,7 @@ function DealCard({ deal, onAddToCart, wishlisted, onToggleWishlist }: DealCardP
 
         {/* Name */}
         <Link
-          href={`/product?id=${deal.id}`}
+          href={`/product/${deal.id}`}
           className="text-sm font-bold text-gray-900 line-clamp-2 hover:text-[#059669] transition-colors leading-snug"
         >
           {deal.name}
@@ -484,7 +484,7 @@ export default function DealsPageView({ onAddToCart }: DealsPageViewProps) {
           {flashDeals.map((deal) => (
             <Link
               key={deal.id}
-              href={`/product?id=${encodeURIComponent(deal.id)}`}
+              href={`/product/${encodeURIComponent(deal.id)}`}
               className="flex items-center gap-4 bg-white rounded-2xl border border-rose-100 p-4 hover:border-rose-300 hover:shadow-sm transition group cursor-pointer"
             >
               <div className="relative w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-gray-100">

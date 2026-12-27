@@ -63,7 +63,7 @@ export default function MyPage() {
             Live Preview (Interactive)
           </div>
           <PopularShops
-            onSelectShop={(shop) => router.push(`/shop?id=${encodeURIComponent(shop.id)}`)}
+            onSelectShop={(shop) => router.push(`/shop/${encodeURIComponent(shop.id)}`)}
           />
         </div>
 

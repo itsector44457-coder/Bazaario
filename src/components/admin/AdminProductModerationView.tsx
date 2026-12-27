@@ -182,7 +182,7 @@ export default function AdminProductModerationView() {
                                   {product.name}
                                 </p>
                                 <Link
-                                  href={`/product?id=${encodeURIComponent(product.id)}`}
+                                  href={`/product/${encodeURIComponent(product.id)}`}
                                   target="_blank"
                                   className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 hover:text-emerald-700 transition"
                                 >

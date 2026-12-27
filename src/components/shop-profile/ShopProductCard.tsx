@@ -46,7 +46,7 @@ export default function ShopProductCard({
     if (onClick) {
       onClick(product);
     } else {
-      router.push(`/product?id=${encodeURIComponent(product.id)}`);
+      router.push(`/product/${encodeURIComponent(product.id)}`);
     }
   };
 

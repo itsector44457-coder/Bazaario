@@ -132,7 +132,7 @@ export default function DealsOfDay({
             className="group bg-white text-slate-900 rounded-2xl p-3.5 flex gap-3.5 items-center shadow-sm hover:shadow-xl transition"
           >
             <Link
-              href={`/product?id=${encodeURIComponent(deal.id)}`}
+              href={`/product/${encodeURIComponent(deal.id)}`}
               className="relative w-24 h-24 rounded-xl overflow-hidden bg-slate-100 shrink-0"
             >
               {deal.image ? (
@@ -161,7 +161,7 @@ export default function DealsOfDay({
               </div>
 
               <Link
-                href={`/product?id=${encodeURIComponent(deal.id)}`}
+                href={`/product/${encodeURIComponent(deal.id)}`}
                 className="block text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:text-[#059669] leading-snug"
               >
                 {deal.name}

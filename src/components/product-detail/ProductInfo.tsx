@@ -87,7 +87,7 @@ export default function ProductInfo({
     <div className={`w-full space-y-5 select-none text-gray-900 ${className}`}>
       {/* 1. Seller Link */}
       <Link
-        href={shopId ? `/shop?id=${encodeURIComponent(shopId)}` : '/shop'}
+        href={shopId ? `/shop/${encodeURIComponent(shopId)}` : '/shop'}
         className="inline-flex items-center gap-1.5 text-xs text-[#059669] font-bold hover:underline cursor-pointer"
       >
         <Store className="w-4 h-4 text-[#059669]" />

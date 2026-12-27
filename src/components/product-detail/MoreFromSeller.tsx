@@ -50,7 +50,7 @@ export default function MoreFromSeller({
           </button>
         ) : (
           <Link
-            href={shopId ? `/shop?id=${encodeURIComponent(shopId)}` : '/shop'}
+            href={shopId ? `/shop/${encodeURIComponent(shopId)}` : '/shop'}
             className="flex items-center gap-1 text-xs sm:text-sm font-bold text-[#059669] hover:underline cursor-pointer"
           >
             <span>Visit store</span>

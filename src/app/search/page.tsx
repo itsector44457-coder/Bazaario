@@ -61,7 +61,7 @@ function SearchPageContent() {
           searchQuery={queryParam}
           initialCategory={categoryParam}
           onAddToCart={handleAddToCart}
-          onVisitShop={(shopId) => router.push(`/shop?id=${encodeURIComponent(shopId)}`)}
+          onVisitShop={(shopId) => router.push(`/shop/${encodeURIComponent(shopId)}`)}
         />
       </main>
 
