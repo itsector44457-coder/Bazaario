@@ -5,8 +5,9 @@ import MessagesView from '@/components/messages/MessagesView';
 import ShopFooter from '@/components/shop-profile/ShopFooter';
 
 export const metadata: Metadata = {
-  title: 'Messages | Bazaario',
+  title: 'Messages',
   description: 'Chat directly with local shops and track your order updates in real-time.',
+  robots: { index: false, follow: false },
 };
 
 export default function MessagesPage() {

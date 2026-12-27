@@ -31,7 +31,7 @@ export default function ShopCard({ shop, onClick, className = '' }: ShopCardProp
     if (onClick) {
       onClick(shop);
     } else {
-      router.push(`/shop?id=${shop.id}`);
+      router.push(`/shop/${shop.id}`);
     }
   };
 

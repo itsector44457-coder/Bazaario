@@ -283,7 +283,7 @@ export default function LocalMarketplaceView({ onAddToCart }: LocalMarketplaceVi
               <ShopCard
                 key={shop.id}
                 shop={shop}
-                onClick={(s) => router.push(`/shop?id=${encodeURIComponent(s.id)}`)}
+                onClick={(s) => router.push(`/shop/${encodeURIComponent(s.id)}`)}
               />
             ))}
           </div>

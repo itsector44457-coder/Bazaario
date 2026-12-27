@@ -1,9 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import MobileBottomNavClient from "@/components/navbar/MobileBottomNavClient";
 import QueryProvider from "@/providers/QueryProvider";
 import AuthProvider from "@/providers/AuthProvider";
+import {
+  SITE_DESCRIPTION,
+  SITE_KEYWORDS,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_TWITTER_HANDLE,
+  SITE_URL,
+} from "@/lib/seo/site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -15,30 +23,33 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const BASE_URL = "https://bazaario.online";
+const googleSiteVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION;
+const yandexSiteVerification = process.env.NEXT_PUBLIC_YANDEX_SITE_VERIFICATION;
+const bingSiteVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION;
+
+export const viewport: Viewport = {
+  themeColor: "#059669",
+  width: "device-width",
+  initialScale: 1,
+};
 
 export const metadata: Metadata = {
-  metadataBase: new URL(BASE_URL),
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
   title: {
-    default: "Bazaario – Hyperlocal Marketplace | Shop from Local Stores",
-    template: "%s | Bazaario",
+    default: SITE_TITLE,
+    template: `%s | ${SITE_NAME}`,
   },
-  description:
-    "Bazaario is Mumbai's hyperlocal marketplace. Shop groceries, electronics, fashion & more from local stores near you. Fast delivery, real-time tracking, best deals.",
-  keywords: [
-    "hyperlocal marketplace",
-    "local shopping Mumbai",
-    "nearby stores",
-    "online grocery Mumbai",
-    "local delivery",
-    "bazaario",
-    "deals of the day",
-    "shop local",
-    "fast delivery Mumbai",
-  ],
-  authors: [{ name: "Bazaario", url: BASE_URL }],
-  creator: "Bazaario",
-  publisher: "Bazaario",
+  description: SITE_DESCRIPTION,
+  keywords: SITE_KEYWORDS,
+  authors: [{ name: SITE_NAME, url: SITE_URL }],
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
+  classification: "Shopping",
+  category: "shopping",
+  alternates: {
+    canonical: SITE_URL,
+  },
   robots: {
     index: true,
     follow: true,
@@ -53,39 +64,31 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
-    url: BASE_URL,
-    siteName: "Bazaario",
-    title: "Bazaario – Hyperlocal Marketplace | Shop from Local Stores",
-    description:
-      "Shop groceries, electronics, fashion & more from local stores near you. Fast delivery, real-time tracking, best deals — only on Bazaario.",
-    images: [
-      {
-        url: "/og-image.png",
-        width: 1200,
-        height: 630,
-        alt: "Bazaario – Hyperlocal Marketplace",
-      },
-    ],
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    site: "@bazaario",
-    creator: "@bazaario",
-    title: "Bazaario – Hyperlocal Marketplace",
-    description:
-      "Shop groceries, electronics, fashion & more from local stores near you. Fast delivery, real-time tracking.",
-    images: ["/og-image.png"],
+    site: SITE_TWITTER_HANDLE,
+    creator: SITE_TWITTER_HANDLE,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
-  alternates: {
-    canonical: BASE_URL,
+  verification: {
+    ...(googleSiteVerification ? { google: googleSiteVerification } : {}),
+    ...(yandexSiteVerification ? { yandex: yandexSiteVerification } : {}),
+    ...(bingSiteVerification
+      ? { other: { "msvalidate.01": bingSiteVerification } }
+      : {}),
   },
-  category: "shopping",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="en-IN"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col pb-16 md:pb-0">

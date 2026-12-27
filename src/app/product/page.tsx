@@ -94,7 +94,7 @@ function ProductDetailContent() {
           productId={productId}
           onAddToCart={handleAddToCart}
           onBuyNow={handleBuyNow}
-          onSelectMoreProduct={(prod) => router.push(`/product?id=${encodeURIComponent(prod.id)}`)}
+          onSelectMoreProduct={(prod) => router.push(`/product/${encodeURIComponent(prod.id)}`)}
         />
       </main>
 

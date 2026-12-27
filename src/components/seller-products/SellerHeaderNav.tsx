@@ -108,7 +108,7 @@ export default function SellerHeaderNav({
                 Shop settings
               </Link>
               <Link
-                href={shop?.id ? `/shop?id=${encodeURIComponent(shop.id)}` : '/shop'}
+                href={shop?.id ? `/shop/${encodeURIComponent(shop.id)}` : '/shop'}
                 target="_blank"
                 onClick={() => setMenuOpen(false)}
                 className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"

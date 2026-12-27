@@ -105,7 +105,7 @@ function ProductCard({
           )}
         </div>
         <Link
-          href={`/product?id=${encodeURIComponent(product.id)}`}
+          href={`/product/${encodeURIComponent(product.id)}`}
           className="block truncate text-sm font-bold text-slate-900 hover:text-emerald-700"
         >
           {product.name}

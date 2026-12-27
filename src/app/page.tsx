@@ -18,41 +18,13 @@ import OrdersModal from '@/components/modals/OrdersModal';
 import SellerModal from '@/components/modals/SellerModal';
 import StartupPopup from '@/components/modals/StartupPopup';
 import JsonLd from '@/components/seo/JsonLd';
+import { organizationSchema, websiteSchema } from '@/lib/seo/schema';
 import { useRouter } from 'next/navigation';
 import { useMarketplaceCart } from '@/lib/hooks/useCart';
 import { useLocationStore } from '@/lib/store/locationStore';
 
-const ORGANIZATION_SCHEMA = {
-  '@context': 'https://schema.org',
-  '@type': 'Organization',
-  name: 'Bazaario',
-  url: 'https://bazaario.online',
-  logo: 'https://bazaario.online/Images/logo-cropped.png',
-  description:
-    "Mumbai's hyperlocal marketplace — shop from local stores near you with fast delivery and real-time tracking.",
-  sameAs: ['https://twitter.com/bazaario'],
-  contactPoint: {
-    '@type': 'ContactPoint',
-    contactType: 'customer support',
-    email: 'connect@bazaario.online',
-    availableLanguage: ['English', 'Hindi'],
-  },
-};
-
-const WEBSITE_SCHEMA = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  name: 'Bazaario',
-  url: 'https://bazaario.online',
-  potentialAction: {
-    '@type': 'SearchAction',
-    target: {
-      '@type': 'EntryPoint',
-      urlTemplate: 'https://bazaario.online/search?q={search_term_string}',
-    },
-    'query-input': 'required name=search_term_string',
-  },
-};
+const ORGANIZATION_SCHEMA = organizationSchema();
+const WEBSITE_SCHEMA = websiteSchema();
 
 export default function HomePage() {
   const router = useRouter();
@@ -220,7 +192,7 @@ export default function HomePage() {
 
           <div className="col-span-full lg:col-span-9 2xl:col-span-10 space-y-6 sm:space-y-8">
             <PopularShops
-              onSelectShop={(shop) => router.push(`/shop?id=${encodeURIComponent(shop.id)}`)}
+              onSelectShop={(shop) => router.push(`/shop/${encodeURIComponent(shop.id)}`)}
               onViewAllShops={() => router.push('/search?q=shops')}
             />
 

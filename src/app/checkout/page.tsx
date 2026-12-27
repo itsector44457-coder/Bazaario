@@ -5,8 +5,9 @@ import CheckoutView from '@/components/checkout/CheckoutView';
 import ShopFooter from '@/components/shop-profile/ShopFooter';
 
 export const metadata: Metadata = {
-  title: 'Checkout | Bazaario',
+  title: 'Checkout',
   description: 'Complete your hyperlocal purchase on Bazaario',
+  robots: { index: false, follow: false },
 };
 
 export default function CheckoutPage() {

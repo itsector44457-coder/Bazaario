@@ -84,7 +84,7 @@ export default function WishlistSectionView({ className = '' }: { className?: st
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {items.map((item: Product) => (
             <article key={item.id} className="bg-white rounded-3xl border border-gray-100 overflow-hidden shadow-2xs flex">
-              <Link href={`/product?id=${encodeURIComponent(item.id)}`} className="relative w-24 shrink-0 bg-[#edf5f0] flex items-center justify-center">
+              <Link href={`/product/${encodeURIComponent(item.id)}`} className="relative w-24 shrink-0 bg-[#edf5f0] flex items-center justify-center">
                 {item.images?.[0] ? (
                   <Image
                     src={item.images[0]}
@@ -99,7 +99,7 @@ export default function WishlistSectionView({ className = '' }: { className?: st
                 )}
               </Link>
               <div className="flex-1 min-w-0 p-3.5 flex flex-col">
-                <Link href={`/product?id=${encodeURIComponent(item.id)}`} className="text-xs font-extrabold text-gray-950 line-clamp-2 hover:text-emerald-700">
+                <Link href={`/product/${encodeURIComponent(item.id)}`} className="text-xs font-extrabold text-gray-950 line-clamp-2 hover:text-emerald-700">
                   {item.name}
                 </Link>
                 <p className="text-[11px] text-gray-400 mt-0.5 truncate">

@@ -218,7 +218,7 @@ export default function SellerSidebar({
       {/* Footer */}
       <div className="shrink-0 border-t border-slate-100 px-3 py-3 space-y-1">
         <Link
-          href={shop?.id ? `/shop?id=${encodeURIComponent(shop.id)}` : '/shop'}
+          href={shop?.id ? `/shop/${encodeURIComponent(shop.id)}` : '/shop'}
           target="_blank"
           className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[12.5px] font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
         >

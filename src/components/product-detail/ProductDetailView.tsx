@@ -254,7 +254,7 @@ export default function ProductDetailView({
           products={moreProducts}
           onSelectProduct={
             onSelectMoreProduct ??
-            ((p) => router.push(`/product?id=${encodeURIComponent(p.id)}`))
+            ((p) => router.push(`/product/${encodeURIComponent(p.id)}`))
           }
         />
       </div>

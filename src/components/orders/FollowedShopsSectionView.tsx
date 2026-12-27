@@ -107,11 +107,11 @@ export default function FollowedShopsSectionView({ className = '' }: { className
         <div className="space-y-3">
           {shops.map((shop) => (
             <article key={shop.shopId} className="bg-white rounded-3xl border border-gray-100 p-4 flex items-center gap-4 shadow-2xs">
-              <Link href={`/shop?id=${encodeURIComponent(shop.shopId)}`} className="relative w-14 h-14 shrink-0 rounded-2xl overflow-hidden bg-[#edf5f0] flex items-center justify-center text-[#059669]">
+              <Link href={`/shop/${encodeURIComponent(shop.shopId)}`} className="relative w-14 h-14 shrink-0 rounded-2xl overflow-hidden bg-[#edf5f0] flex items-center justify-center text-[#059669]">
                 <Store className="w-6 h-6" aria-hidden="true" />
               </Link>
               <div className="min-w-0 flex-1">
-                <Link href={`/shop?id=${encodeURIComponent(shop.shopId)}`} className="text-sm font-extrabold text-gray-950 hover:text-emerald-700">
+                <Link href={`/shop/${encodeURIComponent(shop.shopId)}`} className="text-sm font-extrabold text-gray-950 hover:text-emerald-700">
                   {shop.shopName}
                 </Link>
                 <p className="text-[11px] text-gray-400 mt-0.5">
