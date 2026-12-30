@@ -1,10 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { X, Printer, Download, FileText, Store, Phone, BadgeCheck } from 'lucide-react';
+import { X, Printer, Download, FileText, Store, Phone, Loader2 } from 'lucide-react';
 import { useOrder } from '@/lib/hooks/useOrders';
-import type { Order } from '@/lib/api/types';
+import type { Order, OrderItem } from '@/lib/api/types';
 
 interface InvoiceModalProps {
   orderId: string;
@@ -15,22 +15,6 @@ function formatInr(value: number | undefined | null): string {
   return `₹${Number(value ?? 0).toLocaleString('en-IN')}`;
 }
 
-function paymentStatusLabel(status: Order['payment_status']): {
-  label: string;
-  className: string;
-} {
-  switch (status) {
-    case 'paid':
-      return { label: 'Payment Received', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
-    case 'failed':
-      return { label: 'Payment Failed', className: 'bg-red-50 text-red-700 border-red-200' };
-    case 'refunded':
-      return { label: 'Refunded', className: 'bg-gray-100 text-gray-700 border-gray-200' };
-    default:
-      return { label: 'Pay on Delivery', className: 'bg-amber-50 text-amber-700 border-amber-200' };
-  }
-}
-
 function prettyPaymentMethod(method?: string): string {
   switch ((method || '').toLowerCase()) {
     case 'cod':
@@ -39,15 +23,204 @@ function prettyPaymentMethod(method?: string): string {
       return 'Online (Razorpay)';
     case 'upi':
       return 'UPI';
+    case 'card':
+      return 'Card';
     default:
       return method ? method.replace(/_/g, ' ').toUpperCase() : 'Cash on Delivery';
   }
 }
 
+interface PaymentStamp {
+  text: string;
+  sub: string;
+  totalLabel: string;
+  stampClassName: string;
+}
+
+function paymentStampInfo(order: Order): PaymentStamp {
+  switch (order.payment_status) {
+    case 'paid':
+      return {
+        text: 'PAID',
+        sub: 'Payment received',
+        totalLabel: 'Total Paid',
+        stampClassName: 'border-emerald-600 text-emerald-700 bg-emerald-50/70',
+      };
+    case 'refunded':
+      return {
+        text: 'REFUNDED',
+        sub: 'Amount refunded',
+        totalLabel: 'Total (Refunded)',
+        stampClassName: 'border-gray-500 text-gray-600 bg-gray-50/70',
+      };
+    case 'failed':
+      return {
+        text: 'FAILED',
+        sub: 'Payment failed',
+        totalLabel: 'Amount Payable',
+        stampClassName: 'border-red-500 text-red-600 bg-red-50/70',
+      };
+    default:
+      return {
+        text: 'UNPAID',
+        sub: (order.payment_method || '').toLowerCase() === 'cod' ? 'Pay on delivery' : 'Payment pending',
+        totalLabel: 'Amount Payable',
+        stampClassName: 'border-amber-500 text-amber-600 bg-amber-50/70',
+      };
+  }
+}
+
+// ── Amount in words (Indian numbering: lakh / crore) ──────────────────────────
+const ONES = [
+  '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+  'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+  'Seventeen', 'Eighteen', 'Nineteen',
+];
+const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+function twoDigitWords(n: number): string {
+  if (n < 20) return ONES[n];
+  const tens = Math.floor(n / 10);
+  const rest = n % 10;
+  return TENS[tens] + (rest ? ` ${ONES[rest]}` : '');
+}
+
+function threeDigitWords(n: number): string {
+  const hundreds = Math.floor(n / 100);
+  const rest = n % 100;
+  const head = hundreds ? `${ONES[hundreds]} Hundred` : '';
+  const tail = rest ? twoDigitWords(rest) : '';
+  return [head, tail].filter(Boolean).join(' ');
+}
+
+function amountInWords(value: number): string {
+  const total = Math.abs(Number(value) || 0);
+  const rupees = Math.floor(total);
+  const paise = Math.round((total - rupees) * 100);
+  if (rupees === 0 && paise === 0) return 'Rupees Zero Only';
+
+  const parts: string[] = [];
+  const crore = Math.floor(rupees / 10000000);
+  const lakh = Math.floor((rupees % 10000000) / 100000);
+  const thousand = Math.floor((rupees % 100000) / 1000);
+  const rest = rupees % 1000;
+  if (crore > 0) parts.push(`${crore < 100 ? twoDigitWords(crore) : threeDigitWords(crore)} Crore`);
+  if (lakh > 0) parts.push(`${twoDigitWords(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${twoDigitWords(thousand)} Thousand`);
+  if (rest > 0) parts.push(threeDigitWords(rest));
+
+  const main = `Rupees ${parts.join(' ')}`;
+  return paise > 0 ? `${main} and Paise ${twoDigitWords(paise)} Only` : `${main} Only`;
+}
+
+// ── Shop grouping ─────────────────────────────────────────────────────────────
+interface InvoiceShopGroup {
+  key: string;
+  name: string;
+  photoUrl?: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  pincode?: string;
+  gstin?: string;
+  items: OrderItem[];
+  subtotal: number;
+}
+
+function groupItemsByShop(items: OrderItem[]): InvoiceShopGroup[] {
+  const groups: InvoiceShopGroup[] = [];
+  const byKey = new Map<string, InvoiceShopGroup>();
+  for (const item of items) {
+    const key = item.shop_id || item.shop_name || 'bazaario-seller';
+    let group = byKey.get(key);
+    if (!group) {
+      group = {
+        key,
+        name: item.shop_name || 'Bazaario Seller',
+        photoUrl: item.shop_photo_url || undefined,
+        phone: item.shop_phone || undefined,
+        address: item.shop_address || undefined,
+        city: item.shop_city || undefined,
+        pincode: item.shop_pincode || undefined,
+        gstin: item.shop_gstin || undefined,
+        items: [],
+        subtotal: 0,
+      };
+      byKey.set(key, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+    group.subtotal += Number(item.price ?? 0) * Number(item.quantity ?? 1);
+  }
+  return groups;
+}
+
+function shopInitials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+}
+
 export default function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
   const { data: order, isLoading } = useOrder(orderId);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
 
   const handlePrint = () => window.print();
+
+  const handleDownloadPdf = async () => {
+    const el = sheetRef.current;
+    if (!el || !order || isDownloading) return;
+    setIsDownloading(true);
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+      const prevOverflow = el.style.overflow;
+      const prevMaxHeight = el.style.maxHeight;
+      el.style.overflow = 'visible';
+      el.style.maxHeight = 'none';
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+      });
+      el.style.overflow = prevOverflow;
+      el.style.maxHeight = prevMaxHeight;
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      const margin = 10;
+      const pageWidth = 210;
+      const pageHeight = 297;
+      const imgWidth = pageWidth - margin * 2;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      const contentPerPage = pageHeight - margin * 2;
+
+      let remaining = imgHeight;
+      let yOffset = margin;
+      pdf.addImage(imgData, 'JPEG', margin, yOffset, imgWidth, imgHeight);
+      while (remaining > contentPerPage) {
+        remaining -= contentPerPage;
+        yOffset -= contentPerPage;
+        pdf.addPage();
+        pdf.addImage(imgData, 'JPEG', margin, yOffset, imgWidth, imgHeight);
+      }
+      const safeInvoiceNo = invoiceNo.replace(/[^A-Z0-9-]/gi, '');
+      pdf.save(`Bazaario-Invoice-${safeInvoiceNo}.pdf`);
+    } catch (err) {
+      console.error('PDF download failed, falling back to print', err);
+      window.print();
+    } finally {
+      setIsDownloading(false);
+    }
+  };
 
   const addr = (order?.address_snapshot ?? {}) as Record<string, string>;
   const addressLines = [
@@ -66,12 +239,24 @@ export default function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
         year: 'numeric',
       })
     : '—';
+  const orderTime = order
+    ? new Date(order.created_at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    : '';
 
-  const payStatus = paymentStatusLabel(order?.payment_status ?? 'pending');
+  const stamp = order ? paymentStampInfo(order) : null;
+
+  const shopGroups = useMemo(
+    () => groupItemsByShop((order?.items ?? []) as OrderItem[]),
+    [order]
+  );
+  const seller = shopGroups[0];
+  const sellerAddressLine = seller
+    ? [seller.address, seller.city, seller.pincode].filter(Boolean).join(', ')
+    : '';
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bazaario-invoice-root"
+      className="bazaario-invoice-root fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label="Order invoice"
@@ -82,7 +267,7 @@ export default function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
 @media print {
   @page { size: A4; margin: 12mm; }
   body * { visibility: hidden !important; }
-  .bazaario-invoice-sheet, .bazaario-invoice-sheet * { visibility: visible !important; }
+  .bazaario-invoice-sheet, .bazaario-invoice-sheet * { visibility: visible !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .bazaario-invoice-sheet {
     position: absolute !important;
     left: 0 !important;
@@ -102,107 +287,133 @@ export default function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
       />
 
       <div
-        className="absolute inset-0 bg-black/50 backdrop-blur-xs bazaario-invoice-overlay"
+        className="bazaario-invoice-overlay absolute inset-0 bg-black/50 backdrop-blur-xs"
         onClick={onClose}
       />
 
-      <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95">
+      <div className="animate-in relative flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl fade-in zoom-in-95">
         {/* Toolbar (screen only, hidden while printing) */}
-        <div className="bazaario-invoice-toolbar px-5 sm:px-6 py-4 border-b border-gray-100 bg-gray-50/70 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
-              <FileText className="w-4.5 h-4.5 text-[#059669] stroke-[2.2]" />
+        <div className="bazaario-invoice-toolbar flex items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/70 px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50">
+              <FileText className="h-4.5 w-4.5 text-[#059669] stroke-[2.2]" />
             </div>
             <div className="min-w-0">
-              <h3 className="font-extrabold text-gray-950 text-sm truncate">Tax Invoice</h3>
-              <p className="text-[11px] text-gray-400 truncate">
+              <h3 className="truncate text-sm font-extrabold text-gray-950">Tax Invoice</h3>
+              <p className="truncate text-[11px] text-gray-400">
                 {invoiceNo} · {orderDate}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={handlePrint}
               disabled={isLoading || !order}
-              className="hidden sm:inline-flex items-center gap-1.5 bg-[#059669] hover:bg-[#047857] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold py-2 px-3.5 rounded-xl shadow-2xs transition cursor-pointer"
+              className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs font-bold text-gray-700 shadow-2xs transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 sm:inline-flex"
             >
-              <Printer className="w-3.5 h-3.5 stroke-[2.2]" />
+              <Printer className="h-3.5 w-3.5 stroke-[2.2]" />
               <span>Print</span>
             </button>
             <button
               type="button"
-              onClick={handlePrint}
-              disabled={isLoading || !order}
-              className="inline-flex items-center gap-1.5 bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-bold py-2 px-3.5 rounded-xl transition cursor-pointer disabled:opacity-50"
+              onClick={handleDownloadPdf}
+              disabled={isLoading || !order || isDownloading}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#059669] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#047857] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5 stroke-[2.2]" />
-              <span className="hidden sm:inline">PDF</span>
+              {isDownloading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5 stroke-[2.2]" />
+              )}
+              <span className="hidden sm:inline">{isDownloading ? 'Preparing…' : 'Download PDF'}</span>
+              <span className="sm:hidden">{isDownloading ? '…' : 'PDF'}</span>
             </button>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close invoice"
-              className="w-8 h-8 rounded-xl border border-gray-200 hover:bg-gray-50 flex items-center justify-center text-gray-400 hover:text-gray-600 transition cursor-pointer"
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-gray-200 text-gray-400 transition hover:bg-gray-50 hover:text-gray-600"
             >
-              <X className="w-4 h-4" />
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
 
         {/* Invoice sheet */}
-        <div className="bazaario-invoice-sheet overflow-y-auto bg-white">
+        <div ref={sheetRef} className="bazaario-invoice-sheet overflow-y-auto bg-white">
           {/* Brand accent strip */}
           <div className="h-1.5 w-full bg-gradient-to-r from-[#059669] via-emerald-400 to-[#064e3b]" />
 
-          <div className="px-6 sm:px-10 py-8 space-y-7">
+          <div className="space-y-7 px-6 py-8 sm:px-10">
             {isLoading || !order ? (
-              <div className="py-16 text-center space-y-3">
-                <div className="w-12 h-12 mx-auto rounded-full border-4 border-emerald-100 border-t-[#059669] animate-spin" />
+              <div className="space-y-3 py-16 text-center">
+                <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-emerald-100 border-t-[#059669]" />
                 <p className="text-xs font-bold text-gray-500">Preparing your invoice…</p>
               </div>
             ) : (
               <>
-                {/* 1. Brand header */}
-                <div className="flex items-start justify-between gap-6 flex-wrap">
-                  <div className="flex items-center gap-3">
-                    <div className="relative w-11 h-14 shrink-0">
-                      <Image
-                        src="/Images/logo-cropped.png"
-                        alt="Bazaario"
-                        fill
-                        className="object-contain"
-                      />
+                {/* 1. Seller (shop) header + invoice meta + payment stamp */}
+                <div className="flex flex-wrap items-start justify-between gap-6">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-black tracking-wider text-[#059669] uppercase">
+                      Sold by
+                    </p>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      {seller?.photoUrl ? (
+                        <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-gray-200 bg-[#edf5f0]">
+                          <Image src={seller.photoUrl} alt={seller.name} fill className="object-cover" />
+                        </span>
+                      ) : (
+                        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#064e3b] text-base font-black text-white">
+                          {seller ? shopInitials(seller.name) : 'BZ'}
+                        </span>
+                      )}
+                      <div className="min-w-0 leading-tight">
+                        <p className="max-w-[260px] truncate text-xl font-black tracking-tight text-gray-950">
+                          {seller?.name || 'Local Bazaario Store'}
+                        </p>
+                        {sellerAddressLine && (
+                          <p className="mt-0.5 max-w-[280px] text-[11px] leading-snug text-gray-500">
+                            {sellerAddressLine}
+                          </p>
+                        )}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-400">
+                          {seller?.phone && (
+                            <span className="inline-flex items-center gap-1">
+                              <Phone className="h-3 w-3" /> {seller.phone}
+                            </span>
+                          )}
+                          {seller?.gstin && (
+                            <span>
+                              GSTIN: <span className="font-bold text-gray-600">{seller.gstin}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div className="leading-tight">
-                      <p className="text-2xl font-black tracking-tight text-[#064e3b]">
-                        Bazaario
-                      </p>
-                      <p className="text-[11px] font-bold text-gray-500 mt-0.5">
-                        Bazaario Marketplace Pvt. Ltd.
-                      </p>
-                      <p className="text-[10px] text-gray-400 mt-0.5">
-                        Hyperlocal marketplace · Mumbai, India
-                      </p>
-                      <p className="text-[10px] text-gray-400">
-                        connect@bazaario.online · bazaario.online
-                      </p>
-                    </div>
+                    <p className="mt-3 text-[10px] text-gray-400">
+                      Marketplace: <span className="font-bold text-gray-500">Bazaario</span> · bazaario.online ·
+                      connect@bazaario.online
+                    </p>
                   </div>
 
-                  <div className="text-right space-y-1.5">
+                  <div className="space-y-2 text-right">
                     <p className="text-lg font-black tracking-tight text-gray-950 uppercase">
                       Tax Invoice
                     </p>
-                    <div className="inline-flex flex-col items-end gap-1 text-[11px]">
+                    <div className="space-y-1 text-[11px]">
                       <p className="text-gray-500">
                         Invoice No:{' '}
                         <span className="font-black text-gray-950">{invoiceNo}</span>
                       </p>
                       <p className="text-gray-500">
                         Order Date:{' '}
-                        <span className="font-bold text-gray-800">{orderDate}</span>
+                        <span className="font-bold text-gray-800">
+                          {orderDate}
+                          {orderTime ? `, ${orderTime}` : ''}
+                        </span>
                       </p>
                       <p className="text-gray-500">
                         Payment:{' '}
@@ -211,184 +422,205 @@ export default function InvoiceModal({ orderId, onClose }: InvoiceModalProps) {
                         </span>
                       </p>
                     </div>
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full border ${payStatus.className}`}
-                    >
-                      <BadgeCheck className="w-3 h-3 stroke-[2.4]" />
-                      {payStatus.label}
-                    </span>
+                    {stamp && (
+                      <div
+                        className={`inline-block -rotate-6 rounded-lg border-[3px] px-4 py-1.5 text-center ${stamp.stampClassName}`}
+                      >
+                        <p className="text-base leading-none font-black tracking-[0.25em]">{stamp.text}</p>
+                        <p className="mt-0.5 text-[9px] font-bold tracking-wide uppercase opacity-80">
+                          {stamp.sub}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* 2. Billed-to / fulfilment strip */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="rounded-2xl border border-gray-100 bg-emerald-50/40 p-4 space-y-1.5">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-[#059669]">
+                {/* 2. Billed-to / delivery strip */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5 rounded-2xl border border-gray-100 bg-emerald-50/40 p-4">
+                    <p className="text-[10px] font-black tracking-wider text-[#059669] uppercase">
                       Billed To
                     </p>
                     <p className="text-sm font-extrabold text-gray-950">
                       {order.shopper_name || addr.name || addr.label || 'Bazaario Customer'}
                     </p>
                     {(order.shopper_phone || addr.phone) && (
-                      <p className="text-[11px] text-gray-500 flex items-center gap-1">
-                        <Phone className="w-3 h-3 text-gray-400" />
+                      <p className="flex items-center gap-1 text-[11px] text-gray-500">
+                        <Phone className="h-3 w-3 text-gray-400" />
                         {order.shopper_phone || addr.phone}
                       </p>
                     )}
-                    <p className="text-[11px] text-gray-500 leading-relaxed">
+                    <p className="text-[11px] leading-relaxed text-gray-500">
                       {addressLines || 'Address as captured at checkout'}
                     </p>
                     {addr.label && (
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wide">
+                      <p className="text-[10px] font-bold tracking-wide text-gray-400 uppercase">
                         {addr.label} address
                       </p>
                     )}
                   </div>
 
-                  <div className="rounded-2xl border border-gray-100 bg-gray-50/60 p-4 space-y-1.5">
-                    <p className="text-[10px] font-black uppercase tracking-wider text-gray-500">
-                      Fulfilled By
+                  <div className="space-y-1.5 rounded-2xl border border-gray-100 bg-gray-50/60 p-4">
+                    <p className="text-[10px] font-black tracking-wider text-gray-500 uppercase">
+                      {addressLines ? 'Delivery Address' : 'Fulfilment'}
                     </p>
-                    <div className="space-y-2">
-                      {(order.items ?? []).length > 0 ? (
-                        Array.from(
-                          new Set(
-                            (order.items ?? []).map(
-                              (i) => i.shop_name || 'Local Bazaario Store'
-                            )
-                          )
-                        ).map((shopName) => (
-                          <p
-                            key={shopName}
-                            className="text-xs font-bold text-gray-800 flex items-center gap-1.5"
-                          >
-                            <Store className="w-3.5 h-3.5 text-[#059669] shrink-0" />
-                            {shopName}
-                          </p>
-                        ))
-                      ) : (
-                        <p className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                          <Store className="w-3.5 h-3.5 text-[#059669] shrink-0" />
-                          Local Bazaario Store
+                    {addressLines ? (
+                      <>
+                        <p className="text-sm font-extrabold text-gray-950">
+                          {order.shopper_name || addr.name || 'Bazaario Customer'}
                         </p>
+                        <p className="text-[11px] leading-relaxed text-gray-500">{addressLines}</p>
+                      </>
+                    ) : (
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-gray-800">
+                        <Store className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                        Store pickup — customer collects from the shop counter
+                      </p>
+                    )}
+                    <p className="text-[10px] leading-relaxed text-gray-400">
+                      Items packed and shipped by verified neighbourhood sellers on the Bazaario
+                      marketplace.
+                    </p>
+                  </div>
+                </div>
+
+                {/* 3. Items — per-shop grouped tables */}
+                <div className="space-y-4">
+                  {(order.items ?? []).length > 0 ? (
+                    shopGroups.map((group) => (
+                      <div key={group.key} className="overflow-hidden rounded-2xl border border-gray-100">
+                        {/* Shop sub-header */}
+                        <div className="flex items-center gap-2.5 border-b border-gray-100 bg-gray-50/70 px-4 py-2.5">
+                          {group.photoUrl ? (
+                            <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-white">
+                              <Image src={group.photoUrl} alt={group.name} fill className="object-cover" />
+                            </span>
+                          ) : (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#064e3b] text-[10px] font-black text-white">
+                              {shopInitials(group.name)}
+                            </span>
+                          )}
+                          <div className="min-w-0 leading-tight">
+                            <p className="truncate text-xs font-extrabold text-gray-900">{group.name}</p>
+                            <p className="truncate text-[10px] text-gray-400">
+                              {[group.city, group.gstin ? `GSTIN ${group.gstin}` : ''].filter(Boolean).join(' · ')}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-[1fr_auto] items-center gap-2 bg-[#064e3b] px-4 py-2.5 text-[10px] font-black tracking-wider text-white uppercase sm:grid-cols-[1fr_5rem_4.5rem_6.5rem]">
+                          <span>Item Description</span>
+                          <span className="hidden text-center sm:block">Rate</span>
+                          <span className="hidden text-center sm:block">Qty</span>
+                          <span className="text-right">Amount</span>
+                        </div>
+
+                        <div className="divide-y divide-gray-100">
+                          {group.items.map((item) => (
+                            <div
+                              key={item.id}
+                              className="grid grid-cols-[1fr_auto] items-center gap-2 px-4 py-3 sm:grid-cols-[1fr_5rem_4.5rem_6.5rem]"
+                            >
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-100 bg-[#edf5f0] text-xs font-black text-emerald-700/40">
+                                  {item.image_url ? (
+                                    <Image src={item.image_url} alt={item.name} fill className="object-cover" />
+                                  ) : (
+                                    item.name.slice(0, 1).toUpperCase()
+                                  )}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate text-xs font-extrabold text-gray-950">{item.name}</p>
+                                  <p className="truncate text-[10px] text-gray-400">
+                                    <span className="hidden sm:inline">{item.shop_name || 'Bazaario seller'}</span>
+                                    <span className="sm:hidden">
+                                      × {item.quantity} · {formatInr(item.price)}
+                                    </span>
+                                  </p>
+                                </div>
+                              </div>
+                              <p className="hidden text-center text-xs font-semibold text-gray-600 sm:block">
+                                {formatInr(item.price)}
+                              </p>
+                              <p className="hidden text-center text-xs font-semibold text-gray-600 sm:block">
+                                × {item.quantity}
+                              </p>
+                              <p className="text-right text-xs font-black text-gray-950">
+                                {formatInr(Number(item.price) * item.quantity)}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {shopGroups.length > 1 && (
+                          <div className="flex items-center justify-between bg-gray-50/70 px-4 py-2 text-xs">
+                            <span className="font-semibold text-gray-500">{group.name} subtotal</span>
+                            <span className="font-black text-gray-900">{formatInr(group.subtotal)}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="rounded-2xl border border-gray-100 px-4 py-3 text-xs font-semibold text-gray-500">
+                      Bazaario marketplace order ({order.item_count ?? 1} item
+                      {(order.item_count ?? 1) > 1 ? 's' : ''})
+                    </div>
+                  )}
+                </div>
+
+                {/* 4. Totals + amount in words */}
+                <div className="space-y-2">
+                  <div className="flex justify-end">
+                    <div className="w-full space-y-2 rounded-2xl border border-gray-100 bg-gray-50/60 p-4 sm:w-80">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-gray-500">Subtotal</span>
+                        <span className="font-bold text-gray-800">{formatInr(order.subtotal)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-gray-500">Delivery</span>
+                        <span className="font-bold text-gray-800">
+                          {Number(order.delivery_charge) > 0 ? formatInr(order.delivery_charge) : 'FREE'}
+                        </span>
+                      </div>
+                      {Number(order.discount) > 0 && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-gray-500">
+                            Coupon discount{order.coupon_code ? ` (${order.coupon_code})` : ''}
+                          </span>
+                          <span className="font-bold text-[#059669]">−{formatInr(order.discount)}</span>
+                        </div>
                       )}
-                      <p className="text-[10px] text-gray-400 leading-relaxed">
-                        Items packed and shipped by verified neighbourhood sellers on the
-                        Bazaario marketplace.
+                      <div className="border-t border-dashed border-gray-200 pt-2" />
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-black text-gray-950">
+                          {stamp?.totalLabel || 'Total'}
+                        </span>
+                        <span className="text-lg font-black text-[#064e3b]">{formatInr(order.total)}</span>
+                      </div>
+                      <p className="text-right text-[10px] text-gray-400">
+                        Inclusive of all applicable taxes (GST)
                       </p>
                     </div>
                   </div>
-                </div>
-
-                {/* 3. Items table */}
-                <div className="rounded-2xl border border-gray-100 overflow-hidden">
-                  <div className="bg-[#064e3b] text-white grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_5rem_4.5rem_6.5rem] items-center gap-2 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider">
-                    <span>Item Description</span>
-                    <span className="hidden sm:block text-center">Rate</span>
-                    <span className="hidden sm:block text-center">Qty</span>
-                    <span className="text-right">Amount</span>
-                  </div>
-
-                  <div className="divide-y divide-gray-100">
-                    {(order.items ?? []).length > 0 ? (
-                      (order.items ?? []).map((item) => (
-                        <div
-                          key={item.id}
-                          className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_5rem_4.5rem_6.5rem] items-center gap-2 px-4 py-3"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className="relative w-11 h-11 rounded-xl overflow-hidden border border-gray-100 bg-[#edf5f0] shrink-0 flex items-center justify-center text-emerald-700/40 text-xs font-black">
-                              {item.image_url ? (
-                                <Image
-                                  src={item.image_url}
-                                  alt={item.name}
-                                  fill
-                                  className="object-cover"
-                                />
-                              ) : (
-                                item.name.slice(0, 1).toUpperCase()
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-extrabold text-gray-950 truncate">
-                                {item.name}
-                              </p>
-                              <p className="text-[10px] text-gray-400 truncate">
-                                {item.shop_name || 'Bazaario seller'}
-                              </p>
-                            </div>
-                          </div>
-                          <p className="hidden sm:block text-xs font-semibold text-gray-600 text-center">
-                            {formatInr(item.price)}
-                          </p>
-                          <p className="hidden sm:block text-xs font-semibold text-gray-600 text-center">
-                            × {item.quantity}
-                          </p>
-                          <p className="text-xs font-black text-gray-950 text-right">
-                            {formatInr(Number(item.price) * item.quantity)}
-                          </p>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="px-4 py-3 text-xs text-gray-500 font-semibold">
-                        Bazaario marketplace order ({order.item_count ?? 1} item
-                        {(order.item_count ?? 1) > 1 ? 's' : ''})
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 4. Totals */}
-                <div className="flex justify-end">
-                  <div className="w-full sm:w-80 rounded-2xl border border-gray-100 bg-gray-50/60 p-4 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-gray-500 font-semibold">Subtotal</span>
-                      <span className="font-bold text-gray-800">
-                        {formatInr(order.subtotal)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-gray-500 font-semibold">Delivery</span>
-                      <span className="font-bold text-gray-800">
-                        {Number(order.delivery_charge) > 0
-                          ? formatInr(order.delivery_charge)
-                          : 'FREE'}
-                      </span>
-                    </div>
-                    {Number(order.discount) > 0 && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-gray-500 font-semibold">
-                          Coupon discount
-                          {order.coupon_code ? ` (${order.coupon_code})` : ''}
-                        </span>
-                        <span className="font-bold text-[#059669]">
-                          −{formatInr(order.discount)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="border-t border-dashed border-gray-200 pt-2" />
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-black text-gray-950">Total Paid</span>
-                      <span className="text-lg font-black text-[#064e3b]">
-                        {formatInr(order.total)}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-gray-400 text-right">
-                      Inclusive of all applicable taxes (GST)
-                    </p>
-                  </div>
+                  <p className="text-right text-[11px] text-gray-500 italic">
+                    Amount in words: <span className="font-semibold text-gray-700">{amountInWords(Number(order.total ?? 0))}</span>
+                  </p>
                 </div>
 
                 {/* 5. Footer */}
-                <div className="rounded-2xl bg-[#064e3b] text-white px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#064e3b] px-5 py-4 text-white">
                   <div>
-                    <p className="text-xs font-black">Thank you for shopping local 🧺</p>
-                    <p className="text-[10px] text-emerald-100/80 mt-0.5">
-                      This is a computer-generated invoice and does not require a signature.
+                    <p className="text-xs font-black">
+                      Thank you for shopping with {seller?.name || 'us'}!
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-emerald-100/80">
+                      This is a computer-generated invoice and does not require a signature. Ordered
+                      via Bazaario · bazaario.online
                     </p>
                   </div>
                   <p className="text-[10px] text-emerald-100/70">
-                    Generated {new Date().toLocaleString('en-IN', {
+                    Generated{' '}
+                    {new Date().toLocaleString('en-IN', {
                       day: 'numeric',
                       month: 'short',
                       year: 'numeric',

@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Download,
   Search,
   ChevronDown,
+  X,
 } from 'lucide-react';
 import {
   useSellerOrders,
@@ -65,7 +66,7 @@ function formatTimeAgo(iso: string): string {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-type OrderStatusTab = SellerOrderSummary['status'];
+type OrderStatusTab = SellerOrderSummary['status'] | 'all';
 
 interface SellerOrdersViewProps {
   className?: string;
@@ -73,10 +74,9 @@ interface SellerOrdersViewProps {
 
 export default function SellerOrdersView({ className = '' }: SellerOrdersViewProps) {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<OrderStatusTab>('new');
+  const [activeTab, setActiveTab] = useState<OrderStatusTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -176,6 +176,7 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
   }, [sellerOrdersData, commissionRate]);
 
   const filterTabs: { key: OrderStatusTab; label: string; count?: number }[] = [
+    { key: 'all', label: 'All orders', count: orders.length },
     { key: 'new', label: 'New', count: orders.filter((o) => o.status === 'new').length },
     { key: 'preparing', label: 'Preparing', count: orders.filter((o) => o.status === 'preparing').length },
     { key: 'ready', label: 'Ready', count: orders.filter((o) => o.status === 'ready').length },
@@ -186,7 +187,10 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
 
   const handleSelectOrder = (id: string) => {
     setSelectedOrderId(id);
-    setMobileView('detail');
+  };
+
+  const closeOrderDetail = () => {
+    setSelectedOrderId(null);
   };
 
   const handleStatusChange = async (id: string, nextStatus: string) => {
@@ -232,7 +236,7 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
   };
 
   const filteredOrders = orders.filter((o) => {
-    if (o.status !== activeTab) return false;
+    if (activeTab !== 'all' && o.status !== activeTab) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -244,10 +248,42 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
     return true;
   });
 
-  const selectedOrder =
-    filteredOrders.find((o) => o.id === selectedOrderId) ??
-    (selectedOrderId ? orders.find((o) => o.id === selectedOrderId) : undefined) ??
-    filteredOrders[0];
+  const selectedOrder = selectedOrderId
+    ? orders.find((o) => o.id === selectedOrderId)
+    : undefined;
+
+  const firstTabWithOrders = filterTabs.find(
+    (t) => t.key !== 'all' && (t.count ?? 0) > 0
+  )?.key;
+  const emptyTitle = searchQuery.trim()
+    ? 'No orders match your search'
+    : orders.length === 0
+      ? 'No orders yet'
+      : 'No orders in this tab';
+  const emptyText = searchQuery.trim()
+    ? 'Try a different order ID or customer name.'
+    : orders.length === 0
+      ? 'New incoming orders will appear here in real time.'
+      : 'Check back later — ya koi aur tab dekho jisme orders hain.';
+  const emptyActionLabel = searchQuery.trim() ? 'Clear search' : 'View orders';
+  const handleEmptyAction = () => {
+    if (searchQuery.trim()) {
+      setSearchQuery('');
+    } else if (firstTabWithOrders) {
+      setActiveTab(firstTabWithOrders);
+    } else {
+      setActiveTab('all');
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [selectedOrder]);
 
   if (!isAuthenticated) {
     return (
@@ -337,7 +373,7 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
               type="button"
               onClick={() => {
                 setActiveTab(tab.key);
-                setMobileView('list');
+                setSelectedOrderId(null);
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
                 isActive
@@ -372,38 +408,50 @@ export default function SellerOrdersView({ className = '' }: SellerOrdersViewPro
         />
       </div>
 
-      {/* 4. Master-Detail 2-Column Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-        {/* Left Column: Orders List */}
-        <div className={`lg:col-span-5 ${mobileView === 'detail' ? 'hidden lg:block' : 'block'}`}>
-          <SellerOrdersList
-            orders={filteredOrders}
-            selectedOrderId={selectedOrder?.id ?? null}
-            onSelectOrder={handleSelectOrder}
-          />
-        </div>
+      {/* 4. Professional orders table */}
+      <SellerOrdersList
+        orders={filteredOrders}
+        selectedOrderId={selectedOrder?.id ?? null}
+        onSelectOrder={handleSelectOrder}
+        isLoading={isLoading}
+        emptyTitle={emptyTitle}
+        emptyText={emptyText}
+        emptyActionLabel={emptyActionLabel}
+        onEmptyAction={handleEmptyAction}
+      />
 
-        {/* Right Column: Order Detail View */}
-        <div className={`lg:col-span-7 sticky top-6 ${mobileView === 'list' ? 'hidden lg:block' : 'block'}`}>
-          {selectedOrder ? (
+      {/* 5. Order detail — right slide-over drawer */}
+      {selectedOrder && (
+        <div
+          className="fixed inset-0 z-[60]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Order ${selectedOrder.orderNumber} details`}
+        >
+          <div
+            className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
+            onClick={closeOrderDetail}
+          />
+          <aside className="absolute top-0 right-0 h-dvh w-full animate-in overflow-y-auto bg-[#f1f5f9] p-3 shadow-2xl duration-300 slide-in-from-right sm:max-w-[640px] sm:p-5">
+            <div className="mb-2 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={closeOrderDetail}
+                aria-label="Close order details"
+                className="rounded-xl bg-white p-2 text-slate-500 shadow-sm ring-1 ring-slate-200/70 transition hover:text-slate-900"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
             <SellerOrderDetail
               order={selectedOrder}
               onAcceptOrder={handleAcceptOrder}
               onRejectOrder={handleRejectOrder}
-              onBackMobile={() => setMobileView('list')}
+              onBackMobile={closeOrderDetail}
             />
-          ) : (
-            <div className="bg-white rounded-3xl border border-gray-100 p-12 text-center text-gray-400">
-              <p className="text-sm font-bold text-gray-700">No order selected</p>
-              <p className="text-xs text-gray-400 mt-1">
-                {orders.length === 0
-                  ? 'New incoming orders will appear here in real time.'
-                  : 'Click an order on the left to view details.'}
-              </p>
-            </div>
-          )}
+          </aside>
         </div>
-      </div>
+      )}
     </div>
   );
 }
