@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Menu } from 'lucide-react';
 import Logo from './Logo';
 import LocationSelector from './LocationSelector';
 import SearchBar from './SearchBar';
@@ -23,6 +24,8 @@ export interface HeaderProps {
   onOpenOrders?: () => void;
   onOpenMessages?: () => void;
   onOpenSellerModal?: () => void;
+  /** Mobile hamburger — categories drawer kholta hai (sirf mobile par dikhta hai) */
+  onOpenCategories?: () => void;
   className?: string;
 }
 
@@ -39,6 +42,7 @@ export default function Header({
   onOpenOrders,
   onOpenMessages,
   onOpenSellerModal,
+  onOpenCategories,
   className = '',
 }: HeaderProps) {
   const user = useAuthStore((s) => s.user);
@@ -61,8 +65,18 @@ export default function Header({
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 2xl:px-12">
         {/* Main row */}
         <div className="flex items-center justify-between h-14 sm:h-20 gap-2 sm:gap-4 lg:gap-6">
-          {/* Left: Logo */}
+          {/* Left: Hamburger (mobile) + Logo */}
           <div className="flex items-center gap-3 lg:gap-8 shrink-0">
+            {onOpenCategories && (
+              <button
+                type="button"
+                onClick={onOpenCategories}
+                aria-label="Open categories menu"
+                className="-ml-1 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-700 transition hover:bg-slate-100 active:bg-slate-200 sm:hidden"
+              >
+                <Menu className="h-6 w-6" />
+              </button>
+            )}
             <Logo />
             <div className="hidden sm:block border-l border-gray-200 h-8" />
             <LocationSelector
