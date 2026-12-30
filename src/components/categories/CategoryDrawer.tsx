@@ -140,7 +140,7 @@ interface FloatPos {
   y: number;
 }
 
-const FAB_STORAGE_KEY = 'bazaario:categories-fab-pos';
+const FAB_STORAGE_KEY = 'bazaario:categories-fab-pos-v2';
 let storedFabPosCache: FloatPos | null | undefined;
 
 function readStoredFabPos(): FloatPos | null {
@@ -148,10 +148,16 @@ function readStoredFabPos(): FloatPos | null {
   try {
     const raw = localStorage.getItem(FAB_STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<FloatPos>) : null;
-    storedFabPosCache =
-      parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)
-        ? { x: Number(parsed.x), y: Number(parsed.y) }
-        : null;
+    if (parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 400;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+      storedFabPosCache = {
+        x: Math.min(Math.max(Number(parsed.x), 8), Math.max(8, vw - 56 - 8)),
+        y: Math.min(Math.max(Number(parsed.y), 8), Math.max(8, vh - 56 - 8)),
+      };
+    } else {
+      storedFabPosCache = null;
+    }
   } catch {
     storedFabPosCache = null;
   }
@@ -198,7 +204,7 @@ export function FloatingCategoryButton({
 
   const buttonSize = () => {
     const rect = buttonRef.current?.getBoundingClientRect();
-    return { width: rect?.width ?? 150, height: rect?.height ?? 48 };
+    return { width: rect?.width ?? 56, height: rect?.height ?? 56 };
   };
 
   const clampPos = (next: FloatPos): FloatPos => {
@@ -273,14 +279,17 @@ export function FloatingCategoryButton({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
       onPointerCancel={handlePointerEnd}
-      aria-label="Open categories (drag karke move bhi kar sakte ho)"
+      aria-label={`Open categories${activeItem ? ` — ${activeItem.name} selected` : ''} (drag karke move bhi kar sakte ho)`}
       title="Categories — drag karke move karo"
       style={pos ? { left: pos.x, top: pos.y } : undefined}
-      className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 flex cursor-grab touch-none items-center gap-1.5 rounded-full bg-[#059669]/95 px-4 py-3 text-sm font-bold whitespace-nowrap text-white shadow-lg shadow-emerald-900/30 backdrop-blur transition select-none active:scale-95 active:cursor-grabbing lg:hidden"
+      className={`fixed z-40 flex h-14 w-14 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-[#059669] text-white shadow-xl shadow-emerald-900/30 ring-1 ring-white/40 transition select-none active:scale-95 active:cursor-grabbing lg:hidden ${
+        pos ? '' : 'right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))]'
+      }`}
     >
-      <LayoutGrid className="h-4 w-4 shrink-0" />
-      Categories
-      {activeItem && <span className="opacity-80">· {activeItem.name}</span>}
+      <LayoutGrid className="h-6 w-6 shrink-0" />
+      {activeItem && (
+        <span className="absolute top-0.5 right-0.5 h-3 w-3 rounded-full border-2 border-white bg-amber-400" aria-hidden="true" />
+      )}
     </button>
   );
 }
