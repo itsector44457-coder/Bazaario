@@ -1,0 +1,24 @@
+# Bazaario
+
+> Bazaario (https://bazaario.online) is a hyperlocal marketplace. Shoppers can buy groceries, daily essentials, electronics, fashion, medicines and more from nearby local shops through one website, with home delivery from those stores. Bazaario also lists products available for rent from local shops, and lets shop owners register their shop online to sell to nearby customers.
+
+Delivery charge is ₹39 per order and free on orders of ₹499 and above. Payments are made online securely via Razorpay (UPI, cards, net banking). Prices and availability vary by shop and change frequently — check the product page for current details.
+
+## Key pages
+
+- [Home](https://bazaario.online/): Shop local stores and everyday essentials near you.
+- [Categories](https://bazaario.online/categories): Browse grocery, fashion, electronics, home, footwear, kitchen and more.
+- [Local marketplace](https://bazaario.online/local): Products from neighbourhood shops near you.
+- [Deals of the day](https://bazaario.online/deals): Limited-time offers from local shops.
+- [Rentals](https://bazaario.online/rental): Products available for rent from local shops.
+- [FAQ](https://bazaario.online/faq): How ordering, delivery charges, payments, tracking and seller registration work.
+- [Contact](https://bazaario.online/contact): Official support contact details.
+- [Shipping & Delivery Policy](https://bazaario.online/shipping-policy)
+- [Refund & Cancellation Policy](https://bazaario.online/refund-policy)
+- [Privacy Policy](https://bazaario.online/privacy-policy)
+- [Terms & Conditions](https://bazaario.online/terms-and-conditions)
+- [Sell on Bazaario](https://bazaario.online/seller-registration): Register your shop and complete verification to start selling.
+
+## Support
+
+- Email: connect@bazaario.online

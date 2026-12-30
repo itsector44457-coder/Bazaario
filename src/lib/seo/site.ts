@@ -18,8 +18,6 @@ export const SITE_DESCRIPTION =
   'Shop groceries, electronics, fashion, medicines and daily essentials from local stores near you on Bazaario. Discover nearby shops, today’s deals, product rentals and fast local delivery.';
 export const SITE_TAGLINE = 'Your neighbourhood bazaar, online';
 export const SITE_EMAIL = 'connect@bazaario.online';
-export const SITE_TWITTER_HANDLE = '@bazaario';
-export const SITE_TWITTER_URL = 'https://twitter.com/bazaario';
 export const SITE_LOGO_PATH = '/Images/logo-cropped.png';
 
 export const SITE_KEYWORDS = [
