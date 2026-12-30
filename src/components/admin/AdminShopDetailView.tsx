@@ -13,6 +13,7 @@ import {
   FileCheck2,
   FileWarning,
   IndianRupee,
+  Mail,
   MapPin,
   Package,
   Plus,
@@ -250,6 +251,14 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/admin/emails?shopId=${shop.id}`}
+              title={`Super Admin is shop ko email bhej sakta hai (${shop.owner_email ?? 'email nahi saved'})`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-black text-white hover:bg-emerald-700"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Shop ko email bhejo
+            </Link>
             {shop.status === 'pending' && (
               <>
                 <button

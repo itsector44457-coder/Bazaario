@@ -11,6 +11,7 @@ import {
   FolderTree,
   LayoutDashboard,
   LogOut,
+  Mail,
   Megaphone,
   Package,
   Percent,
@@ -81,6 +82,10 @@ export default function AdminSidebar({
     { id: 'subscription', label: 'Subscription plans', href: '/admin/subscription', icon: CreditCard },
   ];
 
+  const communicationItems: NavItem[] = [
+    { id: 'emails', label: 'Email Center', href: '/admin/emails', icon: Mail },
+  ];
+
   const storefrontItems: NavItem[] = [
     { id: 'popup', label: 'Startup popup', href: '/admin/popup', icon: Megaphone },
     { id: 'deals', label: 'Deals of the Day', href: '/admin/deals', icon: Flame },
@@ -109,7 +114,8 @@ export default function AdminSidebar({
           (item.id === 'subscription' && pathname === '/admin/subscription') ||
           (item.id === 'popup' && pathname === '/admin/popup') ||
           (item.id === 'deals' && pathname === '/admin/deals') ||
-          (item.id === 'showcase' && pathname === '/admin/showcase');
+          (item.id === 'showcase' && pathname === '/admin/showcase') ||
+          (item.id === 'emails' && pathname === '/admin/emails');
 
         return (
           <Link
@@ -190,6 +196,7 @@ export default function AdminSidebar({
         <nav className="space-y-1" aria-label="Admin Navigation">
           {renderNavGroup(null, overviewItems)}
           {renderNavGroup('Marketplace', marketplaceItems)}
+          {renderNavGroup('Communication', communicationItems)}
           {renderNavGroup('Storefront', storefrontItems)}
           {renderNavGroup('Finance & setup', financeItems)}
         </nav>

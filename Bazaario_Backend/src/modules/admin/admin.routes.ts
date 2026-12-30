@@ -57,4 +57,21 @@ router.patch('/subscription-plans/:id', async (req, res, next) => {
   try { success(res, await subscriptionService.adminUpdatePlan(req.params.id, req.body)); } catch (err) { next(err); }
 });
 
+
+// Super Admin Email Center — apni email (connect@) connect karo + kisi shop ko email bhejo
+router.get('/email/templates', adminController.listEmailTemplates);
+router.post('/email/preview', adminController.previewEmail);
+router.get('/email/settings', adminController.getEmailSettings);
+router.put('/email/settings', adminController.saveEmailSettings);
+router.post('/email/settings/test-connection', adminController.testEmailConnection);
+router.post('/email/test', adminController.sendTestEmail);
+router.post('/email/send-to-shop', adminController.sendShopEmail);
+router.post('/email/send-to-user', adminController.sendUserEmail);
+router.post('/email/send-custom', adminController.sendCustomEmail);
+router.post('/email/broadcast', adminController.broadcastEmail);
+router.get('/email/logs', adminController.getEmailLogs);
+
+// Demo catalogue — 6 shops + 54 products ek click me (idempotent)
+router.post('/demo-catalog/seed', adminController.seedDemoCatalog);
+
 export default router;

@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import * as adminService from './admin.service';
+import * as adminEmailService from './adminEmail.service';
+import * as demoCatalogService from './demoCatalog.service';
+import { AppError } from '../../middleware/errorHandler';
 import * as categoriesService from '../categories/categories.service';
 import { success } from '../../utils/response';
 
@@ -115,4 +118,83 @@ export async function getPayouts(req: Request, res: Response, next: NextFunction
 
 export async function processPayouts(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await adminService.processPayouts()); } catch (err) { next(err); }
+}
+
+// ─── Super Admin Email Center ─────────────────────────────────────────────────
+
+export async function listEmailTemplates(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, adminEmailService.listTemplates()); } catch (err) { next(err); }
+}
+
+export async function getEmailSettings(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminEmailService.getEmailSettingsForAdmin()); } catch (err) { next(err); }
+}
+
+export async function saveEmailSettings(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminEmailService.saveEmailSettings(req.user!.id, req.body ?? {})); } catch (err) { next(err); }
+}
+
+export async function testEmailConnection(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminEmailService.testEmailConnection(req.body ?? {})); } catch (err) { next(err); }
+}
+
+export async function sendTestEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.body?.email) throw new AppError(400, 'EMAIL_REQUIRED', 'Test email ID bharo jiss par test bhejna hai.');
+    success(res, await adminEmailService.sendTestEmail(req.user!.id, String(req.body.email)));
+  } catch (err) { next(err); }
+}
+
+export async function previewEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.body?.template_id) throw new AppError(400, 'TEMPLATE_REQUIRED', 'Pehle ek template chuno.');
+    success(res, await adminEmailService.previewEmail(req.body));
+  } catch (err) { next(err); }
+}
+
+export async function sendShopEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.body?.shop_id) throw new AppError(400, 'SHOP_REQUIRED', 'Pehle ek shop chuno jisko email bhejna hai.');
+    if (!req.body?.template_id) throw new AppError(400, 'TEMPLATE_REQUIRED', 'Pehle ek template chuno.');
+    success(res, await adminEmailService.sendEmailToShop(req.user!.id, String(req.body.shop_id), req.body));
+  } catch (err) { next(err); }
+}
+
+export async function sendUserEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.body?.user_id) throw new AppError(400, 'USER_REQUIRED', 'Pehle ek user chuno.');
+    if (!req.body?.template_id) throw new AppError(400, 'TEMPLATE_REQUIRED', 'Pehle ek template chuno.');
+    success(res, await adminEmailService.sendEmailToUser(req.user!.id, String(req.body.user_id), req.body));
+  } catch (err) { next(err); }
+}
+
+export async function sendCustomEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.body?.email) throw new AppError(400, 'EMAIL_REQUIRED', 'Email ID bharo jiss par bhejna hai.');
+    const result = await adminEmailService.sendCustomEmail(
+      req.user!.id,
+      String(req.body.email),
+      req.body.name ? String(req.body.name) : undefined,
+      { template_id: 'custom_message', ...req.body }
+    );
+    success(res, result);
+  } catch (err) { next(err); }
+}
+
+export async function broadcastEmail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    if (!req.body?.template_id) throw new AppError(400, 'TEMPLATE_REQUIRED', 'Pehle ek template chuno.');
+    success(res, await adminEmailService.broadcastEmail(req.user!.id, req.body));
+  } catch (err) { next(err); }
+}
+
+export async function getEmailLogs(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const { logs, meta } = await adminEmailService.getEmailLogs(req.query as Record<string, unknown>);
+    success(res, logs, meta);
+  } catch (err) { next(err); }
+}
+
+export async function seedDemoCatalog(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await demoCatalogService.seedDemoCatalog()); } catch (err) { next(err); }
 }

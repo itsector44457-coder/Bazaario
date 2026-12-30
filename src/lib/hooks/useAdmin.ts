@@ -2,6 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as adminApi from '../api/admin';
+import * as adminEmailApi from '../api/adminEmail';
 import { useAuthStore } from '../store/authStore';
 import type { Category, SubscriptionPlan } from '../api/types';
 
@@ -294,5 +295,56 @@ export function useAdminUpdateSubscriptionPlan() {
     mutationFn: ({ id, data }: { id: string; data: Partial<SubscriptionPlan> }) =>
       adminApi.adminUpdateSubscriptionPlan(id, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'subscription-plans'] }),
+  });
+}
+
+export function useAdminEmailTemplates() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'email-templates'],
+    queryFn: adminEmailApi.getAdminEmailTemplates,
+    enabled: isAuthenticated,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useAdminEmailSettings() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'email-settings'],
+    queryFn: adminEmailApi.getAdminEmailSettings,
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useSaveAdminEmailSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminEmailApi.saveAdminEmailSettings,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'email-settings'] }),
+  });
+}
+
+export function useAdminEmailLogs(params?: { status?: string; q?: string; page?: number; limit?: number }) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'email-logs', params],
+    queryFn: () => adminEmailApi.getAdminEmailLogs(params),
+    enabled: isAuthenticated,
+    staleTime: 15 * 1000,
+  });
+}
+
+export function useSeedDemoCatalog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminEmailApi.seedDemoCatalog,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+      qc.invalidateQueries({ queryKey: ['shops'] });
+      qc.invalidateQueries({ queryKey: ['products'] });
+    },
   });
 }
