@@ -17,7 +17,7 @@ const redisOptions: RedisOptions = {
     return Math.min(times * 250, 2000);
   },
   ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
-  ...(isTls ? { tls: { rejectUnauthorized: false } } : {}),
+  ...(isTls ? { tls: { rejectUnauthorized: env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false' } } : {}),
 };
 
 export const redis = new Redis(env.REDIS_URL, redisOptions);

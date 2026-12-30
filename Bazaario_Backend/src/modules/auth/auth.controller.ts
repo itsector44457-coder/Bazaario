@@ -10,8 +10,37 @@ function refreshCookieOptions() {
     httpOnly: true,
     secure: isProd,
     sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+    // Only the auth endpoints that need the refresh cookie ever receive it.
+    path: '/api/v1/auth',
     maxAge: 30 * 24 * 60 * 60 * 1000,
   };
+}
+
+// CSRF defence for cookie-authenticated POSTs (SameSite=None in production):
+// browsers always send Origin on fetch POSTs, so reject cross-origin calls
+// whose Origin is not in the CORS allowlist. Non-browser clients (no Origin)
+// still need to present a valid refresh token below.
+function isAllowedOrigin(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  const allowed = new Set<string>([
+    'https://www.bazaario.online',
+    'https://bazaario.online',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    ...env.CORS_ORIGIN.split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean),
+  ]);
+  try {
+    return allowed.has(new URL(origin).origin);
+  } catch {
+    return false;
+  }
+}
+
+function rejectBadOrigin(req: Request, res: Response): boolean {
+  if (isAllowedOrigin(req)) return false;
+  res.status(403).json({ success: false, error: { code: 'FORBIDDEN_ORIGIN', message: 'Cross-origin request rejected' } });
+  return true;
 }
 
 export async function register(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -97,6 +126,7 @@ export async function uploadGoogleSellerDocument(req: Request, res: Response, ne
 
 export async function refresh(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    if (rejectBadOrigin(req, res)) return;
     const token = req.cookies?.refreshToken as string | undefined;
     if (!token) {
       res.status(401).json({ success: false, error: { code: 'NO_REFRESH_TOKEN', message: 'Refresh token missing' } });
@@ -110,6 +140,7 @@ export async function refresh(req: Request, res: Response, next: NextFunction): 
 
 export async function logout(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
+    if (rejectBadOrigin(req, res)) return;
     const token = req.cookies?.refreshToken as string | undefined;
     if (token) await authService.logout(token);
     const { maxAge: _maxAge, ...clearOpts } = refreshCookieOptions();

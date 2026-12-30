@@ -4,6 +4,7 @@ import { db } from '../../config/db';
 import { env, isConfiguredSecret } from '../../config/env';
 import { AppError } from '../../middleware/errorHandler';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
+import { timingSafeEqualHex } from '../../utils/cryptoSafe';
 
 function getRazorpay(): Razorpay {
   if (!isConfiguredSecret(env.RAZORPAY_KEY_ID) || !isConfiguredSecret(env.RAZORPAY_KEY_SECRET)) {
@@ -144,24 +145,33 @@ export async function verifySubscriptionPayment(data: {
     .update(body)
     .digest('hex');
 
-  if (expectedSig !== data.razorpay_signature) {
+  if (!data.razorpay_signature || !timingSafeEqualHex(expectedSig, data.razorpay_signature)) {
     throw new AppError(400, 'INVALID_SIGNATURE', 'Payment signature verification failed');
   }
 
-  // Update subscription to paid
+  // Update subscription to paid (pending guard makes replays idempotent)
   const result = await db.query(
     `UPDATE seller_subscriptions
      SET status = 'paid',
          razorpay_payment_id = $1,
          razorpay_signature = $2,
          updated_at = NOW()
-     WHERE razorpay_order_id = $3
+     WHERE razorpay_order_id = $3 AND status = 'pending'
      RETURNING id, seller_id, shop_id`,
     [data.razorpay_payment_id, data.razorpay_signature, data.razorpay_order_id]
   );
 
   if (!result.rowCount) {
-    throw new AppError(404, 'SUBSCRIPTION_NOT_FOUND', 'Subscription order not found');
+    // Already processed (e.g. webhook won the race) — succeed idempotently;
+    // only a truly unknown Razorpay order is a 404.
+    const existing = await db.query(
+      'SELECT id FROM seller_subscriptions WHERE razorpay_order_id = $1',
+      [data.razorpay_order_id]
+    );
+    if (!existing.rowCount) {
+      throw new AppError(404, 'SUBSCRIPTION_NOT_FOUND', 'Subscription order not found');
+    }
+    return { success: true, subscription_id: existing.rows[0].id as string };
   }
 
   const sub = result.rows[0] as { id: string; seller_id: string; shop_id: string | null };
@@ -175,14 +185,18 @@ export async function verifySubscriptionPayment(data: {
 }
 
 export async function handleRazorpayWebhook(rawBody: Buffer, signature: string): Promise<void> {
-  if (!isConfiguredSecret(env.RAZORPAY_WEBHOOK_SECRET)) return;
+  // Fail loudly (503) when unconfigured instead of silently dropping events —
+  // Razorpay will retry delivery once the secret is configured.
+  if (!isConfiguredSecret(env.RAZORPAY_WEBHOOK_SECRET)) {
+    throw new AppError(503, 'PAYMENT_NOT_CONFIGURED', 'Razorpay webhook secret is not configured');
+  }
 
   const expectedSig = crypto
     .createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET)
     .update(rawBody)
     .digest('hex');
 
-  if (expectedSig !== signature) {
+  if (!signature || !timingSafeEqualHex(expectedSig, signature)) {
     throw new AppError(400, 'INVALID_WEBHOOK_SIGNATURE', 'Webhook signature invalid');
   }
 

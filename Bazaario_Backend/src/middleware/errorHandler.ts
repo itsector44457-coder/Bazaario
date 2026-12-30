@@ -31,7 +31,14 @@ export function errorHandler(
   if (err.name === 'ZodError') {
     res.status(400).json({
       success: false,
-      error: { code: 'VALIDATION_ERROR', message: 'Invalid request data', details: err },
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid request data',
+        // Only field paths/messages — never serialize the raw error object.
+        details: (err as { issues?: Array<{ path: unknown; message: string }> }).issues?.map(
+          (issue) => ({ path: issue.path, message: issue.message })
+        ),
+      },
     });
     return;
   }

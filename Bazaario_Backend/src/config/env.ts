@@ -17,6 +17,8 @@ const envSchema = z.object({
 
   REDIS_URL: z.string().default('redis://localhost:6379'),
   REDIS_PASSWORD: z.string().optional(),
+  // Set to 'false' only if your Redis provider uses a private CA certificate.
+  REDIS_TLS_REJECT_UNAUTHORIZED: z.string().optional(),
 
   JWT_SECRET: z.string().min(32),
   JWT_ACCESS_EXPIRES: z.string().default('15m'),

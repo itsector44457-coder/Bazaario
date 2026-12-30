@@ -54,13 +54,31 @@ export function initSocket(httpServer: HttpServer): Server {
 
     void socket.join(`user:${userId}`);
 
-    socket.on('join_conversation', (data: { shopId: string; customerId?: string }) => {
-      if (!data?.shopId) return;
-      void socket.join(`shop:${data.shopId}`);
-      if (data.customerId) {
-        void socket.join(`conv:${data.shopId}:${data.customerId}`);
-      } else {
-        void socket.join(`conv:${data.shopId}:${userId}`);
+    socket.on('join_conversation', async (data: { shopId: string; customerId?: string }) => {
+      try {
+        if (!data?.shopId) return;
+        const shopRes = await db.query('SELECT owner_id FROM shops WHERE id = $1', [data.shopId]);
+        const ownerId = shopRes.rows[0]?.owner_id as string | undefined;
+        const isOwner = ownerId === userId;
+        if (!isOwner) {
+          // Customers may only join a shop conversation they are part of —
+          // never the shared shop-wide broadcast room (that would leak other
+          // customers' messages to this shop).
+          const convRes = await db.query(
+            `SELECT 1 FROM messages
+             WHERE shop_id = $1 AND (sender_id = $2 OR receiver_id = $2)
+             LIMIT 1`,
+            [data.shopId, userId]
+          );
+          if (!convRes.rowCount) return;
+        } else {
+          // Only the shop owner joins the shop-wide room.
+          await socket.join(`shop:${data.shopId}`);
+        }
+        const customerId = isOwner && data.customerId ? data.customerId : userId;
+        await socket.join(`conv:${data.shopId}:${customerId}`);
+      } catch (err) {
+        logger.error('join_conversation error', { error: (err as Error).message });
       }
     });
 
@@ -68,18 +86,33 @@ export function initSocket(httpServer: HttpServer): Server {
       'send_message',
       async (data: { shopId: string; content: string; receiverId?: string }) => {
         try {
-          if (!data?.shopId || !data?.content?.trim()) return;
+          const content = data?.content?.trim() ?? '';
+          if (!data?.shopId || !content || content.length > 2000) return;
 
           const shopResult = await db.query(
             'SELECT owner_id FROM shops WHERE id = $1',
             [data.shopId]
           );
           const ownerId = shopResult.rows[0]?.owner_id as string | undefined;
-          let receiverId = data.receiverId;
+          if (!ownerId) return;
+          const isOwner = ownerId === userId;
 
-          if (!receiverId) {
-            if (ownerId && ownerId !== userId) {
-              receiverId = ownerId;
+          // Receiver is always derived server-side. Customers can only ever
+          // message the shop owner (client-supplied receiverId is ignored);
+          // sellers may only reply within an existing conversation of their
+          // own shop.
+          let receiverId: string;
+          if (isOwner) {
+            if (data.receiverId) {
+              const convRes = await db.query(
+                `SELECT 1 FROM messages
+                 WHERE shop_id = $1
+                   AND ((sender_id = $2 AND receiver_id = $3) OR (sender_id = $3 AND receiver_id = $2))
+                 LIMIT 1`,
+                [data.shopId, userId, data.receiverId]
+              );
+              if (!convRes.rowCount) return;
+              receiverId = data.receiverId;
             } else {
               // Shop owner replying without explicit receiverId: reply to latest customer in this shop
               const lastCustomer = await db.query(
@@ -89,14 +122,16 @@ export function initSocket(httpServer: HttpServer): Server {
                  ORDER BY created_at DESC LIMIT 1`,
                 [userId, data.shopId]
               );
-              receiverId = (lastCustomer.rows[0]?.other_id as string | undefined) ?? ownerId ?? userId;
+              receiverId = (lastCustomer.rows[0]?.other_id as string | undefined) ?? userId;
             }
+          } else {
+            receiverId = ownerId;
           }
 
           const result = await db.query(
             `INSERT INTO messages (sender_id, receiver_id, shop_id, content)
              VALUES ($1, $2, $3, $4) RETURNING *`,
-            [userId, receiverId, data.shopId, data.content.trim()]
+            [userId, receiverId, data.shopId, content]
           );
 
           const senderRow = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [userId]);
@@ -106,11 +141,17 @@ export function initSocket(httpServer: HttpServer): Server {
             sender_avatar: senderRow.rows[0]?.avatar_url,
           };
 
-          chat.to(`shop:${data.shopId}`).to(`user:${receiverId}`).to(`user:${userId}`).emit('new_message', message);
+          const conversationCustomerId = isOwner ? receiverId : userId;
+          chat
+            .to(`shop:${data.shopId}`)
+            .to(`conv:${data.shopId}:${conversationCustomerId}`)
+            .to(`user:${receiverId}`)
+            .to(`user:${userId}`)
+            .emit('new_message', message);
 
           notifyUser(receiverId, 'new_message_alert', {
             shopId: data.shopId,
-            preview: data.content.trim().slice(0, 60),
+            preview: content.slice(0, 60),
           });
         } catch (err) {
           logger.error('send_message error', { error: (err as Error).message });

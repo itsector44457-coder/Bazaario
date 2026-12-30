@@ -90,12 +90,11 @@ export function createApp(): Application {
       service: 'Bazaario API',
       status: 'ok',
       health: '/health',
-      env: env.NODE_ENV,
     });
   });
 
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok', env: env.NODE_ENV, timestamp: new Date().toISOString() });
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
   // ── Global rate limit ─────────────────────────────────────────────────────────

@@ -324,7 +324,7 @@ export async function updateShopDocumentStatus(
     throw new AppError(404, 'DOCUMENT_NOT_FOUND', 'Document not found for this shop');
   }
 
-  await cacheDel(`shop:${shopId}`);
+  await cacheDel(`shop:v2:${shopId}`);
 
   const doc = res.rows[0] as RawVerificationDocument;
   fireAndForget(
@@ -447,7 +447,7 @@ export async function approveShop(shopId: string) {
     });
   }
 
-  await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  await Promise.all([cacheDel(`shop:v2:${shopId}`), cacheDel('admin:dashboard:stats')]);
 
   // Also send in-app notification (without exposing temp password)
   fireAndForget(notifyShopStatusOnly(shopId, 'approved'), 'approveShop.notify');
@@ -455,13 +455,13 @@ export async function approveShop(shopId: string) {
 
 export async function rejectShop(shopId: string) {
   await db.query(`UPDATE shops SET status = 'rejected' WHERE id = $1`, [shopId]);
-  await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  await Promise.all([cacheDel(`shop:v2:${shopId}`), cacheDel('admin:dashboard:stats')]);
   fireAndForget(notifyShopStatus(shopId, 'rejected'), 'rejectShop.notify');
 }
 
 export async function suspendShop(shopId: string) {
   await db.query(`UPDATE shops SET status = 'suspended' WHERE id = $1`, [shopId]);
-  await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  await Promise.all([cacheDel(`shop:v2:${shopId}`), cacheDel('admin:dashboard:stats')]);
   fireAndForget(notifyShopStatus(shopId, 'suspended'), 'suspendShop.notify');
 }
 
@@ -850,7 +850,7 @@ export async function deleteUser(userId: string) {
 
   // Invalidate cache
   for (const shopId of shopIds) {
-    await cacheDel(`shop:${shopId}`);
+    await cacheDel(`shop:v2:${shopId}`);
   }
   await cacheDel('admin:dashboard:stats');
   await cacheDel('products:trending:all');
@@ -996,7 +996,7 @@ export async function updateCommission(shopId: string, rate: number) {
     throw new AppError(400, 'INVALID_COMMISSION_RATE', 'Commission rate must be between 0 and 100');
   }
   await db.query('UPDATE shops SET commission_rate = $1 WHERE id = $2', [rate, shopId]);
-  await Promise.all([cacheDel(`shop:${shopId}`), cacheDel('admin:dashboard:stats')]);
+  await Promise.all([cacheDel(`shop:v2:${shopId}`), cacheDel('admin:dashboard:stats')]);
 }
 
 export async function getPayouts(query: Request['query']) {

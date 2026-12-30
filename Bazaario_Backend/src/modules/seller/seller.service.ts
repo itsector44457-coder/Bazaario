@@ -315,7 +315,7 @@ export async function updateSettings(sellerId: string, data: Record<string, unkn
     `UPDATE shops SET ${fields.join(', ')} WHERE id = $${i} RETURNING *`,
     values
   );
-  await cacheDel(`shop:${shop.id}`);
+  await cacheDel(`shop:v2:${shop.id}`);
   return result.rows[0];
 }
 
@@ -351,7 +351,7 @@ export async function uploadVerification(
   if (docType === 'shop_front') {
     await db.query('UPDATE shops SET photo_url = $1 WHERE id = $2', [uploaded.fileUrl, shop.id]);
   }
-  await cacheDel(`shop:${shop.id}`);
+  await cacheDel(`shop:v2:${shop.id}`);
   return result.rows[0];
 }
 

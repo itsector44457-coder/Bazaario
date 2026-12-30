@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, LogIn, Loader2 } from 'lucide-react';
@@ -58,6 +58,14 @@ export default function CheckoutView() {
     code: '',
     discount: 0,
   });
+
+  // One idempotency key per checkout attempt: retries after a failed payment
+  // popup reuse the same order instead of creating duplicates. The key is
+  // rotated whenever the cart/address/coupon (the purchase intent) changes.
+  const checkoutAttemptRef = useRef<string>(crypto.randomUUID());
+  useEffect(() => {
+    checkoutAttemptRef.current = crypto.randomUUID();
+  }, [cart.items, selectedAddressId, couponState.code]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
 
@@ -138,6 +146,7 @@ export default function CheckoutView() {
         payment_method: 'razorpay',
         address_snapshot: addressSnapshot,
         coupon_code: couponState.code || undefined,
+        idempotency_key: checkoutAttemptRef.current,
       });
 
       const loaded = await loadRazorpayScript();

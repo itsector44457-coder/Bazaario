@@ -6,6 +6,8 @@ export interface PlaceOrderInput {
   address_snapshot: Record<string, unknown>;
   coupon_code?: string;
   items?: { product_id: string; quantity: number }[];
+  /** Stable per checkout-attempt key; makes order submission idempotent. */
+  idempotency_key?: string;
 }
 
 export async function placeOrder(input: PlaceOrderInput): Promise<Order> {
