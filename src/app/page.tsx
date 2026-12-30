@@ -312,7 +312,10 @@ export default function HomePage() {
         }}
       />
 
-      <FloatingCategoryButton onClick={() => setIsCategoryMenuOpen(true)} />
+      <FloatingCategoryButton
+        onClick={() => setIsCategoryMenuOpen(true)}
+        activeCategoryId={selectedCategory}
+      />
       <CategoryDrawer
         isOpen={isCategoryMenuOpen}
         onClose={() => setIsCategoryMenuOpen(false)}
