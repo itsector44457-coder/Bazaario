@@ -9,7 +9,7 @@ export async function createOrder(req: Request, res: Response, next: NextFunctio
 }
 
 export async function verify(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try { success(res, await paymentsService.verifyPayment(req.body)); } catch (err) { next(err); }
+  try { success(res, await paymentsService.verifyPayment(req.body, req.user!.id)); } catch (err) { next(err); }
 }
 
 export async function webhook(req: Request, res: Response, next: NextFunction): Promise<void> {

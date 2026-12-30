@@ -15,7 +15,12 @@ export async function updateProfile(userId: string, data: { name?: string; avata
   const values: unknown[] = [];
   let i = 1;
   if (data.name) { fields.push(`name = $${i++}`); values.push(data.name); }
-  if (data.avatar_url) { fields.push(`avatar_url = $${i++}`); values.push(data.avatar_url); }
+  if (data.avatar_url) {
+    if (!/^https:\/\//.test(data.avatar_url) || data.avatar_url.length > 2048) {
+      throw new AppError(400, 'INVALID_AVATAR_URL', 'Avatar URL must be a valid https URL');
+    }
+    fields.push(`avatar_url = $${i++}`); values.push(data.avatar_url);
+  }
   if (!fields.length) throw new AppError(400, 'NO_FIELDS', 'Nothing to update');
   values.push(userId);
   const result = await db.query(

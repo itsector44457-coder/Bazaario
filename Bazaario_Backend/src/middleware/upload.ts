@@ -49,6 +49,28 @@ if (cloudinaryConfigured) {
   });
 }
 
+// Sniff the actual image type from magic bytes — the multipart-declared
+// mimetype is attacker-controlled and must not be trusted on its own.
+function sniffImageMime(buffer: Buffer): string | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47
+  ) {
+    return 'image/png';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.toString('ascii', 0, 4) === 'RIFF' &&
+    buffer.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 async function uploadImage(
   buffer: Buffer,
   mimetype: string,
@@ -60,6 +82,9 @@ async function uploadImage(
 
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimetype)) {
     throw new AppError(400, 'INVALID_FILE_TYPE', 'Only JPEG, PNG, and WebP images are allowed');
+  }
+  if (sniffImageMime(buffer) !== mimetype) {
+    throw new AppError(400, 'INVALID_FILE_TYPE', 'File content does not match an allowed image type');
   }
 
   const result = await new Promise<{ fileUrl: string; publicId: string }>((resolve, reject) => {

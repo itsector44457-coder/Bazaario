@@ -3,6 +3,8 @@ import Razorpay from 'razorpay';
 import { db } from '../../config/db';
 import { AppError } from '../../middleware/errorHandler';
 import { env, isConfiguredSecret } from '../../config/env';
+import { logger } from '../../config/logger';
+import { timingSafeEqualHex } from '../../utils/cryptoSafe';
 
 function getRazorpay(): Razorpay | null {
   if (!isConfiguredSecret(env.RAZORPAY_KEY_ID) || !isConfiguredSecret(env.RAZORPAY_KEY_SECRET)) {
@@ -52,11 +54,14 @@ export async function createRazorpayOrder(orderId: string, userId: string) {
   };
 }
 
-export async function verifyPayment(data: {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
-}) {
+export async function verifyPayment(
+  data: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  },
+  userId: string
+) {
   if (!isConfiguredSecret(env.RAZORPAY_KEY_SECRET)) {
     throw new AppError(503, 'PAYMENT_NOT_CONFIGURED', 'Razorpay not configured');
   }
@@ -67,13 +72,25 @@ export async function verifyPayment(data: {
     .update(body)
     .digest('hex');
 
-  if (expectedSignature !== data.razorpay_signature) {
+  if (!data.razorpay_signature || !timingSafeEqualHex(expectedSignature, data.razorpay_signature)) {
     throw new AppError(400, 'INVALID_SIGNATURE', 'Payment signature verification failed');
+  }
+
+  // Bind verification to the paying shopper and never resurrect an order that
+  // is no longer pending (e.g. cancelled / timed out).
+  const orderRes = await db.query(
+    'SELECT id, shopper_id FROM orders WHERE razorpay_order_id = $1',
+    [data.razorpay_order_id]
+  );
+  if (!orderRes.rowCount) throw new AppError(404, 'ORDER_NOT_FOUND', 'Order not found');
+  const owned = orderRes.rows[0] as { id: string; shopper_id: string };
+  if (owned.shopper_id !== userId) {
+    throw new AppError(403, 'FORBIDDEN', 'This payment does not belong to your account');
   }
 
   await db.query(
     `UPDATE orders SET payment_status = 'paid', status = 'confirmed'
-     WHERE razorpay_order_id = $1`,
+     WHERE razorpay_order_id = $1 AND payment_status = 'pending'`,
     [data.razorpay_order_id]
   );
 
@@ -90,18 +107,48 @@ export async function handleWebhook(rawBody: Buffer, signature: string): Promise
     .update(rawBody)
     .digest('hex');
 
-  if (expectedSignature !== signature) {
+  if (!signature || !timingSafeEqualHex(expectedSignature, signature)) {
     throw new AppError(400, 'INVALID_WEBHOOK_SIGNATURE', 'Webhook signature invalid');
   }
 
   const event = JSON.parse(rawBody.toString()) as {
     event: string;
-    payload?: { payment?: { entity?: { order_id?: string } } };
+    payload?: {
+      payment?: { entity?: { order_id?: string; amount?: number; currency?: string } };
+    };
   };
 
   if (event.event === 'payment.captured') {
-    const orderId = event.payload?.payment?.entity?.order_id;
+    const entity = event.payload?.payment?.entity;
+    const orderId = entity?.order_id;
     if (orderId) {
+      // Defence in depth: the captured amount/currency must match the order
+      // total recorded server-side before anything is marked paid.
+      const orderRes = await db.query(
+        'SELECT total FROM orders WHERE razorpay_order_id = $1',
+        [orderId]
+      );
+      const order = orderRes.rows[0] as { total: number } | undefined;
+      if (!order) {
+        logger.warn('Razorpay webhook for unknown order', { razorpayOrderId: orderId });
+        return;
+      }
+      const expectedPaise = Math.round(Number(order.total) * 100);
+      if (typeof entity?.amount === 'number' && entity.amount !== expectedPaise) {
+        logger.error('Razorpay webhook amount mismatch — ignoring event', {
+          razorpayOrderId: orderId,
+          expectedPaise,
+          receivedPaise: entity.amount,
+        });
+        return;
+      }
+      if (entity?.currency && entity.currency !== 'INR') {
+        logger.error('Razorpay webhook currency mismatch — ignoring event', {
+          razorpayOrderId: orderId,
+          currency: entity.currency,
+        });
+        return;
+      }
       await db.query(
         `UPDATE orders SET payment_status = 'paid', status = 'confirmed'
          WHERE razorpay_order_id = $1 AND payment_status = 'pending'`,

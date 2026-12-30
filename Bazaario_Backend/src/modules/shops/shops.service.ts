@@ -12,12 +12,23 @@ import {
 import { createNotification, notifyAdmins } from '../notifications/notifications.service';
 import type { Request } from 'express';
 
+// Public shop payload columns. NEVER add pan_number, aadhaar_number,
+// bank_account, ifsc_code, commission_rate or owner_id here — these are
+// private KYC/business fields and the shop list/detail endpoints are
+// unauthenticated.
+const PUBLIC_SHOP_COLUMNS =
+  's.id, s.name, s.category_id, s.phone, s.address, s.city, s.pincode, s.lat, s.lng, ' +
+  's.open_time, s.close_time, s.has_delivery, s.has_pickup, s.photo_url, s.gstin, ' +
+  's.description, s.status, s.rating, s.reviews_count, s.subscription_active, s.created_at';
+
 export async function listShops(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);
-  const { city, category_id, q, status = 'approved' } = query;
+  const { city, category_id, q } = query;
 
+  // Public listing only ever shows approved shops — never trust a
+  // client-supplied `status` filter (would enumerate pending/suspended KYC).
   const conditions: string[] = [`s.status = $1`];
-  const values: unknown[] = [status];
+  const values: unknown[] = ['approved'];
   let idx = 2;
 
   if (city) { conditions.push(`s.city ILIKE $${idx++}`); values.push(`%${city}%`); }
@@ -32,7 +43,7 @@ export async function listShops(query: Request['query']) {
 
   const [data, count] = await Promise.all([
     db.query(
-      `SELECT s.*, c.name as category_name, c.slug as category_slug,
+      `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug,
          COUNT(p.id) FILTER (WHERE p.is_active = true AND p.status != 'draft')::int as products_count
        FROM shops s
        LEFT JOIN categories c ON c.id = s.category_id
@@ -53,11 +64,11 @@ export async function listShops(query: Request['query']) {
 }
 
 export async function getShop(shopId: string) {
-  const cached = await cacheGet(`shop:${shopId}`);
+  const cached = await cacheGet(`shop:v2:${shopId}`);
   if (cached) return cached;
 
   const result = await db.query(
-    `SELECT s.*, c.name as category_name, c.slug as category_slug, u.name as owner_name,
+    `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, u.name as owner_name,
        (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id AND p.is_active = true AND p.status != 'draft') as products_count
      FROM shops s
      LEFT JOIN categories c ON c.id = s.category_id
@@ -81,7 +92,7 @@ export async function getShop(shopId: string) {
   );
 
   const shop = { ...result.rows[0], offers: coupons.rows };
-  await cacheSet(`shop:${shopId}`, shop, 300);
+  await cacheSet(`shop:v2:${shopId}`, shop, 300);
   return shop;
 }
 
@@ -208,7 +219,7 @@ export async function updateShop(shopId: string, ownerId: string, data: Record<s
     `UPDATE shops SET ${fields.join(', ')} WHERE id = $${i} RETURNING *`,
     values
   );
-  await cacheDel(`shop:${shopId}`);
+  await cacheDel(`shop:v2:${shopId}`);
   return result.rows[0];
 }
 

@@ -109,6 +109,11 @@ export const resetPasswordSchema = z.object({
   password: z.string().min(8),
 });
 
+export const setPasswordSchema = z.object({
+  current_password: z.string().min(1),
+  new_password: z.string().min(8),
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type GoogleSellerDocumentType = z.infer<typeof googleSellerDocumentUploadSchema>['doc_type'];

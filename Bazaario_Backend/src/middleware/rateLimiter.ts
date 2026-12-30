@@ -20,6 +20,7 @@ export function rateLimiter(opts: RateLimitOptions): RequestHandler {
       res.setHeader('X-RateLimit-Remaining', Math.max(0, opts.max - current));
 
       if (current > opts.max) {
+        res.setHeader('Retry-After', String(opts.windowSecs));
         res.status(429).json({
           success: false,
           error: { code: 'RATE_LIMIT_EXCEEDED', message: 'Too many requests, please slow down.' },

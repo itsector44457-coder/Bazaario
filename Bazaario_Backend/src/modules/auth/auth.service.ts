@@ -2,8 +2,8 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
 import { db } from '../../config/db';
-import { kvGet, kvSet, kvDel, cacheDel } from '../../config/redis';
-import { signAccessToken, signRefreshToken, verifyAccessToken, JwtPayload } from '../../utils/jwt';
+import { kvGet, kvSet, kvDel, kvIncr, cacheDel } from '../../config/redis';
+import { signAccessToken, signRefreshToken, verifyRefreshToken, JwtPayload } from '../../utils/jwt';
 import { sendOtp, verifyOtp } from '../../utils/otp';
 import { consumeEmailOtp, issueEmailOtp, normalizeEmail, type EmailOtpPurpose, type EmailOtpRole } from '../../utils/emailOtp';
 import { AppError } from '../../middleware/errorHandler';
@@ -30,6 +30,35 @@ import type { z } from 'zod';
 
 const googleClient = new OAuth2Client(env.GOOGLE_CLIENT_ID);
 const REFRESH_TTL = 30 * 24 * 60 * 60; // 30 days in seconds
+
+// Per-account login throttling: after LOGIN_MAX_FAILURES failed attempts the
+// identifier is locked out until the window expires (generic 429). The counter
+// is keyed by a hash of the identifier so emails/phones never sit in Redis keys.
+const LOGIN_MAX_FAILURES = 10;
+const LOGIN_WINDOW_SECS = 15 * 60;
+
+function loginFailKey(normalizedIdentifier: string): string {
+  const hash = crypto.createHash('sha256').update(normalizedIdentifier).digest('hex');
+  return `loginfail:${hash}`;
+}
+
+// Dummy bcrypt hash (cost 12) compared against when the account does not exist
+// or has no password, so response timing does not reveal account existence.
+let dummyPasswordHash: string | null = null;
+function getDummyPasswordHash(): string {
+  if (!dummyPasswordHash) {
+    dummyPasswordHash = bcrypt.hashSync('bazaario-timing-equalizer', 12);
+  }
+  return dummyPasswordHash;
+}
+
+/**
+ * Revoke all refresh sessions issued before now (used on password reset and
+ * forced password change). Enforced at refresh time via the token `iat`.
+ */
+async function revokeUserSessions(userId: string): Promise<void> {
+  await kvSet(`authz_cutoff:${userId}`, String(Math.floor(Date.now() / 1000)), REFRESH_TTL);
+}
 
 async function generateTokenPair(payload: JwtPayload): Promise<{ accessToken: string; refreshToken: string }> {
   const accessToken = signAccessToken(payload);
@@ -122,6 +151,15 @@ export async function login(input: LoginInput) {
   const normalizedIdentifier = identifier.includes('@') ? identifier.toLowerCase() : identifier;
   const { password } = input;
 
+  const failKey = loginFailKey(normalizedIdentifier);
+  const existingFailures = Number((await kvGet(failKey)) ?? 0);
+  if (existingFailures >= LOGIN_MAX_FAILURES) {
+    throw new AppError(429, 'TOO_MANY_ATTEMPTS', 'Too many failed sign-in attempts. Please wait a few minutes and try again.');
+  }
+  const recordFailure = async (): Promise<void> => {
+    await kvIncr(failKey, LOGIN_WINDOW_SECS);
+  };
+
   const result = await db.query(
     `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, must_change_password, email_verified, email_verified_at, created_at
      FROM users
@@ -130,6 +168,8 @@ export async function login(input: LoginInput) {
   );
 
   if (!result.rowCount || result.rowCount === 0) {
+    await bcrypt.compare(password, getDummyPasswordHash()).catch(() => false);
+    await recordFailure();
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
   }
 
@@ -140,19 +180,23 @@ export async function login(input: LoginInput) {
     email_verified?: boolean; email_verified_at?: string | null; created_at: string;
   };
 
-  if (!user.is_active) {
-    throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
-  }
-
   if (!user.password_hash) {
-    throw new AppError(401, 'INVALID_CREDENTIALS', 'Please sign in with OTP or Google for this account');
+    await bcrypt.compare(password, getDummyPasswordHash()).catch(() => false);
+    await recordFailure();
+    throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
   }
 
   const valid = await bcrypt.compare(password, user.password_hash);
   if (!valid || user.role !== input.role) {
+    await recordFailure();
     throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email/phone or password');
   }
 
+  if (!user.is_active) {
+    throw new AppError(403, 'ACCOUNT_BANNED', 'Account has been suspended');
+  }
+
+  await kvDel(failKey);
   const tokens = await generateTokenPair({ id: user.id, role: user.role });
   const { password_hash: _, ...safeUser } = user;
 
@@ -323,6 +367,9 @@ export async function googleLogin(idToken: string, role: 'shopper' | 'seller') {
   }
   const payload = ticket.getPayload();
   if (!payload?.email) throw new AppError(400, 'INVALID_GOOGLE_TOKEN', 'Could not verify Google token');
+  if (payload.email_verified !== true) {
+    throw new AppError(401, 'INVALID_GOOGLE_TOKEN', 'Google email is not verified');
+  }
 
   const { email, name, sub: googleId, picture } = payload;
 
@@ -584,7 +631,7 @@ export async function registerGoogleSeller(input: GoogleSellerRegistrationInput)
     transactionStarted = false;
     await cacheDel('admin:dashboard:stats');
     if (existingShopId) {
-      await cacheDel(`shop:${existingShopId}`);
+      await cacheDel(`shop:v2:${existingShopId}`);
     }
   } catch (error) {
     if (transactionStarted) {
@@ -663,13 +710,30 @@ export async function refreshToken(token: string) {
 
   let payload: JwtPayload;
   try {
-    payload = verifyAccessToken(token);
+    payload = verifyRefreshToken(token);
   } catch {
-    payload = JSON.parse(stored) as JwtPayload;
+    await kvDel(`session:${token}`);
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Refresh token expired or invalid');
+  }
+
+  // Sessions issued before a password reset / forced change are revoked.
+  const cutoff = await kvGet(`authz_cutoff:${payload.id}`);
+  if (cutoff && payload.iat && payload.iat < Number(cutoff)) {
+    await kvDel(`session:${token}`);
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Session revoked. Please sign in again.');
+  }
+
+  // Re-check account state and role on every refresh so suspension or role
+  // changes take effect immediately instead of at stored-token issuance time.
+  const userRes = await db.query('SELECT role, is_active FROM users WHERE id = $1', [payload.id]);
+  const current = userRes.rows[0] as { role: JwtPayload['role']; is_active: boolean } | undefined;
+  if (!current || !current.is_active) {
+    await kvDel(`session:${token}`);
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Session revoked. Please sign in again.');
   }
 
   await kvDel(`session:${token}`);
-  return generateTokenPair({ id: payload.id, role: payload.role });
+  return generateTokenPair({ id: payload.id, role: current.role });
 }
 
 export async function logout(refreshToken: string): Promise<void> {
@@ -677,8 +741,15 @@ export async function logout(refreshToken: string): Promise<void> {
   logger.info('User logged out, refresh token revoked');
 }
 
-export async function forgotPassword(email: string): Promise<void> {
-  const result = await db.query('SELECT id, name, email FROM users WHERE email = $1', [email]);
+export async function forgotPassword(emailInput: string): Promise<void> {
+  const email = normalizeEmail(emailInput);
+
+  // Per-email hourly cap (silent) to prevent password-reset mail bombing.
+  const capKey = `resetreq:${crypto.createHash('sha256').update(email).digest('hex')}`;
+  const sends = await kvIncr(capKey, 60 * 60);
+  if (sends > 5) return;
+
+  const result = await db.query('SELECT id, name, email FROM users WHERE LOWER(email) = $1', [email]);
   if (!result.rowCount || result.rowCount === 0) return;
 
   const user = result.rows[0] as { id: string; name?: string; email: string };
@@ -712,6 +783,7 @@ export async function setPasswordAfterApproval(userId: string, currentPassword: 
     'UPDATE users SET password_hash = $1, must_change_password = false WHERE id = $2',
     [hash, userId]
   );
+  await revokeUserSessions(userId);
 }
 
 export async function resetPassword(token: string, newPassword: string): Promise<void> {
@@ -724,6 +796,7 @@ export async function resetPassword(token: string, newPassword: string): Promise
     [hash, userId]
   );
   await kvDel(`reset:${token}`);
+  await revokeUserSessions(userId);
 
   const user = updated.rows[0] as { name?: string; email?: string } | undefined;
   sendPasswordChangedEmail({ to: user?.email, name: user?.name });

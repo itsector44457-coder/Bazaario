@@ -12,7 +12,8 @@
     "db:seed": "ts-node db/seed.ts",
     "db:setup": "ts-node db/migrate.ts up && ts-node db/seed.ts",
     "admin:bootstrap": "ts-node db/provision-admin.ts",
-    "db:seed-products": "ts-node db/seed-products.ts"
+    "db:seed-products": "ts-node db/seed-products.ts",
+    "test": "DATABASE_URL=postgres://localhost:5432/bazaario_test JWT_SECRET=test-only-jwt-secret-for-unit-tests-0123456789 RAZORPAY_WEBHOOK_SECRET=test-webhook-secret VERCEL=1 node -r ts-node/register/transpile-only test/security.test.ts"
   },
   "dependencies": {
     "@neon/config": "^1.14.17",

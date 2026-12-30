@@ -8,17 +8,22 @@ import {
   sendOrderPlacedSellerEmail,
 } from '../../services/email.service';
 import { createNotification, notifyAdmins } from '../notifications/notifications.service';
+import { kvGet, kvSet } from '../../config/redis';
+import type { PlaceOrderInput } from './orders.schema';
 import type { Request } from 'express';
 
-export async function placeOrder(
-  userId: string,
-  data: {
-    payment_method: string;
-    address_snapshot: Record<string, unknown>;
-    coupon_code?: string;
-    items?: { product_id: string; quantity: number }[];
+export async function placeOrder(userId: string, data: PlaceOrderInput) {
+  // Idempotent replay: a retry with the same key (double-click, network
+  // retry, payment-popup retry) returns the original order instead of
+  // creating a duplicate and decrementing stock twice.
+  const idempotencyKey = data.idempotency_key;
+  if (idempotencyKey) {
+    const existingOrderId = await kvGet(`orderidem:${userId}:${idempotencyKey}`);
+    if (existingOrderId) {
+      return getOrder(existingOrderId, userId);
+    }
   }
-) {
+
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -34,16 +39,28 @@ export async function placeOrder(
     }[] = [];
 
     if (Array.isArray(data.items) && data.items.length > 0) {
+      // Aggregate duplicate product lines, then lock product rows in a
+      // deterministic order (FOR UPDATE) so concurrent checkouts cannot
+      // oversell the same stock.
+      const aggregated = new Map<string, number>();
       for (const reqItem of data.items) {
+        aggregated.set(
+          reqItem.product_id,
+          (aggregated.get(reqItem.product_id) ?? 0) + Number(reqItem.quantity || 1)
+        );
+      }
+      const sortedItems = [...aggregated.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      for (const [productId, quantity] of sortedItems) {
         const prodRes = await client.query(
           `SELECT id as product_id, price, name, images[1] as image, shop_id, stock_count
            FROM products
-           WHERE id = $1 AND is_active = true AND in_stock = true`,
-          [reqItem.product_id]
+           WHERE id = $1 AND is_active = true AND in_stock = true
+           FOR UPDATE`,
+          [productId]
         );
         if (prodRes.rowCount) {
           const row = prodRes.rows[0] as Omit<(typeof items)[number], 'quantity'>;
-          items.push({ ...row, quantity: Math.max(1, Number(reqItem.quantity) || 1) });
+          items.push({ ...row, quantity: Math.max(1, quantity) });
         }
       }
     } else {
@@ -51,7 +68,9 @@ export async function placeOrder(
         `SELECT ci.product_id, ci.quantity, p.price, p.name, p.images[1] as image, p.shop_id, p.stock_count
          FROM cart_items ci
          JOIN products p ON p.id = ci.product_id
-         WHERE ci.user_id = $1 AND p.is_active = true AND p.in_stock = true`,
+         WHERE ci.user_id = $1 AND p.is_active = true AND p.in_stock = true
+         ORDER BY ci.product_id
+         FOR UPDATE OF p`,
         [userId]
       );
       items = cartResult.rows as typeof items;
@@ -144,6 +163,10 @@ export async function placeOrder(
     }
 
     await client.query('COMMIT');
+
+    if (idempotencyKey) {
+      await kvSet(`orderidem:${userId}:${idempotencyKey}`, order.id, 24 * 60 * 60);
+    }
 
     const fullOrder = await getOrder(order.id, userId);
 
