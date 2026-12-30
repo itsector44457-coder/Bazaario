@@ -4,7 +4,6 @@ import {
   SITE_EMAIL,
   SITE_LOGO_PATH,
   SITE_NAME,
-  SITE_TWITTER_URL,
   SITE_URL,
   absoluteUrl,
   cleanText,
@@ -29,7 +28,6 @@ export function organizationSchema(): JsonRecord {
     logo: absoluteUrl(SITE_LOGO_PATH),
     description: SITE_DESCRIPTION,
     email: SITE_EMAIL,
-    sameAs: [SITE_TWITTER_URL],
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'customer support',

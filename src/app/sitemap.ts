@@ -69,6 +69,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.65,
     },
     {
+      url: absoluteUrl('/faq'),
+      changeFrequency: 'monthly',
+      priority: 0.6,
+    },
+    {
       url: absoluteUrl('/contact'),
       changeFrequency: 'yearly',
       priority: 0.5,

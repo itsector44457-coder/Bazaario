@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import MobileBottomNavClient from "@/components/navbar/MobileBottomNavClient";
+import AiChat from '@/components/chat/AiChat';
 import QueryProvider from "@/providers/QueryProvider";
 import AuthProvider from "@/providers/AuthProvider";
 import {
@@ -9,7 +10,6 @@ import {
   SITE_KEYWORDS,
   SITE_NAME,
   SITE_TITLE,
-  SITE_TWITTER_HANDLE,
   SITE_URL,
 } from "@/lib/seo/site";
 
@@ -71,8 +71,6 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    site: SITE_TWITTER_HANDLE,
-    creator: SITE_TWITTER_HANDLE,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
@@ -96,6 +94,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <QueryProvider>
             {children}
             <MobileBottomNavClient />
+            <AiChat />
           </QueryProvider>
         </AuthProvider>
       </body>
