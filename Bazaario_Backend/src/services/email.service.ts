@@ -1,8 +1,137 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import crypto from 'crypto';
 import { env, isConfiguredSecret } from '../config/env';
 import { logger } from '../config/logger';
+import { db } from '../config/db';
+import { decryptSecret } from '../utils/secretCrypto';
 
 let transporter: Transporter | null = null;
+let transporterKey = '';
+
+/**
+ * Effective SMTP settings used for EVERY email (system + Super Admin).
+ * Priority: Super Admin Email Center se saved settings (DB, encrypted password)
+ *           → server .env (SMTP_* / EMAIL_FROM) fallback.
+ * Isse Super Admin apni email ID — e.g. connect@bazaario.online — panel se hi
+ * connect kar sakta hai, server restart / redeploy ki tension nahi.
+ */
+export interface EffectiveSmtpSettings {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  fromName: string;
+  fromAddress: string;
+  replyTo: string;
+  source: 'admin-panel' | 'environment' | 'not-configured';
+}
+
+let cachedSettings: EffectiveSmtpSettings | null = null;
+let cachedSettingsExpiresAt = 0;
+
+function buildEnvSettings(): EffectiveSmtpSettings {
+  const configured = isConfiguredSecret(env.SMTP_USER) && isConfiguredSecret(env.SMTP_PASS);
+  const secure = env.SMTP_SECURE ?? env.SMTP_PORT === 465;
+  // EMAIL_FROM may be "Bazaario <connect@bazaario.online>" or just an address.
+  const rawFrom = env.EMAIL_FROM?.trim() || '';
+  const match = rawFrom.match(/^(.*?)<([^>]+)>$/)?.slice(1);
+  return {
+    host: env.SMTP_HOST.trim(),
+    port: env.SMTP_PORT,
+    secure,
+    user: env.SMTP_USER?.trim() || '',
+    pass: env.SMTP_PASS?.trim() || '',
+    fromName: (match?.[0]?.trim().replace(/^"|"$/g, '') || env.APP_NAME).toString(),
+    fromAddress: (match?.[1] || rawFrom || env.SMTP_USER?.trim() || env.SUPPORT_EMAIL).trim(),
+    replyTo: env.SUPPORT_EMAIL,
+    source: configured ? 'environment' : 'not-configured',
+  };
+}
+
+async function loadDbSettings(): Promise<EffectiveSmtpSettings | null> {
+  try {
+    const res = await db.query(
+      `SELECT smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass_encrypted,
+              from_name, from_address, reply_to, is_enabled
+       FROM admin_email_settings WHERE id = 1`
+    );
+    if (!res.rowCount) return null;
+    const row = res.rows[0] as Record<string, unknown>;
+    if (row.is_enabled === false) return null;
+    const pass = decryptSecret(String(row.smtp_pass_encrypted ?? '')) || '';
+    const user = String(row.smtp_user ?? '').trim();
+    const host = String(row.smtp_host ?? '').trim();
+    if (!host || !user || !isConfiguredSecret(pass)) return null;
+    return {
+      host,
+      port: Number(row.smtp_port) || 465,
+      secure: row.smtp_secure !== false,
+      user,
+      pass,
+      fromName: String(row.from_name ?? env.APP_NAME).trim() || env.APP_NAME,
+      fromAddress: String(row.from_address ?? user).trim() || user,
+      replyTo: String(row.reply_to ?? env.SUPPORT_EMAIL).trim() || env.SUPPORT_EMAIL,
+      source: 'admin-panel',
+    };
+  } catch {
+    // Table may not exist yet (migration pending) — silently fall back to env.
+    return null;
+  }
+}
+
+export async function getEffectiveSmtpSettings(forceRefresh = false): Promise<EffectiveSmtpSettings> {
+  const now = Date.now();
+  if (!forceRefresh && cachedSettings && now < cachedSettingsExpiresAt) return cachedSettings;
+  const fromDb = await loadDbSettings();
+  cachedSettings = fromDb ?? buildEnvSettings();
+  cachedSettingsExpiresAt = now + 30_000;
+  return cachedSettings;
+}
+
+/** Super Admin jab settings save kare — purana transporter + cache turant clear. */
+export function invalidateEmailSettingsCache(): void {
+  cachedSettings = null;
+  cachedSettingsExpiresAt = 0;
+  if (transporter) {
+    transporter.close();
+    transporter = null;
+    transporterKey = '';
+  }
+}
+
+export function isSmtpSettingsConfigured(settings: EffectiveSmtpSettings): boolean {
+  return Boolean(settings.host && settings.user && isConfiguredSecret(settings.pass));
+}
+
+export interface EmailConfigStatus {
+  configured: boolean;
+  source: EffectiveSmtpSettings['source'];
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  from: string;
+  fromAddress: string;
+  replyTo: string;
+  supportEmail: string;
+}
+
+export async function getEmailConfigStatus(forceRefresh = false): Promise<EmailConfigStatus> {
+  const s = await getEffectiveSmtpSettings(forceRefresh);
+  return {
+    configured: isSmtpSettingsConfigured(s),
+    source: s.source,
+    host: s.host,
+    port: s.port,
+    secure: s.secure,
+    user: s.user,
+    from: `${s.fromName} <${s.fromAddress}>`,
+    fromAddress: s.fromAddress,
+    replyTo: s.replyTo,
+    supportEmail: env.SUPPORT_EMAIL,
+  };
+}
 
 type EmailTone = 'brand' | 'success' | 'info' | 'warning' | 'danger';
 
@@ -47,10 +176,12 @@ const TONE_STYLES: Record<EmailTone, ToneStyle> = {
 };
 
 export function isEmailConfigured(): boolean {
+  if (cachedSettings && isSmtpSettingsConfigured(cachedSettings)) return true;
   return isConfiguredSecret(env.SMTP_USER) && isConfiguredSecret(env.SMTP_PASS);
 }
 
-function getFromAddress(): string {
+function getFromAddress(settings?: EffectiveSmtpSettings): string {
+  if (settings) return `${settings.fromName} <${settings.fromAddress}>`;
   const configured = env.EMAIL_FROM?.trim();
   if (configured) return configured;
   return `${env.APP_NAME} <${env.SMTP_USER?.trim() || env.SUPPORT_EMAIL}>`;
@@ -63,7 +194,7 @@ function getCleanDomain(): string {
     .replace(/\/+$/, '');
 }
 
-function getAppBaseUrl(): string {
+export function getAppBaseUrl(): string {
   return env.APP_URL.trim().replace(/\/+$/, '');
 }
 
@@ -74,58 +205,89 @@ function getLogoUrl(): string {
   return `https://www.${domain}/Images/email-logo.png`;
 }
 
-function getTransporter(): Transporter | null {
-  if (!isEmailConfigured()) return null;
-  if (!transporter) {
-    const secure = env.SMTP_SECURE ?? env.SMTP_PORT === 465;
-    const isGmail = env.SMTP_HOST.toLowerCase().includes('gmail');
-    const normalizedPass = isGmail ? env.SMTP_PASS!.replace(/\s+/g, '') : env.SMTP_PASS!;
-    transporter = nodemailer.createTransport({
-      host: env.SMTP_HOST.trim(),
-      port: env.SMTP_PORT,
-      secure,
-      auth: {
-        user: env.SMTP_USER!.trim(),
-        pass: normalizedPass,
-      },
-      pool: !process.env.VERCEL,
-      maxConnections: 3,
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-    });
+function settingsFingerprint(s: EffectiveSmtpSettings): string {
+  return crypto
+    .createHash('sha256')
+    .update(`${s.host}|${s.port}|${s.secure}|${s.user}|${callbackSafePass(s)}`)
+    .digest('hex');
+}
+
+function callbackSafePass(s: EffectiveSmtpSettings): string {
+  return s.host.toLowerCase().includes('gmail') ? s.pass.replace(/\s+/g, '') : s.pass;
+}
+
+export function createTransporterFor(settings: EffectiveSmtpSettings): Transporter | null {
+  if (!isSmtpSettingsConfigured(settings)) return null;
+  return nodemailer.createTransport({
+    host: settings.host.trim(),
+    port: settings.port,
+    secure: settings.secure,
+    auth: {
+      user: settings.user.trim(),
+      pass: callbackSafePass(settings),
+    },
+    pool: !process.env.VERCEL,
+    maxConnections: 3,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
+}
+
+function getTransporter(settings: EffectiveSmtpSettings): Transporter | null {
+  if (!isSmtpSettingsConfigured(settings)) return null;
+  const key = settingsFingerprint(settings);
+  if (!transporter || transporterKey !== key) {
+    if (transporter) transporter.close();
+    transporter = createTransporterFor(settings);
+    transporterKey = key;
   }
   return transporter;
 }
 
+/** Connection verify — saved settings ya form me bhara hua draft, dono test kar sakte hain. */
+export async function verifySmtpSettings(settings: EffectiveSmtpSettings): Promise<{ ok: boolean; error?: string }> {
+  const tx = createTransporterFor(settings);
+  if (!tx) return { ok: false, error: 'SMTP host, email ID ya password adhura hai. Pehle poori details bharo.' };
+  try {
+    await tx.verify();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  } finally {
+    tx.close();
+  }
+}
+
 export async function verifyEmailTransport(): Promise<boolean> {
-  const tx = getTransporter();
+  const settings = await getEffectiveSmtpSettings();
+  const tx = getTransporter(settings);
   if (!tx) {
-    logger.warn('SMTP not configured — email notifications disabled');
+    logger.warn('SMTP not configured — email notifications disabled (Super Admin > Email Center se connect karo)');
     return false;
   }
   try {
     await tx.verify();
-    const from = getFromAddress();
-    logger.info(`✅ SMTP email service verified (${env.SMTP_HOST}:${env.SMTP_PORT} as ${from})`);
-    if (env.SMTP_HOST.toLowerCase().includes('gmail') && !getCleanDomain().includes('gmail')) {
+    const from = getFromAddress(settings);
+    logger.info(`✅ SMTP email service verified (${settings.host}:${settings.port} as ${from})`);
+    if (settings.host.toLowerCase().includes('gmail') && !getCleanDomain().includes('gmail')) {
       logger.warn(
-        `SMTP is still using Gmail (${env.SMTP_USER}). Switch SMTP_HOST/SMTP_USER/SMTP_PASS/EMAIL_FROM to send from ${env.SUPPORT_EMAIL}.`
+        `SMTP is still using Gmail (${settings.user}). Switch SMTP_HOST/SMTP_USER/SMTP_PASS/EMAIL_FROM to send from ${env.SUPPORT_EMAIL}.`
       );
     }
     return true;
   } catch (err) {
     logger.warn('SMTP verification failed', {
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      user: env.SMTP_USER,
+      host: settings.host,
+      port: settings.port,
+      user: settings.user,
       error: err instanceof Error ? err.message : String(err),
     });
     return false;
   }
 }
 
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -149,7 +311,7 @@ function renderBrandWordmark(): string {
   return `<span style="color:#08265c;">${escapeHtml(name)}</span>`;
 }
 
-function renderInfoCard(rows: { label: string; value: string; valueColor?: string; bold?: boolean }[]): string {
+export function renderInfoCard(rows: { label: string; value: string; valueColor?: string; bold?: boolean }[]): string {
   const body = rows
     .map((row, idx) => {
       const borderStyle = idx < rows.length - 1 ? 'border-bottom:1px solid #e2e8f0;' : '';
@@ -413,28 +575,46 @@ export function renderEmailShell(params: {
 </html>`;
 }
 
-export async function sendEmail(options: {
+export interface SendEmailResult {
+  ok: boolean;
+  error?: string;
+  messageId?: string;
+  from?: string;
+}
+
+/**
+ * Detailed send — Super Admin Email Center isse history/error ke saath use karta hai.
+ * Har email effective settings (panel wali connect@bazaario.online ya .env) se jaata hai.
+ */
+export async function sendEmailDetailed(options: {
   to: string | null | undefined;
   subject: string;
   html: string;
   text?: string;
-}): Promise<boolean> {
+}): Promise<SendEmailResult> {
   const recipient = options.to?.trim();
-  if (!recipient || !recipient.includes('@')) return false;
-
-  const tx = getTransporter();
-  if (!tx) {
-    logger.debug('Skipped email send (SMTP unconfigured)', { to: recipient, subject: options.subject });
-    return false;
+  if (!recipient || !recipient.includes('@')) {
+    return { ok: false, error: 'Recipient email ID sahi nahi hai.' };
   }
 
-  const fromAddress = getFromAddress();
+  const settings = await getEffectiveSmtpSettings();
+  const tx = getTransporter(settings);
+  if (!tx) {
+    logger.debug('Skipped email send (SMTP unconfigured)', { to: recipient, subject: options.subject });
+    return {
+      ok: false,
+      error:
+        'Email connect nahi hai. Super Admin > Email Center > "Apni email connect karo" me SMTP details bharo (jaise connect@bazaario.online), ya server .env me SMTP_USER/SMTP_PASS set karo.',
+    };
+  }
+
+  const fromAddress = getFromAddress(settings);
   const plainText = options.text?.trim() || htmlToPlainText(options.html);
 
   try {
     const info = await tx.sendMail({
       from: fromAddress,
-      replyTo: env.SUPPORT_EMAIL,
+      replyTo: settings.replyTo || env.SUPPORT_EMAIL,
       to: recipient,
       subject: options.subject,
       html: options.html,
@@ -446,17 +626,28 @@ export async function sendEmail(options: {
       subject: options.subject,
       messageId: info.messageId,
     });
-    return true;
+    return { ok: true, messageId: info.messageId, from: fromAddress };
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     logger.error('Failed to send email', {
-      host: env.SMTP_HOST,
+      host: settings.host,
       from: fromAddress,
       to: recipient,
       subject: options.subject,
-      error: err instanceof Error ? err.message : String(err),
+      error: message,
     });
-    return false;
+    return { ok: false, error: message, from: fromAddress };
   }
+}
+
+export async function sendEmail(options: {
+  to: string | null | undefined;
+  subject: string;
+  html: string;
+  text?: string;
+}): Promise<boolean> {
+  const result = await sendEmailDetailed(options);
+  return result.ok;
 }
 
 export function fireAndForget(promise: Promise<unknown>, context: string): void {

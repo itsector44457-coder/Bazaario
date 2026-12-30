@@ -1,7 +1,7 @@
 {
   "name": "bazaario-backend",
   "version": "1.0.0",
-  "description": "Bazaario Hyperlocal Marketplace — Production Backend API",
+  "description": "Bazaario Hyperlocal Marketplace \u2014 Production Backend API",
   "main": "dist/server.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
@@ -11,7 +11,8 @@
     "migrate:down": "ts-node db/migrate.ts down",
     "db:seed": "ts-node db/seed.ts",
     "db:setup": "ts-node db/migrate.ts up && ts-node db/seed.ts",
-    "admin:bootstrap": "ts-node db/provision-admin.ts"
+    "admin:bootstrap": "ts-node db/provision-admin.ts",
+    "db:seed-products": "ts-node db/seed-products.ts"
   },
   "dependencies": {
     "@neon/config": "^1.14.17",

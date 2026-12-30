@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Eye, FileCheck2, Plus, Search, Store } from 'lucide-react';
-import { useAdminShopAction, useAdminShops, useUpdateAdminCommission } from '@/lib/hooks/useAdmin';
+import { Eye, FileCheck2, Mail, PackagePlus, Plus, Search, Store } from 'lucide-react';
+import { useAdminShopAction, useAdminShops, useSeedDemoCatalog, useUpdateAdminCommission } from '@/lib/hooks/useAdmin';
 import type { Shop } from '@/lib/api/types';
 import { shopStatusClasses } from './AdminDocumentLightbox';
 import AdminAddShopModal from './AdminAddShopModal';
@@ -120,6 +120,8 @@ export default function AdminShopsView({ className = '' }: { className?: string 
   const query = useAdminShops({ q: search.trim() || undefined, status, page, limit: 20 });
   const shopAction = useAdminShopAction();
   const commissionMutation = useUpdateAdminCommission();
+  const seedDemo = useSeedDemoCatalog();
+  const [demoMessage, setDemoMessage] = useState<string | null>(null);
   const shops = query.data?.shops ?? [];
   const meta = query.data?.meta;
 
@@ -155,14 +157,33 @@ export default function AdminShopsView({ className = '' }: { className?: string 
             Inspect full shop dossiers, KYC compliance, uploaded documents, products, orders, and payouts.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setIsAddShopOpen(true)}
-          className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 sm:inline-flex"
-        >
-          <Plus className="h-4 w-4" />
-          Add shop
-        </button>
+        <div className="hidden shrink-0 items-center gap-2 sm:inline-flex">
+          <button
+            type="button"
+            disabled={seedDemo.isPending}
+            onClick={() =>
+              seedDemo.mutate(undefined, {
+                onSuccess: (r) =>
+                  setDemoMessage(
+                    `Demo catalogue ready: ${r.products_created} naye products add hue (${r.products_existing} pehle se the), ${r.shops_created} nayi shops bani. Seller login: ${r.demo_seller_email} / ${r.demo_seller_password}`
+                  ),
+                onError: (e) => setDemoMessage(e instanceof Error ? e.message : 'Demo products add nahi ho paye. Backend migration check karo.'),
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-sm font-bold text-emerald-700 shadow-sm transition hover:bg-emerald-50 disabled:opacity-50"
+          >
+            <PackagePlus className="h-4 w-4" />
+            {seedDemo.isPending ? 'Products add ho rahe hain…' : 'Demo products add karo (54)'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsAddShopOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+          >
+            <Plus className="h-4 w-4" />
+            Add shop
+          </button>
+        </div>
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:max-w-lg">
@@ -226,6 +247,12 @@ export default function AdminShopsView({ className = '' }: { className?: string 
           </button>
         </div>
       </div>
+
+      {demoMessage && (
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          {demoMessage}
+        </div>
+      )}
 
       {(actionError || shopAction.isError || commissionMutation.isError) && (
         <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
@@ -358,6 +385,14 @@ export default function AdminShopsView({ className = '' }: { className?: string 
                           >
                             <Eye className="h-3.5 w-3.5" />
                             View
+                          </Link>
+                          <Link
+                            href={`/admin/emails?shopId=${shop.id}`}
+                            title={`Email bhejo: ${shop.name} (${shop.owner_email ?? 'bina email'})`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <Mail className="h-3.5 w-3.5" />
+                            Email
                           </Link>
                           {shop.status === 'pending' && (
                             <>
