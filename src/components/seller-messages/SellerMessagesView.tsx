@@ -1,1049 +1,521 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
-  Send,
-  Tag,
   ArrowLeft,
-  Lock,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  CheckCircle2,
+  ClipboardList,
+  Loader2,
+  MessageSquare,
   Package,
-  PanelRightOpen,
-  PanelRightClose,
-  PanelLeftClose,
-  PanelLeftOpen,
-  User,
+  PackagePlus,
+  Search,
+  Send,
+  X,
 } from 'lucide-react';
-import SellerChatInboxSidebar, { SellerConversation } from './SellerChatInboxSidebar';
+import SellerChatInboxSidebar, {
+  type SellerInboxConversation,
+} from './SellerChatInboxSidebar';
 import SellerChatCustomerSidebar from './SellerChatCustomerSidebar';
-import UpcomingFeatureOverlay from '@/components/shared/UpcomingFeatureOverlay';
+import { useSellerProducts, useSellerSettings } from '@/lib/hooks/useSeller';
+import {
+  useConversations,
+  useMarkMessagesRead,
+  useMessages,
+  useSendMessage,
+} from '@/lib/hooks/useMessages';
+import { useChatSocket } from '@/lib/hooks/useSocket';
+import { useAuthStore } from '@/lib/store/authStore';
+import type { Message } from '@/lib/api/types';
 
-export interface ChatMessage {
-  id: string;
-  sender: 'customer' | 'seller';
-  text: string;
-  time: string;
-  productCard?: {
-    title: string;
-    price: string;
-    image: string;
-  };
-}
+const inr = new Intl.NumberFormat('en-IN', {
+  style: 'currency',
+  currency: 'INR',
+  maximumFractionDigits: 0,
+});
 
-interface ConversationData {
-  conversation: SellerConversation;
-  productInquiry: {
-    title: string;
-    price: string;
-    image: string;
-  };
-  orderBanner?: {
-    orderId: string;
-    amount: string;
-    isAccepted?: boolean;
-  };
-  messages: ChatMessage[];
-}
-
-const STORE_PRODUCTS = [
-  {
-    title: 'Wireless ANC Headphones',
-    price: '₹2,499',
-    image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    title: 'Fit Pro Smartwatch',
-    price: '₹3,499',
-    image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    title: 'Classic Wired Monitor Headphones',
-    price: '₹4,290',
-    image: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    title: 'Fit Pro Smartwatch LTE',
-    price: '₹4,799',
-    image: 'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    title: 'USB-C 65W Fast Charger',
-    price: '₹1,199',
-    image: 'https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=300&q=80',
-  },
+const QUICK_REPLIES = [
+  'Hello! Thanks for messaging us. How can we help you today?',
+  'Please share your order ID and we will check on it right away.',
 ];
 
-const INITIAL_CONVERSATIONS_DATA: Record<string, ConversationData> = {
-  ananya: {
-    conversation: {
-      id: 'ananya',
-      customerName: 'Ananya Iyer',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
-      lastMessage: 'Is gift wrapping available?',
-      time: '2m',
-      tag: { text: 'ORDER #48219-A', type: 'order' },
-      customerSince: 'Mar 2024',
-      location: 'Andheri W',
-      totalOrders: 6,
-      totalSpent: 14820,
-      recentOrders: [
-        { id: '#BZ-48219-A', status: 'New' },
-        { id: '#BZ-44102', status: 'Delivered' },
-        { id: '#BZ-41877', status: 'Delivered' },
-      ],
-      privateNote: 'Prefers evening delivery.',
-    },
-    productInquiry: {
-      title: 'Wireless ANC Headphones · ₹2,499',
-      price: '₹2,499',
-      image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=300&q=80',
-    },
-    orderBanner: {
-      orderId: '#BZ-48219-A',
-      amount: '₹2,499',
-      isAccepted: false,
-    },
-    messages: [
-      {
-        id: 'msg-1',
-        sender: 'customer',
-        text: "Hi! I just placed an order for these headphones. Is gift wrapping available? It's for my brother's birthday 🎂",
-        time: '3:58 PM',
-      },
-    ],
-  },
-  karan: {
-    conversation: {
-      id: 'karan',
-      customerName: 'Karan Mehta',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
-      lastMessage: 'Do you have iPhone 15 cases?',
-      time: '18m',
-      isUnread: true,
-      tag: { text: 'ENQUIRY', type: 'enquiry' },
-      customerSince: 'Jan 2024',
-      location: 'Lokhandwala',
-      totalOrders: 2,
-      totalSpent: 4200,
-      recentOrders: [{ id: '#BZ-43201', status: 'Delivered' }],
-      privateNote: 'Looking for rugged silicone case.',
-    },
-    productInquiry: {
-      title: 'Fit Pro Smartwatch · ₹3,499',
-      price: '₹3,499',
-      image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
-    },
-    messages: [
-      {
-        id: 'k-1',
-        sender: 'customer',
-        text: 'Do you have iPhone 15 cases in matte black? Need one by tomorrow.',
-        time: '4:12 PM',
-      },
-    ],
-  },
-  meera: {
-    conversation: {
-      id: 'meera',
-      customerName: 'Meera Joshi',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80',
-      lastMessage: 'Can I pay by UPI on delivery?',
-      time: '25m',
-      isUnread: true,
-      tag: { text: 'ORDER #48214', type: 'order' },
-      customerSince: 'Dec 2023',
-      location: 'Four Bungalows',
-      totalOrders: 4,
-      totalSpent: 8900,
-      recentOrders: [
-        { id: '#BZ-48214', status: 'New' },
-        { id: '#BZ-42110', status: 'Delivered' },
-      ],
-      privateNote: 'Requires GST invoice on company name.',
-    },
-    productInquiry: {
-      title: 'Fit Pro Smartwatch LTE · ₹4,799',
-      price: '₹4,799',
-      image: 'https://images.unsplash.com/photo-1508685096489-7aacd43bd3b1?auto=format&fit=crop&w=300&q=80',
-    },
-    orderBanner: {
-      orderId: '#BZ-48214',
-      amount: '₹3,198',
-      isAccepted: false,
-    },
-    messages: [
-      {
-        id: 'm-1',
-        sender: 'customer',
-        text: 'Can I pay by UPI on delivery?',
-        time: '4:05 PM',
-      },
-    ],
-  },
-  rahul: {
-    conversation: {
-      id: 'rahul',
-      customerName: 'Rahul Verma',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=150&q=80',
-      lastMessage: 'You: Your order is out for delivery 🛵',
-      time: '1h',
-      tag: { text: 'ORDER #48213-A', type: 'order' },
-      customerSince: 'Aug 2023',
-      location: 'Andheri West',
-      totalOrders: 9,
-      totalSpent: 26400,
-      recentOrders: [
-        { id: '#BZ-48213-A', status: 'New' },
-        { id: '#BZ-41009', status: 'Delivered' },
-      ],
-      privateNote: 'VIP buyer, high repeat orders.',
-    },
-    productInquiry: {
-      title: 'Classic Wired Monitor · ₹4,290',
-      price: '₹4,290',
-      image: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=300&q=80',
-    },
-    messages: [
-      {
-        id: 'r-1',
-        sender: 'customer',
-        text: 'Is my order dispatched today?',
-        time: '2:15 PM',
-      },
-      {
-        id: 'r-2',
-        sender: 'seller',
-        text: 'Your order is out for delivery 🛵',
-        time: '2:30 PM',
-      },
-    ],
-  },
-  vikram: {
-    conversation: {
-      id: 'vikram',
-      customerName: 'Vikram Singh',
-      avatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=150&q=80',
-      lastMessage: 'Thanks, will pick it up at 6',
-      time: '3h',
-      tag: { text: 'PICKUP', type: 'order' },
-      customerSince: 'Feb 2024',
-      location: 'Versova',
-      totalOrders: 1,
-      totalSpent: 3499,
-      recentOrders: [{ id: '#BZ-48217-B', status: 'New' }],
-      privateNote: 'Self pickup customer.',
-    },
-    productInquiry: {
-      title: 'Fit Pro Smartwatch · ₹3,499',
-      price: '₹3,499',
-      image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=300&q=80',
-    },
-    orderBanner: {
-      orderId: '#BZ-48217-B',
-      amount: '₹3,499',
-      isAccepted: true,
-    },
-    messages: [
-      {
-        id: 'v-1',
-        sender: 'customer',
-        text: 'Can I pick up my order directly from the shop in the evening?',
-        time: '1:20 PM',
-      },
-      {
-        id: 'v-2',
-        sender: 'seller',
-        text: 'Sure Vikram, we keep it packed and ready for you at counter 2.',
-        time: '1:32 PM',
-      },
-      {
-        id: 'v-3',
-        sender: 'customer',
-        text: 'Thanks, will pick it up at 6',
-        time: '1:40 PM',
-      },
-    ],
-  },
-};
-
-interface SellerMessagesViewProps {
-  className?: string;
+function formatListTime(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const isToday = date.toDateString() === now.toDateString();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isToday) {
+    return date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  }
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-export default function SellerMessagesView({ className = '' }: SellerMessagesViewProps) {
-  const router = useRouter();
-  const [conversationsData, setConversationsData] = useState<Record<string, ConversationData>>(INITIAL_CONVERSATIONS_DATA);
-  const [activeId, setActiveId] = useState('ananya');
-  const [filterTab, setFilterTab] = useState('all');
-  const [replyInput, setReplyInput] = useState('');
-  const [mobileView, setMobileView] = useState<'inbox' | 'chat' | 'customer'>('inbox');
-  
-  // Collapsible Customer Details Sidebar: default collapsed to give maximum room!
-  const [isCustomerSidebarOpen, setIsCustomerSidebarOpen] = useState(false);
-  
-  // Collapsible Inbox Sidebar for ultra-wide focus mode
-  const [isInboxSidebarCollapsed, setIsInboxSidebarCollapsed] = useState(false);
+function formatMessageTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+}
 
-  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+function formatDayLabel(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) return 'Today';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
 
-  const quickRepliesScrollRef = useRef<HTMLDivElement>(null);
-  const chatMessagesEndRef = useRef<HTMLDivElement>(null);
+export default function SellerMessagesView() {
+  const { data: shop } = useSellerSettings();
+  const shopId = shop?.id ?? '';
+  const myId = useAuthStore((s) => s.user?.id);
 
-  const activeData = conversationsData[activeId] || conversationsData['ananya'];
-  const activeConv = activeData.conversation;
-  const activeMessages = activeData.messages;
+  const { data: conversationsData, isLoading: conversationsLoading } = useConversations();
+  const [activeCustomerId, setActiveCustomerId] = useState<string | null>(null);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [productQuery, setProductQuery] = useState('');
 
-  useEffect(() => {
-    chatMessagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeMessages, activeId]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const markedRef = useRef<string | null>(null);
 
-  const quickReplies = [
-    'Yes, free gift wrapping 🎁',
-    'In stock, order now!',
-    'Will deliver within 45 min 🛵',
-    'We have black and white options available ✨',
-    'GST invoice included with shipment 📄',
-  ];
+  // ── Conversations (real, from /messages/conversations) ─────────────────────
+  const inboxConversations: SellerInboxConversation[] = useMemo(() => {
+    const rows = (conversationsData ?? []).filter((c) => !shopId || c.shop_id === shopId);
+    return rows
+      .filter((c) => Boolean(c.other_user_id))
+      .map((c) => ({
+        id: c.other_user_id as string,
+        name: c.other_name ?? 'Customer',
+        avatar: c.other_avatar ?? null,
+        lastMessage: c.last_message ?? '',
+        timeLabel: c.created_at ? formatListTime(c.created_at) : '',
+        unread: c.unread_count ?? 0,
+      }));
+  }, [conversationsData, shopId]);
 
-  const handleSendMessage = (textToSend?: string, productToShare?: typeof STORE_PRODUCTS[0]) => {
-    const text = textToSend || replyInput;
-    if (!text.trim() && !productToShare) return;
+  // Before any explicit selection, show the most recent conversation.
+  const effectiveActiveId = activeCustomerId ?? inboxConversations[0]?.id ?? null;
 
-    const newMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      sender: 'seller',
-      text: text.trim() || `Shared product: ${productToShare?.title}`,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      productCard: productToShare,
-    };
+  const activeConversation =
+    inboxConversations.find((c) => c.id === effectiveActiveId) ?? null;
 
-    setConversationsData((prev) => {
-      const current = prev[activeId];
-      if (!current) return prev;
-      return {
-        ...prev,
-        [activeId]: {
-          ...current,
-          conversation: {
-            ...current.conversation,
-            lastMessage: `You: ${newMsg.text}`,
-            time: 'Just now',
-            isUnread: false,
-          },
-          messages: [...current.messages, newMsg],
-        },
-      };
-    });
-
-    setReplyInput('');
-    setIsShareModalOpen(false);
-  };
-
-  const handleAcceptOrder = () => {
-    setConversationsData((prev) => {
-      const current = prev[activeId];
-      if (!current || !current.orderBanner) return prev;
-      return {
-        ...prev,
-        [activeId]: {
-          ...current,
-          orderBanner: {
-            ...current.orderBanner,
-            isAccepted: true,
-          },
-        },
-      };
-    });
-  };
-
-  // User requirement: "jis bi Chat ko khole yeh collapse side ho jaaye"
-  // Whenever any chat is opened/clicked, automatically collapse customer details so the chat has full breathing room!
-  const handleSelectConversation = (id: string) => {
-    setActiveId(id);
-    setMobileView('chat');
-    setIsCustomerSidebarOpen(false); // Auto-collapse customer sidebar when opening any chat!
-
-    // Mark as read
-    setConversationsData((prev) => {
-      const item = prev[id];
-      if (!item) return prev;
-      return {
-        ...prev,
-        [id]: {
-          ...item,
-          conversation: {
-            ...item.conversation,
-            isUnread: false,
-          },
-        },
-      };
-    });
-  };
-
-  const scrollQuickReplies = (direction: 'left' | 'right') => {
-    if (quickRepliesScrollRef.current) {
-      const offset = direction === 'left' ? -180 : 180;
-      quickRepliesScrollRef.current.scrollBy({ left: offset, behavior: 'smooth' });
-    }
-  };
-
-  const conversationList: SellerConversation[] = Object.values(conversationsData).map(
-    (d) => d.conversation
+  // ── Thread (real) ──────────────────────────────────────────────────────────
+  const { data: messagesData, isLoading: messagesLoading } = useMessages(
+    shopId,
+    effectiveActiveId ?? undefined
+  );
+  const sendMessage = useSendMessage(shopId, effectiveActiveId ?? undefined);
+  const markRead = useMarkMessagesRead();
+  const { typingUserId, emitTyping } = useChatSocket(
+    shopId || undefined,
+    effectiveActiveId ?? undefined
   );
 
-  const filteredConversations = conversationList.filter((c) => {
-    if (filterTab === 'unread') return c.isUnread;
-    if (filterTab === 'enquiries') return c.tag?.type === 'enquiry';
-    if (filterTab === 'orders') return c.tag?.type === 'order';
-    return true;
+  const messages: Message[] = useMemo(() => {
+    const rows = [...(messagesData?.messages ?? [])];
+    rows.sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
+    return rows;
+  }, [messagesData]);
+
+  // Mark this thread as read when opened with unread messages.
+  useEffect(() => {
+    if (
+      effectiveActiveId &&
+      activeConversation &&
+      activeConversation.unread > 0 &&
+      shopId &&
+      markedRef.current !== effectiveActiveId
+    ) {
+      markedRef.current = effectiveActiveId;
+      markRead.mutate(shopId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveActiveId, activeConversation?.unread, shopId]);
+
+  // Keep the thread scrolled to the latest message.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, effectiveActiveId, typingUserId]);
+
+  const selectConversation = (id: string) => {
+    setActiveCustomerId(id);
+    setMobileChatOpen(true);
+    markedRef.current = null;
+  };
+
+  const handleSend = () => {
+    const content = draft.trim();
+    if (!content || !shopId || sendMessage.isPending) return;
+    sendMessage.mutate({ content });
+    setDraft('');
+  };
+
+  const handleSendProduct = (productId: string, name: string, price: number) => {
+    if (!shopId || sendMessage.isPending) return;
+    const url = `${window.location.origin}/shop/${shopId}`;
+    sendMessage.mutate({
+      content: `Sharing a product from our store: ${name} — ${inr.format(price)}. You can view and order it here: ${url}`,
+    });
+    void productId;
+    setProductModalOpen(false);
+  };
+
+  const { data: productsData, isLoading: productsLoading } = useSellerProducts({
+    limit: 30,
+    q: productQuery.trim() || undefined,
   });
+  const shopProducts = productsData?.products ?? [];
+
+  const customerTyping =
+    typingUserId != null && myId != null && typingUserId !== myId && Boolean(activeCustomerId);
 
   return (
-    <UpcomingFeatureOverlay
-      className={`w-full h-full min-h-0 ${className}`}
-      contentClassName={`w-full h-full flex flex-col min-h-0 select-none ${className}`}
-    >
-      {/* ── Desktop & Tablet View (>= 768px `md:`) ── */}
-      <div className="hidden md:flex flex-1 min-h-0 bg-white rounded-3xl border border-gray-200/80 shadow-sm overflow-hidden relative">
-        {/* 1. Left: Inbox Conversation List (Collapsible) */}
-        <div
-          className={`shrink-0 h-full flex flex-col border-r border-gray-150 transition-all duration-300 ease-in-out ${
-            isInboxSidebarCollapsed
-              ? 'w-16 items-center overflow-hidden'
-              : 'w-72 lg:w-80'
-          }`}
-        >
-          {isInboxSidebarCollapsed ? (
-            /* Collapsed mini inbox rail */
-            <div className="w-full h-full flex flex-col items-center py-4 bg-gray-50/70 justify-between">
-              <div className="space-y-4 flex flex-col items-center">
-                <button
-                  type="button"
-                  onClick={() => setIsInboxSidebarCollapsed(false)}
-                  className="p-2.5 rounded-2xl bg-white border border-gray-200 text-gray-700 hover:text-emerald-700 shadow-2xs transition"
-                  title="Expand Inbox"
-                >
-                  <PanelLeftOpen className="w-5 h-5 text-[#059669]" />
-                </button>
+    <div className="flex h-full min-h-[560px] flex-1 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+      {/* Inbox */}
+      <div
+        className={`${mobileChatOpen ? 'hidden sm:block' : 'block'} w-full shrink-0 border-r border-gray-100 sm:w-[320px]`}
+      >
+        <SellerChatInboxSidebar
+          conversations={inboxConversations}
+          activeId={effectiveActiveId}
+          onSelectConversation={selectConversation}
+          loading={conversationsLoading}
+        />
+      </div>
 
-                <div className="space-y-2">
-                  {filteredConversations.slice(0, 5).map((conv) => (
-                    <button
-                      key={conv.id}
-                      type="button"
-                      onClick={() => handleSelectConversation(conv.id)}
-                      className={`w-10 h-10 rounded-full overflow-hidden relative border-2 transition ${
-                        conv.id === activeId
-                          ? 'border-[#059669] ring-2 ring-emerald-100 scale-105'
-                          : 'border-transparent hover:border-gray-300'
-                      }`}
-                      title={conv.customerName}
-                    >
-                      <Image
-                        src={conv.avatar}
-                        alt={conv.customerName}
-                        fill
-                        sizes="40px"
-                        className="object-cover"
-                      />
-                    </button>
-                  ))}
-                </div>
+      {/* Chat thread */}
+      <div
+        className={`${mobileChatOpen ? 'flex' : 'hidden sm:flex'} min-w-0 flex-1 flex-col`}
+      >
+        {activeConversation ? (
+          <>
+            {/* Thread header */}
+            <div className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 sm:px-5">
+              <button
+                type="button"
+                onClick={() => setMobileChatOpen(false)}
+                aria-label="Back to inbox"
+                className="rounded-lg p-1.5 text-gray-500 transition hover:bg-gray-100 sm:hidden"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+              {activeConversation.avatar ? (
+                <Image
+                  src={activeConversation.avatar}
+                  alt={activeConversation.name}
+                  width={40}
+                  height={40}
+                  className="h-10 w-10 rounded-full object-cover ring-1 ring-gray-200"
+                />
+              ) : (
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
+                  {activeConversation.name.charAt(0)?.toUpperCase() ?? '?'}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-extrabold text-gray-900">
+                  {activeConversation.name}
+                </p>
+                <p className="text-xs font-medium text-gray-400">
+                  {customerTyping ? (
+                    <span className="font-semibold text-emerald-600">Typing…</span>
+                  ) : (
+                    'Customer'
+                  )}
+                </p>
               </div>
-            </div>
-          ) : (
-            <div className="w-full h-full flex flex-col relative">
-              <SellerChatInboxSidebar
-                conversations={filteredConversations}
-                activeId={activeId}
-                onSelectConversation={handleSelectConversation}
-                activeFilterTab={filterTab}
-                onSelectFilterTab={setFilterTab}
-                className="border-none"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* 2. Middle: Active Chat Stream (Takes full remaining space) */}
-        <div className="flex-1 flex flex-col min-w-0 bg-[#fcfdfd] h-full">
-          {/* Header with Open/Collapse Sidebar Logo Buttons */}
-          <div className="px-5 py-3.5 bg-white border-b border-gray-150 flex items-center justify-between shrink-0 shadow-2xs">
-            {/* Customer Info (Clicking also toggles sidebar) */}
-            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                onClick={() => setIsInboxSidebarCollapsed(!isInboxSidebarCollapsed)}
-                className="p-1.5 rounded-xl border border-gray-200 text-gray-500 hover:text-gray-900 hover:bg-gray-50 transition cursor-pointer"
-                title={isInboxSidebarCollapsed ? 'Expand Inbox' : 'Collapse Inbox'}
+                onClick={() => setProductModalOpen(true)}
+                className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3 py-1.5 text-[13px] font-semibold text-gray-700 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 sm:inline-flex"
               >
-                {isInboxSidebarCollapsed ? (
-                  <PanelLeftOpen className="w-4 h-4 text-[#059669]" />
-                ) : (
-                  <PanelLeftClose className="w-4 h-4 text-gray-500" />
-                )}
+                <PackagePlus className="h-4 w-4" />
+                Share product
               </button>
-
-              <div
-                onClick={() => setIsCustomerSidebarOpen(!isCustomerSidebarOpen)}
-                className="flex items-center gap-3 cursor-pointer group"
-                title="Click to toggle customer details sidebar"
+              <Link
+                href="/seller/orders"
+                aria-label="View orders"
+                className="rounded-full border border-gray-200 p-2 text-gray-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
               >
-                <div className="w-10 h-10 rounded-full overflow-hidden relative shrink-0 border border-gray-200 group-hover:border-emerald-500 transition">
-                  <Image
-                    src={activeConv.avatar}
-                    alt={activeConv.customerName}
-                    fill
-                    sizes="40px"
-                    className="object-cover"
-                  />
-                </div>
+                <ClipboardList className="h-4 w-4" />
+              </Link>
+            </div>
 
-                <div className="min-w-0">
-                  <h3 className="text-sm font-black text-gray-950 truncate group-hover:text-[#059669] transition">
-                    {activeConv.customerName}
-                  </h3>
-                  <span className="flex items-center gap-1.5 text-xs text-[#059669] font-bold">
-                    <span className="w-2 h-2 rounded-full bg-[#10b981] animate-pulse" />
-                    Online
+            {/* Messages */}
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-gray-50/60 px-4 py-4 sm:px-5">
+              {messagesLoading ? (
+                <div className="flex h-full items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-gray-300" />
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="flex h-full flex-col items-center justify-center text-center">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-gray-300 ring-1 ring-gray-200">
+                    <MessageSquare className="h-6 w-6" />
                   </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Actions: View order + Open Sidebar logo button */}
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => router.push('/seller/orders')}
-                className="px-3.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 transition shadow-2xs cursor-pointer"
-              >
-                View order
-              </button>
-
-              {/* ── Open Sidebar Logo Button (Requested by User) ── */}
-              <button
-                type="button"
-                onClick={() => setIsCustomerSidebarOpen(!isCustomerSidebarOpen)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition shadow-2xs cursor-pointer active:scale-95 ${
-                  isCustomerSidebarOpen
-                    ? 'border-gray-200 bg-gray-100 hover:bg-gray-200/80 text-gray-700'
-                    : 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100/90 text-[#059669]'
-                }`}
-                title={isCustomerSidebarOpen ? 'Collapse customer sidebar' : 'Open customer sidebar'}
-              >
-                {isCustomerSidebarOpen ? (
-                  <>
-                    <PanelRightClose className="w-4 h-4 text-gray-600" />
-                    <span>Collapse</span>
-                  </>
-                ) : (
-                  <>
-                    <PanelRightOpen className="w-4 h-4 text-[#059669]" />
-                    <span className="font-black">Open Sidebar</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Chat Messages Feed */}
-          <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-4">
-            {/* Today separator */}
-            <div className="text-center my-1">
-              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider bg-white border border-gray-200/70 px-3.5 py-1 rounded-full shadow-2xs">
-                Today
-              </span>
-            </div>
-
-            {/* Product Enquiry Box */}
-            {activeData.productInquiry && (
-              <div className="max-w-lg bg-white rounded-2xl border border-gray-150 p-3.5 flex items-center gap-3.5 shadow-2xs hover:border-emerald-300 transition">
-                <div className="w-12 h-12 rounded-xl bg-[#edf5f0] overflow-hidden relative shrink-0 border border-gray-100">
-                  <Image
-                    src={activeData.productInquiry.image}
-                    alt={activeData.productInquiry.title}
-                    fill
-                    sizes="48px"
-                    className="object-contain p-1.5"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <span className="block text-[11px] text-gray-400 font-medium">
-                    Customer is asking about
-                  </span>
-                  <p className="text-xs sm:text-sm font-black text-gray-900 truncate">
-                    {activeData.productInquiry.title}
+                  <p className="mt-4 text-sm font-bold text-gray-700">No messages yet</p>
+                  <p className="mt-1 max-w-[260px] text-[13px] font-medium text-gray-400">
+                    Say hello to {activeConversation.name} — replies appear here instantly.
                   </p>
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="space-y-1.5">
+                  {messages.map((msg, index) => {
+                    const mine = msg.sender_id === myId;
+                    const day = new Date(msg.created_at).toDateString();
+                    const prevDay =
+                      index > 0 ? new Date(messages[index - 1].created_at).toDateString() : null;
+                    return (
+                      <React.Fragment key={msg.id}>
+                        {day !== prevDay && (
+                          <div className="flex justify-center py-2">
+                            <span className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-gray-400 ring-1 ring-gray-200">
+                              {formatDayLabel(msg.created_at)}
+                            </span>
+                          </div>
+                        )}
+                        <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                          <div
+                            className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[65%] ${
+                              mine
+                                ? 'rounded-br-md bg-emerald-600 text-white'
+                                : 'rounded-bl-md bg-white text-gray-800 ring-1 ring-gray-200'
+                            }`}
+                          >
+                            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                              {msg.content}
+                            </p>
+                            <p
+                              className={`mt-1 text-right text-[10px] font-semibold ${
+                                mine ? 'text-emerald-100' : 'text-gray-400'
+                              }`}
+                            >
+                              {formatMessageTime(msg.created_at)}
+                            </p>
+                          </div>
+                        </div>
+                      </React.Fragment>
+                    );
+                  })}
 
-            {/* Messages Stream */}
-            {activeMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${
-                  msg.sender === 'seller' ? 'items-end' : 'items-start'
-                }`}
-              >
-                <div
-                  className={`max-w-lg p-4 rounded-2xl text-xs sm:text-sm font-medium leading-relaxed ${
-                    msg.sender === 'seller'
-                      ? 'bg-[#064e3b] text-white rounded-br-xs shadow-xs'
-                      : 'bg-white text-gray-800 border border-gray-150 rounded-bl-xs shadow-2xs'
-                  }`}
-                >
-                  <p>{msg.text}</p>
-
-                  {/* Render shared product card if present */}
-                  {msg.productCard && (
-                    <div className="mt-2.5 p-2 rounded-xl bg-white/10 border border-white/20 flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-lg bg-white overflow-hidden relative shrink-0">
-                        <Image
-                          src={msg.productCard.image}
-                          alt={msg.productCard.title}
-                          fill
-                          sizes="40px"
-                          className="object-contain p-1"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 text-white">
-                        <p className="text-[11px] font-bold truncate">{msg.productCard.title}</p>
-                        <p className="text-[10px] opacity-90">{msg.productCard.price}</p>
+                  {customerTyping && (
+                    <div className="flex justify-start pt-1">
+                      <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-white px-3.5 py-3 ring-1 ring-gray-200">
+                        {[0, 1, 2].map((i) => (
+                          <span
+                            key={i}
+                            className="h-1.5 w-1.5 animate-bounce rounded-full bg-gray-400"
+                            style={{ animationDelay: `${i * 150}ms` }}
+                          />
+                        ))}
                       </div>
                     </div>
                   )}
                 </div>
-                <span className="text-[10px] text-gray-400 mt-1 px-1">
-                  {msg.time}
-                </span>
-              </div>
-            ))}
-
-            {/* System New Order Banner Pill */}
-            {activeData.orderBanner && (
-              <div className="text-center pt-2">
-                <div className="inline-flex items-center gap-2 bg-[#fefce8] border border-[#fde047] text-[#854d0e] text-xs font-bold px-4 py-2 rounded-full shadow-2xs">
-                  <Lock className="w-3.5 h-3.5 text-amber-600" />
-                  <span>
-                    New order {activeData.orderBanner.orderId} · {activeData.orderBanner.amount}
-                  </span>
-                  <span>·</span>
-                  {activeData.orderBanner.isAccepted ? (
-                    <span className="text-[#059669] flex items-center gap-1 font-black">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-[#059669]" />
-                      Accepted
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleAcceptOrder}
-                      className="text-[#059669] hover:underline font-black cursor-pointer"
-                    >
-                      Accept
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div ref={chatMessagesEndRef} />
-          </div>
-
-          {/* Quick Replies Track matching reference */}
-          <div className="px-4 py-2.5 border-t border-gray-150 bg-[#fafbfb] shrink-0">
-            <div className="flex items-center gap-2 pb-1">
-              <button
-                type="button"
-                onClick={() => scrollQuickReplies('left')}
-                className="p-1 text-gray-400 hover:text-gray-700 transition cursor-pointer"
-                aria-label="Scroll left"
-              >
-                <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
-              </button>
-
-              <span className="text-xs font-bold text-gray-400 shrink-0">
-                Quick replies:
-              </span>
-
-              <div
-                ref={quickRepliesScrollRef}
-                className="flex items-center gap-2 overflow-x-auto scrollbar-none flex-1 py-0.5"
-              >
-                {quickReplies.map((reply, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSendMessage(reply)}
-                    className="shrink-0 px-3.5 py-1.5 rounded-full border border-emerald-300 bg-white hover:bg-emerald-50 text-xs font-bold text-[#059669] transition shadow-2xs cursor-pointer active:scale-95"
-                  >
-                    {reply}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => scrollQuickReplies('right')}
-                className="p-1 text-gray-400 hover:text-gray-700 transition cursor-pointer"
-                aria-label="Scroll right"
-              >
-                <ChevronRight className="w-4 h-4 stroke-[2.5]" />
-              </button>
-            </div>
-            {/* Subtle horizontal track line directly matching screenshot */}
-            <div className="h-1 bg-gray-200/70 rounded-full w-full mt-1" />
-          </div>
-
-          {/* Bottom Reply Bar */}
-          <div className="p-3.5 bg-white border-t border-gray-150 flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsShareModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-bold text-gray-700 flex items-center gap-2 transition shadow-2xs shrink-0 cursor-pointer"
-            >
-              <Tag className="w-4 h-4 text-[#059669]" />
-              <span>Share product</span>
-            </button>
-
-            <input
-              type="text"
-              value={replyInput}
-              onChange={(e) => setReplyInput(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-              placeholder={`Reply to ${activeConv.customerName}...`}
-              className="flex-1 bg-[#f8faf9] border border-gray-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition"
-            />
-
-            <button
-              type="button"
-              onClick={() => handleSendMessage()}
-              className="w-10 h-10 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-95 text-white flex items-center justify-center shadow-xs transition shrink-0 cursor-pointer"
-              aria-label="Send message"
-            >
-              <Send className="w-4 h-4 stroke-[2.2]" />
-            </button>
-          </div>
-        </div>
-
-        {/* 3. Right: Collapsible Customer Sidebar (Smooth slide & collapse) */}
-        <div
-          className={`h-full border-l border-gray-150 flex flex-col bg-white transition-all duration-300 ease-in-out shrink-0 overflow-hidden ${
-            isCustomerSidebarOpen
-              ? 'w-72 lg:w-80 opacity-100'
-              : 'w-0 border-l-0 opacity-0 pointer-events-none'
-          }`}
-        >
-          <div className="w-72 lg:w-80 h-full flex flex-col">
-            <SellerChatCustomerSidebar
-              conversation={activeConv}
-              onClose={() => setIsCustomerSidebarOpen(false)}
-              className="border-none"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* ── Mobile Single Panel View (< 768px `md:hidden`) ── */}
-      <div className="md:hidden flex-1 min-h-0 flex flex-col bg-white overflow-hidden">
-        {/* Panel 1: Inbox List */}
-        {mobileView === 'inbox' && (
-          <div className="flex-1 flex flex-col h-full min-h-0">
-            <SellerChatInboxSidebar
-              conversations={filteredConversations}
-              activeId={activeId}
-              onSelectConversation={handleSelectConversation}
-              activeFilterTab={filterTab}
-              onSelectFilterTab={setFilterTab}
-              className="w-full border-none h-full"
-            />
-          </div>
-        )}
-
-        {/* Panel 2: Chat Stream */}
-        {mobileView === 'chat' && (
-          <div className="flex-1 flex flex-col h-full min-h-0 bg-[#fcfdfd]">
-            {/* Mobile Header with Open Sidebar button */}
-            <div className="px-3.5 py-3 bg-white border-b border-gray-150 flex items-center justify-between shrink-0 shadow-2xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileView('inbox')}
-                  className="p-1.5 rounded-xl hover:bg-gray-100 text-gray-700 transition cursor-pointer"
-                  aria-label="Back to inbox"
-                >
-                  <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-                </button>
-
-                <div
-                  onClick={() => setMobileView('customer')}
-                  className="flex items-center gap-2 cursor-pointer min-w-0"
-                >
-                  <div className="w-9 h-9 rounded-full overflow-hidden relative shrink-0 border border-gray-200">
-                    <Image
-                      src={activeConv.avatar}
-                      alt={activeConv.customerName}
-                      fill
-                      sizes="36px"
-                      className="object-cover"
-                    />
-                  </div>
-
-                  <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-black text-gray-900 leading-tight truncate">
-                      {activeConv.customerName}
-                    </h4>
-                    <span className="text-[11px] text-[#059669] font-bold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
-                      Online
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => router.push('/seller/orders')}
-                  className="text-xs font-bold text-gray-700 border border-gray-200 px-2.5 py-1.5 rounded-xl shadow-2xs bg-white"
-                >
-                  Order
-                </button>
-
-                {/* Mobile Open Sidebar Logo Button */}
-                <button
-                  type="button"
-                  onClick={() => setMobileView('customer')}
-                  className="flex items-center gap-1 p-1.5 px-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[#059669] text-xs font-bold transition shadow-2xs cursor-pointer"
-                  title="Open Sidebar"
-                >
-                  <PanelRightOpen className="w-4 h-4 text-[#059669]" />
-                  <span>Profile</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Chat Body */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3.5 min-h-0">
-              {/* Product Enquiry Box */}
-              {activeData.productInquiry && (
-                <div className="bg-white rounded-2xl border border-gray-150 p-2.5 flex items-center gap-2.5 shadow-2xs">
-                  <div className="w-11 h-11 rounded-xl bg-[#edf5f0] overflow-hidden relative shrink-0">
-                    <Image
-                      src={activeData.productInquiry.image}
-                      alt={activeData.productInquiry.title}
-                      fill
-                      sizes="44px"
-                      className="object-contain p-1"
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="block text-[10px] text-gray-400">Customer is asking about</span>
-                    <p className="text-xs font-black text-gray-900 truncate">
-                      {activeData.productInquiry.title}
-                    </p>
-                  </div>
-                </div>
               )}
-
-              {activeMessages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${
-                    msg.sender === 'seller' ? 'items-end' : 'items-start'
-                  }`}
-                >
-                  <div
-                    className={`max-w-[85%] p-3.5 rounded-2xl text-xs font-medium leading-relaxed ${
-                      msg.sender === 'seller'
-                        ? 'bg-[#064e3b] text-white rounded-br-xs shadow-xs'
-                        : 'bg-white text-gray-800 border border-gray-150 rounded-bl-xs shadow-2xs'
-                    }`}
-                  >
-                    <p>{msg.text}</p>
-                    {msg.productCard && (
-                      <div className="mt-2 p-2 rounded-xl bg-white/10 border border-white/20 flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-white overflow-hidden relative shrink-0">
-                          <Image
-                            src={msg.productCard.image}
-                            alt={msg.productCard.title}
-                            fill
-                            sizes="32px"
-                            className="object-contain p-0.5"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1 text-white">
-                          <p className="text-[10px] font-bold truncate">{msg.productCard.title}</p>
-                          <p className="text-[9px] opacity-90">{msg.productCard.price}</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <span className="text-[9px] text-gray-400 mt-1 px-1">{msg.time}</span>
-                </div>
-              ))}
-
-              {/* Order Event Pill */}
-              {activeData.orderBanner && (
-                <div className="text-center pt-1">
-                  <div className="inline-flex items-center gap-1.5 bg-[#fefce8] border border-[#fde047] text-[#854d0e] text-[11px] font-bold px-3 py-1.5 rounded-full shadow-2xs">
-                    <Lock className="w-3 h-3 text-amber-600" />
-                    <span>
-                      New order {activeData.orderBanner.orderId} · {activeData.orderBanner.amount}
-                    </span>
-                    <span>·</span>
-                    {activeData.orderBanner.isAccepted ? (
-                      <span className="text-[#059669] font-black">Accepted</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={handleAcceptOrder}
-                        className="text-[#059669] underline font-black"
-                      >
-                        Accept
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div ref={chatMessagesEndRef} />
             </div>
 
-            {/* Quick Replies Strip */}
-            <div className="px-3 py-2 border-t border-gray-150 bg-[#fafbfb] flex items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
-              {quickReplies.map((reply, idx) => (
+            {/* Quick replies */}
+            <div className="flex flex-wrap gap-2 border-t border-gray-100 bg-white px-4 pt-3 sm:px-5">
+              {QUICK_REPLIES.map((reply) => (
                 <button
-                  key={idx}
+                  key={reply}
                   type="button"
-                  onClick={() => handleSendMessage(reply)}
-                  className="shrink-0 px-3 py-1.5 rounded-full border border-emerald-300 bg-white text-[11px] font-bold text-[#059669] whitespace-nowrap shadow-2xs active:scale-95 transition"
+                  onClick={() => setDraft(reply)}
+                  className="max-w-full truncate rounded-full bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-600 transition hover:bg-emerald-50 hover:text-emerald-700"
+                  title={reply}
                 >
                   {reply}
                 </button>
               ))}
             </div>
 
-            {/* Input Bar */}
-            <div className="p-2.5 bg-white border-t border-gray-150 flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsShareModalOpen(true)}
-                className="p-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 shadow-2xs shrink-0 cursor-pointer"
-                title="Share product"
-              >
-                <Tag className="w-4 h-4 text-[#059669]" />
-              </button>
-
-              <input
-                type="text"
-                value={replyInput}
-                onChange={(e) => setReplyInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                placeholder={`Reply to ${activeConv.customerName}...`}
-                className="flex-1 bg-[#f8faf9] border border-gray-200 rounded-xl px-3 py-2.5 text-xs text-gray-900 outline-none focus:border-[#059669]"
-              />
-
-              <button
-                type="button"
-                onClick={() => handleSendMessage()}
-                className="w-10 h-10 rounded-xl bg-[#10b981] hover:bg-[#059669] active:scale-95 text-white flex items-center justify-center shadow-xs shrink-0 cursor-pointer"
-                aria-label="Send message"
-              >
-                <Send className="w-4 h-4 stroke-[2.2]" />
-              </button>
+            {/* Composer */}
+            <div className="bg-white px-4 pb-4 pt-2.5 sm:px-5">
+              <div className="flex items-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProductModalOpen(true)}
+                  aria-label="Share a product"
+                  className="shrink-0 rounded-full border border-gray-200 p-2.5 text-gray-500 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 sm:hidden"
+                >
+                  <Package className="h-5 w-5" />
+                </button>
+                <textarea
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    if (shopId) emitTyping(shopId);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSend();
+                    }
+                  }}
+                  rows={1}
+                  placeholder={`Message ${activeConversation.name}…`}
+                  className="max-h-32 min-h-[44px] flex-1 resize-none rounded-2xl border border-gray-200 bg-gray-50/70 px-4 py-3 text-sm font-medium text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-emerald-300 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                />
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  disabled={!draft.trim() || sendMessage.isPending}
+                  aria-label="Send message"
+                  className="shrink-0 rounded-full bg-emerald-600 p-3 text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {sendMessage.isPending ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <Send className="h-5 w-5" />
+                  )}
+                </button>
+              </div>
+              {sendMessage.isError && (
+                <p className="mt-2 text-xs font-semibold text-red-600">
+                  Could not send the message. Please try again.
+                </p>
+              )}
             </div>
-          </div>
-        )}
-
-        {/* Panel 3: Customer Details */}
-        {mobileView === 'customer' && (
-          <div className="flex-1 flex flex-col h-full min-h-0 bg-white">
-            <div className="px-4 py-3 border-b border-gray-150 flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setMobileView('chat')}
-                className="p-1.5 rounded-xl hover:bg-gray-100 text-gray-700 transition"
-                aria-label="Back to chat"
-              >
-                <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
-              </button>
-              <h3 className="text-sm font-black text-gray-900">Customer Details</h3>
-            </div>
-            <div className="flex-1 overflow-y-auto">
-              <SellerChatCustomerSidebar
-                conversation={activeConv}
-                onClose={() => setMobileView('chat')}
-                className="w-full border-none shadow-none"
-              />
-            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-300">
+              <MessageSquare className="h-7 w-7" />
+            </span>
+            <p className="mt-4 text-[15px] font-bold text-gray-800">
+              {conversationsLoading ? 'Loading conversations…' : 'No conversations selected'}
+            </p>
+            <p className="mt-1 max-w-xs text-[13px] font-medium text-gray-400">
+              Pick a customer from the inbox to read and reply to their messages.
+            </p>
           </div>
         )}
       </div>
 
-      {/* Share Product Modal */}
-      {isShareModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
-            onClick={() => setIsShareModalOpen(false)}
+      {/* Customer panel (wide screens, real thread info only) */}
+      {activeConversation && (
+        <aside className="hidden w-[280px] shrink-0 border-l border-gray-100 xl:block">
+          <SellerChatCustomerSidebar
+            name={activeConversation.name}
+            avatar={activeConversation.avatar}
+            startedAt={messages[0]?.created_at ?? null}
+            messageCount={messages.length}
+            unreadCount={activeConversation.unread}
+            shopId={shopId || null}
           />
-          <div className="relative z-10 w-full max-w-md bg-white rounded-3xl p-5 shadow-2xl border border-gray-100 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <div className="flex items-center gap-2">
-                <Package className="w-5 h-5 text-[#059669]" />
-                <h3 className="text-sm font-black text-gray-950">Share Product from Catalogue</h3>
+        </aside>
+      )}
+
+      {/* Share real product modal */}
+      {productModalOpen && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-gray-950/50 p-0 sm:items-center sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share a product"
+        >
+          <button
+            type="button"
+            aria-label="Close"
+            className="absolute inset-0 cursor-default"
+            onClick={() => setProductModalOpen(false)}
+          />
+          <div className="relative flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+            <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+              <div>
+                <h3 className="text-[15px] font-extrabold text-gray-900">Share a product</h3>
+                <p className="text-xs font-medium text-gray-400">
+                  Sends the product name, price and your store link to the customer.
+                </p>
               </div>
               <button
                 type="button"
-                onClick={() => setIsShareModalOpen(false)}
-                className="p-1 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition"
+                onClick={() => setProductModalOpen(false)}
+                aria-label="Close"
+                className="rounded-lg p-1.5 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="py-3 space-y-2 max-h-80 overflow-y-auto">
-              {STORE_PRODUCTS.map((prod, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-center justify-between p-2.5 rounded-2xl hover:bg-gray-50 border border-gray-100 transition"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-xl bg-[#edf5f0] overflow-hidden relative shrink-0 border border-gray-100">
-                      <Image
-                        src={prod.image}
-                        alt={prod.title}
-                        fill
-                        sizes="48px"
-                        className="object-contain p-1"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <h4 className="text-xs font-bold text-gray-900 truncate">{prod.title}</h4>
-                      <p className="text-xs font-black text-[#059669]">{prod.price}</p>
-                    </div>
-                  </div>
+            <div className="border-b border-gray-100 px-5 py-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                <input
+                  value={productQuery}
+                  onChange={(e) => setProductQuery(e.target.value)}
+                  placeholder="Search your products…"
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50/70 py-2.5 pl-9 pr-3 text-sm font-medium outline-none transition placeholder:text-gray-400 focus:border-emerald-300 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+            </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handleSendMessage('', prod)}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#064e3b] hover:bg-[#059669] text-white text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
-                  >
-                    Share
-                  </button>
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              {productsLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-6 w-6 animate-spin text-gray-300" />
                 </div>
-              ))}
+              ) : shopProducts.length === 0 ? (
+                <div className="px-4 py-12 text-center">
+                  <Package className="mx-auto h-8 w-8 text-gray-200" />
+                  <p className="mt-3 text-sm font-bold text-gray-700">No products found</p>
+                  <p className="mt-1 text-[13px] font-medium text-gray-400">
+                    {productQuery
+                      ? 'Try a different search.'
+                      : 'Add products from the Products section first.'}
+                  </p>
+                </div>
+              ) : (
+                <ul className="space-y-1">
+                  {shopProducts.map((product) => {
+                    const image = product.images?.[0];
+                    return (
+                      <li key={product.id}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSendProduct(product.id, product.name, product.price)
+                          }
+                          disabled={sendMessage.isPending}
+                          className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-emerald-50 disabled:opacity-50"
+                        >
+                          {image ? (
+                            <Image
+                              src={image}
+                              alt=""
+                              width={44}
+                              height={44}
+                              className="h-11 w-11 shrink-0 rounded-xl object-cover ring-1 ring-gray-100"
+                            />
+                          ) : (
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-50 text-gray-300 ring-1 ring-gray-100">
+                              <Package className="h-5 w-5" />
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-bold text-gray-900">
+                              {product.name}
+                            </span>
+                            <span className="block text-[13px] font-semibold text-emerald-700">
+                              {inr.format(product.price)}
+                            </span>
+                          </span>
+                          <Send className="h-4 w-4 shrink-0 text-gray-300" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
           </div>
         </div>
       )}
-    </UpcomingFeatureOverlay>
+    </div>
   );
 }

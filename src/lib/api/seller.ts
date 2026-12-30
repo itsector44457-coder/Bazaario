@@ -100,6 +100,17 @@ export async function uploadVerification(
   });
 }
 
+export interface SellerVerificationDocument {
+  doc_type: string;
+  status: string;
+  created_at: string;
+}
+
+export async function getVerificationDocuments(): Promise<SellerVerificationDocument[]> {
+  const data = await apiFetch<SellerVerificationDocument[]>('/seller/verification/documents');
+  return Array.isArray(data) ? data : [];
+}
+
 // ─── Seller-owned subcategories ────────────────────────────────────────────────
 
 export async function getSellerCategories(): Promise<{

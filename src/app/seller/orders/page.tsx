@@ -1,9 +1,5 @@
-'use client';
+import SellerOrdersView from '@/components/seller-orders/SellerOrdersView';
 
-import React from 'react';
-import SellerOrdersPage from '@/app/seller-orders/page';
-
-export default function SellerOrdersNestedPage() {
-  return <SellerOrdersPage />;
+export default function SellerOrdersPage() {
+  return <SellerOrdersView />;
 }
-

@@ -2,440 +2,339 @@
 
 import React, { useRef, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import {
+  CheckCircle2,
+  FileCheck2,
+  FileWarning,
   Hourglass,
-  Check,
-  Search,
-  Shield,
-  Rocket,
-  AlertTriangle,
-  Percent,
-  Headphones,
-  ChevronRight,
-  Plus,
+  Loader2,
+  ShieldCheck,
+  TriangleAlert,
+  Upload,
 } from 'lucide-react';
-import Logo from '@/components/navbar/Logo';
-import { useSellerSettings } from '@/lib/hooks/useSeller';
-import { useAuthStore } from '@/lib/store/authStore';
+import { useSellerSettings, useVerificationDocuments } from '@/lib/hooks/useSeller';
 import { uploadVerification } from '@/lib/api/seller';
 import type { SellerApplicationDocumentType } from '@/lib/api/auth';
+import { useAuthStore } from '@/lib/store/authStore';
 
-interface SellerVerificationViewProps {
-  shopName?: string;
-  applicationId?: string;
-  submittedTime?: string;
-  expectedDate?: string;
-  ownerName?: string;
-  showSubmissionThanks?: boolean;
-  documentsNeedUpload?: boolean;
-  className?: string;
+const DOCUMENT_TYPES: Array<{ key: SellerApplicationDocumentType; label: string; hint: string }> = [
+  { key: 'shop_front', label: 'Shop front photo', hint: 'Clear photo of your shop entrance with the name board visible.' },
+  { key: 'pan_card', label: 'PAN card', hint: 'Photo of the owner PAN card.' },
+  { key: 'aadhaar_card', label: 'Aadhaar card', hint: 'Photo of the owner Aadhaar card.' },
+  { key: 'bank_proof', label: 'Bank proof', hint: 'Cancelled cheque or bank statement showing account holder name.' },
+];
+
+function docStatusChip(status?: string): { text: string; classes: string } {
+  switch (status) {
+    case 'approved':
+      return { text: 'Approved', classes: 'bg-emerald-50 text-emerald-700 ring-emerald-200' };
+    case 'rejected':
+      return { text: 'Rejected', classes: 'bg-red-50 text-red-600 ring-red-200' };
+    case 'pending':
+      return { text: 'Pending review', classes: 'bg-amber-50 text-amber-700 ring-amber-200' };
+    default:
+      return { text: 'Not uploaded', classes: 'bg-gray-50 text-gray-500 ring-gray-200' };
+  }
 }
 
-export default function SellerVerificationView({
-  shopName = 'Your shop',
-  applicationId = 'Pending',
-  submittedTime = 'Not available',
-  expectedDate = 'Pending',
-  ownerName = 'Seller',
-  showSubmissionThanks = false,
-  documentsNeedUpload = false,
-  className = '',
-}: SellerVerificationViewProps) {
-  const router = useRouter();
+function shopStatusChip(status?: string): { text: string; classes: string } {
+  switch (status) {
+    case 'approved':
+      return { text: 'Approved', classes: 'bg-emerald-50 text-emerald-700 ring-emerald-200' };
+    case 'rejected':
+    case 'suspended':
+      return { text: 'Needs attention', classes: 'bg-red-50 text-red-600 ring-red-200' };
+    default:
+      return { text: 'Under review', classes: 'bg-amber-50 text-amber-700 ring-amber-200' };
+  }
+}
+
+export default function SellerVerificationView() {
+  const qc = useQueryClient();
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const authUser = useAuthStore((s) => s.user);
-  const { data: sellerShop } = useSellerSettings();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [selectedDocumentType, setSelectedDocumentType] =
-    useState<SellerApplicationDocumentType>('shop_front');
+  const { data: shop, isLoading } = useSellerSettings();
+  const { data: documents } = useVerificationDocuments();
 
-  const displayShopName = sellerShop?.name || shopName;
-  const displayOwnerName = authUser?.name || sellerShop?.owner_name || ownerName;
-  const displayAppId = sellerShop?.id
-    ? `#APP-${sellerShop.id.slice(0, 6).toUpperCase()}`
-    : applicationId;
-  const displaySubmitted = sellerShop?.created_at
-    ? new Date(sellerShop.created_at).toLocaleDateString('en-IN', {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedType, setSelectedType] =
+    useState<SellerApplicationDocumentType>('shop_front');
+  const [uploading, setUploading] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+
+  const statusByType = new Map<string, string>();
+  for (const doc of documents ?? []) statusByType.set(doc.doc_type, doc.status);
+
+  const uploadedCount = DOCUMENT_TYPES.filter((d) => statusByType.has(d.key)).length;
+  const progressPct = Math.round((uploadedCount / DOCUMENT_TYPES.length) * 100);
+
+  const shopStatus = shop?.status ?? 'pending';
+  const isApproved = shopStatus === 'approved';
+  const needsAttention = shopStatus === 'rejected' || shopStatus === 'suspended';
+  const chip = shopStatusChip(shopStatus);
+
+  const applicationId = shop?.id ? `#APP-${shop.id.slice(0, 6).toUpperCase()}` : '—';
+  const submittedDate = shop?.created_at
+    ? new Date(shop.created_at).toLocaleDateString('en-IN', {
         day: 'numeric',
         month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
+        year: 'numeric',
       })
-    : submittedTime;
-  const shopStatus = sellerShop?.status ?? 'pending';
-  const isApproved = shopStatus === 'approved';
-  const isRejected = shopStatus === 'rejected' || shopStatus === 'suspended';
+    : '—';
+  const ownerName = authUser?.name ?? shop?.owner_name ?? 'Seller';
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.currentTarget.value = '';
     if (!file) return;
+
     if (!isAuthenticated) {
-      setUploadStatus('Sign in as a seller before uploading verification images.');
+      setFeedback({ kind: 'error', text: 'Please sign in as a seller before uploading documents.' });
       return;
     }
-    setIsUploading(true);
-    setUploadStatus(null);
+
+    setUploading(true);
+    setFeedback(null);
     try {
-      await uploadVerification(selectedDocumentType, file);
-      setUploadStatus('Document uploaded for verification.');
+      await uploadVerification(selectedType, file);
+      setFeedback({ kind: 'success', text: 'Document uploaded. It will be reviewed by our team.' });
+      qc.invalidateQueries({ queryKey: ['seller', 'verification-documents'] });
+      qc.invalidateQueries({ queryKey: ['seller', 'settings'] });
     } catch (err) {
-      setUploadStatus(err instanceof Error ? err.message : 'Upload failed');
+      setFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Upload failed. Please try again.',
+      });
     } finally {
-      setIsUploading(false);
+      setUploading(false);
     }
   };
 
+  if (isLoading) {
+    return (
+      <div className="mx-auto w-full max-w-3xl space-y-4" aria-busy="true">
+        <div className="h-9 w-56 animate-pulse rounded-lg bg-gray-200" />
+        <div className="h-32 animate-pulse rounded-2xl bg-gray-200" />
+        <div className="h-72 animate-pulse rounded-2xl bg-gray-200" />
+      </div>
+    );
+  }
+
   return (
-    <div className={`space-y-5 select-none ${className}`}>
-      {/* 1. Top Header */}
-      <header className="bg-white border-b border-gray-100 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-4 mb-6">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <Logo />
-            <span className="bg-[#fef3c7] text-[#92400e] text-[11px] font-extrabold px-2.5 py-0.5 rounded-md border border-amber-200/60">
-              for Business
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-bold text-gray-900 hidden sm:inline">
-              {displayOwnerName}
-            </span>
-            <div className="w-8 h-8 rounded-full overflow-hidden relative border border-gray-200 bg-emerald-50 flex items-center justify-center text-xs font-black text-[#064e3b]">
-              {authUser?.avatar_url ? (
-                <Image
-                  src={authUser.avatar_url}
-                  alt={displayOwnerName}
-                  fill
-                  className="object-cover"
-                />
-              ) : (
-                displayOwnerName.slice(0, 1).toUpperCase()
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {showSubmissionThanks && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900"
-        >
-          <Check className="mt-0.5 h-5 w-5 shrink-0 stroke-[3] text-emerald-700" />
-          <div>
-            <h2 className="text-sm font-extrabold">
-              Thank you! Your seller application has been submitted.
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-emerald-800">
-              {displayShopName} is now under review. We&apos;ll notify you when verification is complete.
-            </p>
-          </div>
-        </div>
-      )}
-      {documentsNeedUpload && (
-        <div
-          role="status"
-          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs font-medium text-amber-900"
-        >
-          Your application was submitted, but one or more images could not be uploaded. You can retry below.
-        </div>
-      )}
-
-      {/* 2. Top Hero Banner: Application Under Review */}
-      <div className="bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
-        {/* Left: Hourglass & Status Description */}
-        <div className="flex items-start gap-4 sm:gap-5">
-          <div
-            className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center shrink-0 border shadow-2xs ${
-              isApproved
-                ? 'bg-emerald-50 text-[#059669] border-emerald-200'
-                : isRejected
-                  ? 'bg-red-50 text-red-600 border-red-200'
-                  : 'bg-[#fef3c7] text-[#b45309] border-amber-200/60'
-            }`}
-          >
-            {isApproved ? (
-              <Check className="w-7 h-7 stroke-[2.5]" />
-            ) : (
-              <Hourglass className="w-7 h-7 stroke-[2]" />
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <div
-              className={`inline-block border text-[10px] font-extrabold px-2.5 py-0.5 rounded-md ${
-                isApproved
-                  ? 'bg-emerald-50 border-emerald-200 text-[#059669]'
-                  : isRejected
-                    ? 'bg-red-50 border-red-200 text-red-700'
-                    : 'bg-amber-50 border-amber-200/80 text-amber-800'
-              }`}
-            >
-              {isApproved ? 'APPROVED & LIVE' : isRejected ? 'ACTION REQUIRED' : 'UNDER REVIEW'}
-            </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-gray-950 tracking-tight">
-              {isApproved
-                ? 'Your shop is approved and live on Bazaario!'
-                : isRejected
-                  ? 'Your shop application needs updates'
-                  : 'Your shop application is being verified'}
-            </h1>
-            <p className="text-xs sm:text-sm text-gray-500 max-w-xl leading-relaxed">
-              {isApproved ? (
-                <>
-                  Congratulations! <span className="font-semibold text-gray-700">{displayShopName}</span> is live for nearby shoppers.
-                </>
-              ) : (
-                <>
-                  Our team is checking <span className="font-semibold text-gray-700">{displayShopName}&apos;s</span> documents. You&apos;ll get an SMS & email once approved — usually within 24–48 hours.
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-
-        {/* Right: Metadata 3 Rows */}
-        <div className="bg-[#f8faf9] border border-gray-100 rounded-2xl p-4 sm:p-5 shrink-0 min-w-[200px] space-y-2 text-xs">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-400">Application</span>
-            <span className="font-bold text-gray-900">{displayAppId}</span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-400">Submitted</span>
-            <span className="font-bold text-gray-900">{displaySubmitted}</span>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-400">{isApproved ? 'Status' : 'Expected by'}</span>
-            <span className="font-bold text-gray-900">{isApproved ? 'Active' : expectedDate}</span>
-          </div>
-        </div>
+    <div className="mx-auto w-full max-w-3xl space-y-6">
+      {/* Header */}
+      <div>
+        <h2 className="text-2xl font-extrabold tracking-tight text-gray-900">
+          Shop verification
+        </h2>
+        <p className="mt-1 text-sm font-medium text-gray-500">
+          {shop?.name ? `${shop.name} · ` : ''}Documents your shop needs to go live on Bazaario.
+        </p>
       </div>
 
-      {/* Approved CTA — re-login with temporary password then set a new one */}
-      {isApproved && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-100 text-[#059669] flex items-center justify-center shrink-0">
-              <Shield className="w-5 h-5 stroke-[2.2]" />
-            </div>
-            <div>
-              <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
-                Your shop is approved — activate your account
-              </h3>
-              <p className="text-[11px] text-emerald-800/80 mt-0.5 leading-relaxed">
-                For your security, sign in again with the <span className="font-semibold">temporary password</span> from your approval email. You&apos;ll be asked to set a new password right away.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/login?role=seller"
-            className="inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-center bg-[#059669] hover:bg-[#047857] text-white text-xs font-extrabold py-2.5 px-4 rounded-xl shadow-xs transition"
-          >
-            Sign in to continue <ChevronRight className="w-4 h-4" />
-          </Link>
+      {/* Status banner */}
+      {isApproved ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3.5">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+          <p className="min-w-0 flex-1 text-[13px] font-semibold text-emerald-800">
+            Your shop is verified and live. Customers can find your storefront and place orders.
+          </p>
+          {shop?.id && (
+            <Link
+              href={`/shop/${shop.id}`}
+              className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+            >
+              View storefront
+            </Link>
+          )}
+        </div>
+      ) : needsAttention ? (
+        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5">
+          <TriangleAlert className="h-5 w-5 shrink-0 text-red-500" />
+          <p className="text-[13px] font-semibold leading-relaxed text-red-700">
+            Your shop could not be approved right now. Please check the documents below, upload
+            clear photos for anything rejected or missing, and our team will review again.
+          </p>
+        </div>
+      ) : (
+        <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5">
+          <Hourglass className="h-5 w-5 shrink-0 text-amber-600" />
+          <p className="text-[13px] font-semibold leading-relaxed text-amber-800">
+            Your shop is under review. Our team checks each uploaded document — you will be
+            notified here, by email and SMS once a decision is made.
+          </p>
         </div>
       )}
 
-      {/* 3. Lower Two-Column Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-        {/* Left Column: Progress Stepper, Missing Photo Alert, Status Badges */}
-        <div className="lg:col-span-8 bg-white rounded-3xl border border-gray-100 p-6 sm:p-8 shadow-xs space-y-6">
-          <h2 className="text-base font-extrabold text-gray-950 tracking-tight">
-            Verification progress
-          </h2>
-
-          {/* 4-Step Stepper */}
-          <div className="grid grid-cols-4 gap-2 text-center relative">
-            {/* Step 1: Submitted */}
-            <div className="flex flex-col items-center">
-              <div className="w-8 h-8 rounded-full bg-[#059669] text-white flex items-center justify-center shadow-xs mb-2">
-                <Check className="w-4 h-4 stroke-[3]" />
-              </div>
-              <span className="text-xs font-bold text-gray-900">Submitted</span>
-              <span className="text-[10px] text-gray-400 mt-0.5">{displaySubmitted}</span>
-            </div>
-
-            {/* Step 2: Document check (Active) */}
-            <div className="flex flex-col items-center">
-              <div className="w-8 h-8 rounded-full bg-[#f59e0b] text-white flex items-center justify-center shadow-xs mb-2">
-                <Search className="w-4 h-4 stroke-[2.5]" />
-              </div>
-              <span className="text-xs font-bold text-[#b45309]">Document check</span>
-              <span className="text-[10px] text-amber-600 font-medium mt-0.5">In progress</span>
-            </div>
-
-            {/* Step 3: Admin approval */}
-            <div className="flex flex-col items-center">
-              <div className="w-8 h-8 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center mb-2">
-                <Shield className="w-4 h-4 stroke-[2]" />
-              </div>
-              <span className="text-xs font-medium text-gray-400">Admin approval</span>
-              <span className="text-[10px] text-gray-400 mt-0.5">Pending</span>
-            </div>
-
-            {/* Step 4: Shop goes live */}
-            <div className="flex flex-col items-center">
-              <div className="w-8 h-8 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center mb-2">
-                <Rocket className="w-4 h-4 stroke-[2]" />
-              </div>
-              <span className="text-xs font-medium text-gray-400">Shop goes live</span>
-              <span className="text-[10px] text-gray-400 mt-0.5">Start selling</span>
-            </div>
+      {/* Application summary */}
+      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6">
+        <h3 className="flex items-center gap-2 text-[15px] font-bold text-gray-900">
+          <ShieldCheck className="h-5 w-5 text-emerald-600" />
+          Application summary
+        </h3>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <dt className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Application ID</dt>
+            <dd className="mt-1 text-sm font-bold text-gray-900">{applicationId}</dd>
           </div>
+          <div>
+            <dt className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Shop</dt>
+            <dd className="mt-1 truncate text-sm font-bold text-gray-900">{shop?.name ?? '—'}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Owner</dt>
+            <dd className="mt-1 truncate text-sm font-bold text-gray-900">{ownerName}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Submitted</dt>
+            <dd className="mt-1 text-sm font-bold text-gray-900">{submittedDate}</dd>
+          </div>
+        </dl>
+        <div className="mt-4 flex items-center gap-2">
+          <span className="text-[13px] font-medium text-gray-500">Shop status</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-inset ${chip.classes}`}>
+            {chip.text}
+          </span>
+        </div>
+      </section>
 
-          {/* Action Needed Alert Card */}
-          <div className="bg-[#fef2f2] border border-[#fecaca] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5 stroke-[2.2]" />
-              </div>
-              <div>
-                <h3 className="text-xs sm:text-sm font-bold text-red-950">
-                  Upload documents for review
-                </h3>
-                <p className="text-[11px] text-red-800/80 mt-0.5">
-                  Upload a shop photo, PAN/Aadhaar image, or bank proof to help the admin review your application.
-                </p>
-              </div>
-            </div>
+      {/* Documents */}
+      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-2 text-[15px] font-bold text-gray-900">
+            <FileCheck2 className="h-5 w-5 text-emerald-600" />
+            Documents
+          </h3>
+          <span className="text-[13px] font-semibold text-gray-400">
+            {uploadedCount} of {DOCUMENT_TYPES.length} uploaded
+          </span>
+        </div>
 
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-100">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-all"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+
+        <ul className="mt-5 divide-y divide-gray-100">
+          {DOCUMENT_TYPES.map((doc) => {
+            const status = statusByType.get(doc.key);
+            const c = docStatusChip(status);
+            return (
+              <li key={doc.key} className="flex items-start justify-between gap-3 py-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-gray-900">{doc.label}</p>
+                  <p className="mt-0.5 text-xs font-medium leading-relaxed text-gray-400">
+                    {doc.hint}
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ring-inset ${c.classes}`}
+                >
+                  {c.text}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Upload */}
+        <div className="mt-2 rounded-2xl bg-gray-50 px-4 py-4 ring-1 ring-gray-200">
+          <p className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <Upload className="h-4 w-4 text-emerald-600" />
+            Upload a document
+          </p>
+          <p className="mt-1 text-xs font-medium text-gray-400">
+            JPG, PNG or WebP. Uploading again replaces the previous photo for review.
+          </p>
+          <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <select
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value as SellerApplicationDocumentType)}
+              aria-label="Document type"
+              className="rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-gray-800 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 sm:w-56"
+            >
+              {DOCUMENT_TYPES.map((doc) => (
+                <option key={doc.key} value={doc.key}>
+                  {doc.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {uploading ? 'Uploading…' : 'Upload document'}
+            </button>
             <input
               ref={fileInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              onChange={handlePhotoUpload}
               className="hidden"
+              onChange={handleFile}
             />
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <select
-                value={selectedDocumentType}
-                onChange={(event) =>
-                  setSelectedDocumentType(event.target.value as SellerApplicationDocumentType)
-                }
-                className="rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-xs font-semibold text-gray-800"
-                aria-label="Document type"
-              >
-                <option value="shop_front">Shop front photo</option>
-                <option value="pan_card">PAN card photo</option>
-                <option value="aadhaar_card">Aadhaar card photo</option>
-                <option value="bank_proof">Bank proof</option>
-              </select>
-            <button
-              type="button"
-              disabled={isUploading}
-              onClick={() => fileInputRef.current?.click()}
-              className="bg-[#dc2626] hover:bg-[#b91c1c] active:scale-98 disabled:opacity-60 text-white text-xs font-bold py-2.5 px-4 rounded-xl shadow-xs transition cursor-pointer shrink-0 self-start sm:self-center"
-            >
-              {isUploading ? 'Uploading...' : 'Upload selected'}
-            </button>
-            </div>
           </div>
-          {uploadStatus && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-4 py-2.5 rounded-xl">
-              {uploadStatus}
-            </div>
+          {feedback && (
+            <p
+              className={`mt-3 flex items-center gap-2 text-[13px] font-semibold ${
+                feedback.kind === 'success' ? 'text-emerald-700' : 'text-red-600'
+              }`}
+            >
+              {feedback.kind === 'success' ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              ) : (
+                <TriangleAlert className="h-4 w-4 shrink-0" />
+              )}
+              {feedback.text}
+            </p>
           )}
-
-          {/* 3 Status verification chips */}
-          <div className="flex items-center gap-2.5 flex-wrap pt-1">
-            <span className="bg-[#e6f4ea] text-[#059669] border border-emerald-200/60 rounded-xl px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
-              PAN verified
-            </span>
-
-            <span className="bg-[#e6f4ea] text-[#059669] border border-emerald-200/60 rounded-xl px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
-              Bank account verified
-            </span>
-
-            <span className="bg-amber-50 text-amber-800 border border-amber-200/80 rounded-xl px-3 py-1.5 text-xs font-bold flex items-center gap-1.5">
-              <Hourglass className="w-3.5 h-3.5 stroke-[2]" />
-              Aadhaar under review
-            </span>
-          </div>
         </div>
+      </section>
 
-        {/* Right Column: While you wait, Help & Preview */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* Card 1: While You Wait - Add First Product */}
-          <div className="bg-[#064e3b] text-white rounded-3xl p-6 space-y-4 shadow-xs">
-            <div>
-              <span className="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">
-                WHILE YOU WAIT
+      {/* What happens next */}
+      <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:p-6">
+        <h3 className="flex items-center gap-2 text-[15px] font-bold text-gray-900">
+          <FileWarning className="h-5 w-5 text-emerald-600" />
+          What happens next
+        </h3>
+        <ol className="mt-4 space-y-3.5">
+          {[
+            {
+              title: 'Upload clear documents',
+              text: 'Make sure photos are readable and cropped to the edges — blurry uploads are the most common reason for rejection.',
+            },
+            {
+              title: 'Our team reviews them',
+              text: 'Each document is checked individually. Its status above updates from "Pending review" once checked.',
+            },
+            {
+              title: 'Your shop goes live',
+              text: 'Once approved, your storefront appears to customers near you and you can start receiving orders.',
+            },
+          ].map((step, i) => (
+            <li key={step.title} className="flex gap-3.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[13px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
+                {i + 1}
               </span>
-              <h3 className="text-base font-extrabold text-white mt-1">
-                Get your catalogue ready
-              </h3>
-              <p className="text-xs text-emerald-200/80 mt-1 leading-relaxed">
-                Add products now as drafts — they&apos;ll go live the moment you&apos;re approved.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => router.push('/seller/add-product')}
-              className="w-full bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold py-3 px-4 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>Add first product</span>
-            </button>
-          </div>
-
-          {/* Card 2: How commission works */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between hover:border-gray-200 transition cursor-pointer">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                <Percent className="w-4 h-4 stroke-[2.5]" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-gray-900">
-                  How commission works
-                </h4>
-                <p className="text-[11px] text-gray-400 mt-0.5">
-                  8% on Electronics · weekly payouts
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-gray-900">{step.title}</p>
+                <p className="mt-0.5 text-[13px] font-medium leading-relaxed text-gray-500">
+                  {step.text}
                 </p>
               </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          </div>
-
-          {/* Card 3: Talk to seller support */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center justify-between hover:border-gray-200 transition cursor-pointer">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-[#059669] flex items-center justify-center shrink-0">
-                <Headphones className="w-4 h-4 stroke-[2.2]" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-gray-900">
-                  Talk to seller support
-                </h4>
-                <p className="text-[11px] text-gray-400 mt-0.5">
-                  Mon–Sat, 9 AM – 8 PM
-                </p>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          </div>
-
-          {/* Bottom Link: Preview seller dashboard */}
-          <div className="text-center pt-2">
-            <Link
-              href="/seller/products"
-              className="text-xs font-bold text-gray-500 hover:text-emerald-700 transition"
-            >
-              Preview your seller dashboard →
-            </Link>
-          </div>
-        </div>
-      </div>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }
-

@@ -49,6 +49,10 @@ export async function updateSettings(req: Request, res: Response, next: NextFunc
   try { success(res, await sellerService.updateSettings(req.user!.id, req.body)); } catch (err) { next(err); }
 }
 
+export async function getVerificationDocuments(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await sellerService.getVerificationDocuments(req.user!.id)); } catch (err) { next(err); }
+}
+
 export async function uploadVerification(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     success(

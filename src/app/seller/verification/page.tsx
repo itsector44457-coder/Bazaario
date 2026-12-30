@@ -1,12 +1,5 @@
-import SellerVerificationPage from '@/app/seller-verification/page';
+import SellerVerificationView from '@/components/seller-verification/SellerVerificationView';
 
-interface SellerVerificationRouteProps {
-  searchParams?: Promise<{
-    submitted?: string | string[];
-    documentsPending?: string | string[];
-  }>;
-}
-
-export default function SellerVerificationRoute({ searchParams }: SellerVerificationRouteProps) {
-  return <SellerVerificationPage searchParams={searchParams} />;
+export default function SellerVerificationPage() {
+  return <SellerVerificationView />;
 }

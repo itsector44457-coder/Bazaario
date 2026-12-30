@@ -378,6 +378,18 @@ export interface SellerDashboard {
   total_products?: number;
   active_products?: number;
   low_stock_count?: number;
+  status_counts?: {
+    pending: number;
+    in_progress: number;
+    delivered: number;
+    cancelled: number;
+  };
+  low_stock_products?: {
+    id: string;
+    name: string;
+    stock_count: number;
+    image?: string | null;
+  }[];
 }
 
 export interface SellerProductsResponse {

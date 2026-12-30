@@ -1,131 +1,157 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ChevronDown, ExternalLink, LogOut, Menu, Settings } from 'lucide-react';
+import Image from 'next/image';
+import { usePathname, useRouter } from 'next/navigation';
+import { Menu, Store, Settings as SettingsIcon, LogOut, ChevronDown } from 'lucide-react';
 import NotificationBell from '@/components/shared/NotificationBell';
-import { useAuthStore } from '@/lib/store/authStore';
-import { useSellerSettings } from '@/lib/hooks/useSeller';
 import { logout } from '@/lib/api/auth';
 
 interface SellerHeaderNavProps {
-  onOpenMobileMenu?: () => void;
-  className?: string;
+  shopName?: string;
+  shopId?: string | null;
+  shopAvatar?: string | null;
+  onMobileMenuClick?: () => void;
 }
 
+const TITLES: Array<[string, string]> = [
+  ['/seller/add-product', 'Add Product'],
+  ['/seller/orders', 'Orders'],
+  ['/seller/products', 'Products'],
+  ['/seller/messages', 'Messages'],
+  ['/seller/earnings', 'Earnings'],
+  ['/seller/verification', 'Verification'],
+  ['/seller/settings', 'Settings'],
+  ['/seller', 'Dashboard'],
+];
+
 export default function SellerHeaderNav({
-  onOpenMobileMenu,
-  className = '',
+  shopName,
+  shopId,
+  shopAvatar,
+  onMobileMenuClick,
 }: SellerHeaderNavProps) {
+  const pathname = usePathname();
   const router = useRouter();
-  const user = useAuthStore((s) => s.user);
-  const clearAuth = useAuthStore((s) => s.clearAuth);
-  const { data: shop } = useSellerSettings();
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
-  const today = new Date().toLocaleDateString('en-IN', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-
-  const displayName = user?.name || shop?.owner_name || 'Seller';
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
-
-  useEffect(() => {
-    const close = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    if (menuOpen) document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [menuOpen]);
+  const title =
+    TITLES.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))?.[1] ??
+    'Dashboard';
 
   const handleLogout = async () => {
     setMenuOpen(false);
     await logout();
-    clearAuth();
     router.push('/seller/login');
+    router.refresh();
   };
 
   return (
-    <header
-      className={`sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white px-4 sm:px-6 ${className}`}
-    >
-      {/* Left: Mobile trigger + Live Date */}
-      <div className="flex items-center gap-3 min-w-0">
+    <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/90 backdrop-blur">
+      <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <button
           type="button"
-          onClick={onOpenMobileMenu}
-          className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
-          aria-label="Open sidebar menu"
+          onClick={onMobileMenuClick}
+          aria-label="Open menu"
+          className="rounded-lg p-2 text-gray-600 transition hover:bg-gray-100 lg:hidden"
         >
           <Menu className="h-5 w-5" />
         </button>
-        <p className="truncate text-[13px] font-medium text-slate-500">{today}</p>
-      </div>
 
-      {/* Right: Notification Bell + User Profile Dropdown */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-base font-extrabold tracking-tight text-gray-900 sm:text-lg">
+            {title}
+          </h1>
+          {shopName && (
+            <p className="truncate text-xs font-medium text-gray-400">{shopName}</p>
+          )}
+        </div>
+
+        {shopId && (
+          <Link
+            href={`/shop/${shopId}`}
+            className="hidden items-center gap-1.5 rounded-full border border-gray-200 px-3.5 py-1.5 text-[13px] font-semibold text-gray-700 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 md:inline-flex"
+          >
+            <Store className="h-4 w-4" />
+            View store
+          </Link>
+        )}
+
         <NotificationBell />
 
-        <div className="relative" ref={menuRef}>
+        <div className="relative">
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            className="flex items-center gap-2.5 rounded-xl py-1 pl-1 pr-2 transition hover:bg-slate-50 cursor-pointer"
+            className="flex items-center gap-2 rounded-full p-1 transition hover:bg-gray-100"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
           >
-            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-emerald-50 text-xs font-bold text-[#047857]">
-              {user?.avatar_url ? (
-                <Image src={user.avatar_url} alt={displayName} fill unoptimized className="object-cover" />
-              ) : (
-                initials || 'S'
-              )}
-            </div>
-            <div className="hidden text-left leading-tight sm:block">
-              <p className="text-[13px] font-semibold text-slate-900">{displayName}</p>
-              <p className="text-[11px] font-medium text-slate-500">Seller admin</p>
-            </div>
-            <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
+            {shopAvatar ? (
+              <Image
+                src={shopAvatar}
+                alt={shopName ?? 'Shop'}
+                width={36}
+                height={36}
+                className="h-9 w-9 rounded-full object-cover ring-1 ring-gray-200"
+              />
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
+                {shopName?.charAt(0)?.toUpperCase() ?? 'S'}
+              </span>
+            )}
+            <ChevronDown
+              className={`hidden h-4 w-4 text-gray-400 transition-transform sm:block ${menuOpen ? 'rotate-180' : ''}`}
+            />
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 mt-2 w-52 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl z-40">
-              <Link
-                href="/seller/settings"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <Settings className="h-4 w-4 text-slate-400" />
-                Shop settings
-              </Link>
-              <Link
-                href={shop?.id ? `/shop/${encodeURIComponent(shop.id)}` : '/shop'}
-                target="_blank"
-                onClick={() => setMenuOpen(false)}
-                className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <ExternalLink className="h-4 w-4 text-slate-400" />
-                View storefront
-              </Link>
-              <div className="my-1 border-t border-slate-100" />
+            <>
               <button
                 type="button"
-                onClick={handleLogout}
-                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
+                aria-label="Close menu"
+                className="fixed inset-0 z-10 cursor-default"
+                onClick={() => setMenuOpen(false)}
+              />
+              <div
+                role="menu"
+                className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-2xl border border-gray-200 bg-white py-1.5 shadow-lg"
               >
-                <LogOut className="h-4 w-4" />
-                Log out
-              </button>
-            </div>
+                {shopName && (
+                  <div className="border-b border-gray-100 px-4 py-2.5">
+                    <p className="truncate text-sm font-bold text-gray-900">{shopName}</p>
+                    <p className="text-xs font-medium text-gray-400">Seller account</p>
+                  </div>
+                )}
+                {shopId && (
+                  <Link
+                    href={`/shop/${shopId}`}
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                  >
+                    <Store className="h-4 w-4 text-gray-400" />
+                    View storefront
+                  </Link>
+                )}
+                <Link
+                  href="/seller/settings"
+                  onClick={() => setMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50"
+                >
+                  <SettingsIcon className="h-4 w-4 text-gray-400" />
+                  Store settings
+                </Link>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-red-600 transition hover:bg-red-50"
+                >
+                  <LogOut className="h-4 w-4" />
+                  Log out
+                </button>
+              </div>
+            </>
           )}
         </div>
       </div>

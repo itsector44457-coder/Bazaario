@@ -73,15 +73,18 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
   const updateSettingsMutation = useUpdateSellerSettings();
   const [bankToast, setBankToast] = useState<string | null>(null);
 
-  React.useEffect(() => {
-    if (!sellerShop) return;
+  // Sync bank fields from the shop record once it loads (render-phase
+  // adjustment — also stops the settings poll from clobbering modal edits).
+  const [bankSyncedFor, setBankSyncedFor] = useState<string | null>(null);
+  if (sellerShop && bankSyncedFor !== sellerShop.id) {
+    setBankSyncedFor(sellerShop.id);
     setBankDetails((prev) => ({
       bankName: sellerShop.bank_name || '',
       accountNumber: sellerShop.bank_account || prev.accountNumber,
       ifsc: sellerShop.ifsc_code || prev.ifsc,
       accountHolder: sellerShop.owner_name || sellerShop.name || prev.accountHolder,
     }));
-  }, [sellerShop]);
+  }
 
   const commissionRate = earningsData ? Number(earningsData.commission_rate ?? 0) : null;
 
@@ -260,7 +263,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
             Earnings & Payouts
           </h1>
           <p className="text-xs sm:text-sm text-gray-500 mt-1 font-medium">
-            Commission is deducted per order. Payouts every Monday.
+            Commission is deducted per order. Settled earnings are paid out automatically, every day.
           </p>
         </div>
 
@@ -295,7 +298,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
 
           <div className="mt-4 pt-3 border-t border-white/10 flex items-center gap-2 text-xs font-bold text-amber-300">
             <Calendar className="w-4 h-4 text-amber-300 stroke-[2.2]" />
-            <span>Every Monday</span>
+            <span>Paid out daily</span>
           </div>
         </div>
 
@@ -684,7 +687,7 @@ export default function SellerEarningsView({ className = '' }: SellerEarningsVie
                 {livePayouts.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-gray-400 text-xs">
-                      No payouts recorded yet. Settled earnings are paid out every Monday.
+                      No payouts recorded yet. Settled earnings are paid out automatically every day.
                     </td>
                   </tr>
                 ) : (

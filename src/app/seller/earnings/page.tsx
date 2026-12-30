@@ -1,9 +1,5 @@
-'use client';
+import SellerEarningsView from '@/components/seller-earnings/SellerEarningsView';
 
-import React from 'react';
-import SellerEarningsPage from '@/app/seller-earnings/page';
-
-export default function SellerEarningsNestedPage() {
-  return <SellerEarningsPage />;
+export default function SellerEarningsPage() {
+  return <SellerEarningsView />;
 }
-

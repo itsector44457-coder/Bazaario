@@ -1,9 +1,11 @@
 'use client';
 
-import React from 'react';
-import SellerProductsPage from '@/app/seller-products/page';
+import { useRouter } from 'next/navigation';
+import SellerProductsView from '@/components/seller-products/SellerProductsView';
 
-export default function SellerProductsNestedPage() {
-  return <SellerProductsPage />;
+export default function SellerProductsPage() {
+  const router = useRouter();
+  return (
+    <SellerProductsView onOpenAddProduct={() => router.push('/seller/add-product')} />
+  );
 }
-
