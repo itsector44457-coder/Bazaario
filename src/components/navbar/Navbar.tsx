@@ -26,6 +26,7 @@ export default function Navbar({
   onOpenOrders,
   onOpenMessages,
   onOpenSellerModal,
+  onOpenCategories,
   // CategoryNav props
   categories,
   selectedCategory,
@@ -65,6 +66,7 @@ export default function Navbar({
         onOpenOrders={onOpenOrders}
         onOpenMessages={onOpenMessages}
         onOpenSellerModal={onOpenSellerModal}
+        onOpenCategories={onOpenCategories}
       />
 
       {/* 2. Sub-Category Navigation */}

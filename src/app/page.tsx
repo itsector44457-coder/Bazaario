@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import Navbar from '@/components/navbar/Navbar';
 import HeroSection from '@/components/hero/HeroSection';
 import CategoryIconBar from '@/components/categories/CategoryIconBar';
+import CategoryDrawer, { FloatingCategoryButton } from '@/components/categories/CategoryDrawer';
 import PopularShops from '@/components/shops/PopularShops';
 import FilterSidebar, { EMPTY_FILTERS, FilterState } from '@/components/filters/FilterSidebar';
 import ActiveFiltersBar, { ActiveFilterItem } from '@/components/search/ActiveFiltersBar';
@@ -39,6 +40,7 @@ export default function HomePage() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [isSellerOpen, setIsSellerOpen] = useState(false);
+  const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
 
   const drawerItems: CartDrawerItem[] = cart.items.map((item) => ({
     id: item.product_id,
@@ -135,6 +137,17 @@ export default function HomePage() {
     setFilters({ ...EMPTY_FILTERS });
   };
 
+  const handleSelectCategory = (catId: string) => {
+    setIsCategoryMenuOpen(false);
+    if (catId === 'more') {
+      router.push('/search');
+    } else {
+      setSelectedCategory(catId);
+      setFilters((prev) => ({ ...prev, category: catId }));
+      router.push(`/search?category=${encodeURIComponent(catId)}`);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col font-sans text-slate-900 antialiased pb-16 md:pb-0">
       <JsonLd data={ORGANIZATION_SCHEMA} />
@@ -159,6 +172,7 @@ export default function HomePage() {
         onOpenOrders={() => setIsOrdersOpen(true)}
         onOpenMessages={() => router.push('/messages')}
         onOpenSellerModal={() => setIsSellerOpen(true)}
+        onOpenCategories={() => setIsCategoryMenuOpen(true)}
       />
 
       <main className="flex-1 max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 2xl:px-12 py-4 sm:py-6 w-full space-y-5 sm:space-y-8">
@@ -169,17 +183,11 @@ export default function HomePage() {
           onRegisterShop={() => setIsSellerOpen(true)}
         />
 
+        {/* Mobile par categories sticky patti me nahi — hamburger menu + floating button se khulti hain */}
         <CategoryIconBar
           activeCategoryId={selectedCategory}
-          onSelectCategory={(catId) => {
-            if (catId === 'more') {
-              router.push('/search');
-            } else {
-              setSelectedCategory(catId);
-              setFilters((prev) => ({ ...prev, category: catId }));
-              router.push(`/search?category=${encodeURIComponent(catId)}`);
-            }
-          }}
+          onSelectCategory={handleSelectCategory}
+          className="hidden sm:block"
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-7 items-start">
@@ -302,6 +310,14 @@ export default function HomePage() {
           setIsCartOpen(false);
           router.push('/cart');
         }}
+      />
+
+      <FloatingCategoryButton onClick={() => setIsCategoryMenuOpen(true)} />
+      <CategoryDrawer
+        isOpen={isCategoryMenuOpen}
+        onClose={() => setIsCategoryMenuOpen(false)}
+        activeCategoryId={selectedCategory}
+        onSelectCategory={handleSelectCategory}
       />
 
       <OrdersModal isOpen={isOrdersOpen} onClose={() => setIsOrdersOpen(false)} />
