@@ -281,6 +281,12 @@ export async function getMyOrders(userId: string, query: Request['query']) {
                'product_id', oi.product_id,
                'shop_id', oi.shop_id,
                'shop_name', s.name,
+               'shop_photo_url', s.photo_url,
+               'shop_phone', s.phone,
+               'shop_address', s.address,
+               'shop_city', s.city,
+               'shop_pincode', s.pincode,
+               'shop_gstin', s.gstin,
                'name', oi.name,
                'price', oi.price,
                'quantity', oi.quantity,
@@ -307,7 +313,7 @@ export async function getMyOrders(userId: string, query: Request['query']) {
   };
 }
 
-export async function getOrder(orderId: string, userId: string) {
+export async function getOrder(orderId: string, userId: string, role?: string) {
   const result = await db.query(
     `SELECT o.*,
        COALESCE(
@@ -318,8 +324,12 @@ export async function getOrder(orderId: string, userId: string) {
              'product_id', oi.product_id,
              'shop_id', oi.shop_id,
              'shop_name', s.name,
+             'shop_photo_url', s.photo_url,
              'shop_phone', s.phone,
              'shop_address', s.address,
+             'shop_city', s.city,
+             'shop_pincode', s.pincode,
+             'shop_gstin', s.gstin,
              'name', oi.name,
              'price', oi.price,
              'quantity', oi.quantity,
@@ -331,9 +341,18 @@ export async function getOrder(orderId: string, userId: string) {
      FROM orders o
      LEFT JOIN order_items oi ON oi.order_id = o.id
      LEFT JOIN shops s ON s.id = oi.shop_id
-     WHERE o.id = $1 AND o.shopper_id = $2
+     WHERE o.id = $1
+       AND (
+         $3 = 'admin'
+         OR o.shopper_id = $2
+         OR EXISTS (
+           SELECT 1 FROM order_items oi2
+           JOIN shops s2 ON s2.id = oi2.shop_id
+           WHERE oi2.order_id = o.id AND s2.owner_id = $2
+         )
+       )
      GROUP BY o.id`,
-    [orderId, userId]
+    [orderId, userId, role ?? 'shopper']
   );
   if (!result.rowCount) throw new AppError(404, 'ORDER_NOT_FOUND', 'Order not found');
   return result.rows[0];

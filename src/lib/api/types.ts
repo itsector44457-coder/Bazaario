@@ -294,8 +294,12 @@ export interface OrderItem {
   product_id?: string;
   shop_id: string;
   shop_name?: string;
+  shop_photo_url?: string;
   shop_phone?: string;
   shop_address?: string;
+  shop_city?: string;
+  shop_pincode?: string;
+  shop_gstin?: string;
   name: string;
   price: number;
   quantity: number;

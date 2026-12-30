@@ -9,7 +9,7 @@ export async function list(req: Request, res: Response, next: NextFunction): Pro
   try { const { orders, meta } = await ordersService.getMyOrders(req.user!.id, req.query); success(res, orders, meta); } catch (err) { next(err); }
 }
 export async function getOne(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try { success(res, await ordersService.getOrder(req.params.id, req.user!.id)); } catch (err) { next(err); }
+  try { success(res, await ordersService.getOrder(req.params.id, req.user!.id, req.user!.role)); } catch (err) { next(err); }
 }
 export async function cancel(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await ordersService.cancelOrder(req.params.id, req.user!.id)); } catch (err) { next(err); }
