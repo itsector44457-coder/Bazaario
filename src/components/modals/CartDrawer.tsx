@@ -38,17 +38,17 @@ export default function CartDrawer({
   const total = subtotal + deliveryFee;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div className="fixed inset-0 z-[60] overflow-hidden">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity duration-300"
         onClick={onClose}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col">
+      <div className="fixed right-0 top-0 flex h-dvh max-w-full pl-10">
+        <div className="flex h-full w-screen max-w-md flex-col bg-white shadow-2xl">
           {/* Header */}
-          <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+          <div className="shrink-0 p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
             <div className="flex items-center gap-2">
               <ShoppingBag className="w-5 h-5 text-[#084c37]" />
               <h2 className="text-base font-bold text-gray-900">
@@ -65,7 +65,7 @@ export default function CartDrawer({
           </div>
 
           {/* Items List */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
             {items.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-6 text-gray-500">
                 <ShoppingBag className="w-16 h-16 text-gray-300 mb-3 stroke-1" />
