@@ -63,7 +63,7 @@ export default function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className={`fixed bottom-0 inset-x-0 z-50 md:hidden bg-white/95 backdrop-blur-md border-t border-gray-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] select-none safe-area-pb ${className}`}
+      className={`fixed bottom-0 inset-x-0 z-40 md:hidden bg-white/95 backdrop-blur-md border-t border-gray-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.05)] select-none safe-area-pb ${className}`}
     >
       <div className="grid grid-cols-5 h-16 max-w-lg mx-auto px-2">
         {navItems.map((item, idx) => {
