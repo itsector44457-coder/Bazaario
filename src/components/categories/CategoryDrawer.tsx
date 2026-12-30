@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ArrowRight, LayoutGrid, Menu, Tag, X } from 'lucide-react';
 import CategoryIconCard from './CategoryIconCard';
@@ -133,21 +133,154 @@ export default function CategoryDrawer({
   );
 }
 
+// ─── Floating Categories button (draggable) ───────────────────────────────────
+
+interface FloatPos {
+  x: number;
+  y: number;
+}
+
+const FAB_STORAGE_KEY = 'bazaario:categories-fab-pos';
+let storedFabPosCache: FloatPos | null | undefined;
+
+function readStoredFabPos(): FloatPos | null {
+  if (storedFabPosCache !== undefined) return storedFabPosCache;
+  try {
+    const raw = localStorage.getItem(FAB_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Partial<FloatPos>) : null;
+    storedFabPosCache =
+      parsed && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)
+        ? { x: Number(parsed.x), y: Number(parsed.y) }
+        : null;
+  } catch {
+    storedFabPosCache = null;
+  }
+  return storedFabPosCache;
+}
+
+const emptySubscribe = () => () => {};
+const getServerFabPos = () => null;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
 /**
- * Floating Categories button — mobile home screen par neeche-right tairta hai.
- * User jab chahe tap karke categories khol sakta hai, feed beech me chipki nahi rehti.
- * Bottom-nav (h-16 + safe-area) ke upar rakha hai taaki button uske peeche na chhipe.
+ * Floating Categories button — screen par tairta hai, user isey **drag karke
+ * jahan chahe rakh sakta hai** (chhodne par left/right edge se chipak jata hai,
+ * position yaad rehti hai). Simple tap drawer kholta hai.
+ * Default jagah bottom-nav (h-16 + safe-area) ke upar right side hai; tablet par bhi dikhta hai (`lg:hidden` tak).
  */
-export function FloatingCategoryButton({ onClick }: { onClick: () => void }) {
+export function FloatingCategoryButton({
+  onClick,
+  activeCategoryId,
+}: {
+  onClick: () => void;
+  activeCategoryId?: string;
+}) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const [dragPos, setDragPos] = useState<FloatPos | null>(null);
+  const wasDraggedRef = useRef(false);
+  const storedPos = useSyncExternalStore(emptySubscribe, readStoredFabPos, getServerFabPos);
+  const pos = dragPos ?? storedPos;
+
+  const activeItem = activeCategoryId
+    ? CATEGORY_ICON_ITEMS.find((item) => item.id === activeCategoryId)
+    : undefined;
+
+  const buttonSize = () => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    return { width: rect?.width ?? 150, height: rect?.height ?? 48 };
+  };
+
+  const clampPos = (next: FloatPos): FloatPos => {
+    const { width, height } = buttonSize();
+    return {
+      x: clamp(next.x, 8, window.innerWidth - width - 8),
+      y: clamp(next.y, 8, window.innerHeight - height - 8),
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    wasDraggedRef.current = false;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: pos?.x ?? rect.left,
+      originY: pos?.y ?? rect.top,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; wasDraggedRef.current = true; }
+    if (drag.moved) {
+      setDragPos(clampPos({ x: drag.originX + dx, y: drag.originY + dy }));
+    }
+  };
+
+  const handlePointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag || e.pointerId !== drag.pointerId || !drag.moved) return;
+    // Chhodne par nazdeek wale left/right edge se chipka do
+    const { width } = buttonSize();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const snapped = clampPos({
+      x: centerX < window.innerWidth / 2 ? 8 : window.innerWidth - width - 8,
+      y: rect.top,
+    });
+    setDragPos(snapped);
+    storedFabPosCache = snapped;
+    try {
+      localStorage.setItem(FAB_STORAGE_KEY, JSON.stringify(snapped));
+    } catch {
+      // storage unavailable — position is session ke liye state me hi rahegi
+    }
+  };
+
+  const handleClick = () => {
+    // Drag ke baad click fire hota hai — use rokna hai, drawer sirf tap se khule
+    if (wasDraggedRef.current) {
+      wasDraggedRef.current = false;
+      return;
+    }
+    onClick();
+  };
+
   return (
     <button
+      ref={buttonRef}
       type="button"
-      onClick={onClick}
-      aria-label="Open categories"
-      className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-1.5 rounded-full bg-[#059669]/95 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/30 backdrop-blur transition active:scale-95 sm:hidden"
+      onClick={handleClick}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
+      aria-label="Open categories (drag karke move bhi kar sakte ho)"
+      title="Categories — drag karke move karo"
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 flex cursor-grab touch-none items-center gap-1.5 rounded-full bg-[#059669]/95 px-4 py-3 text-sm font-bold whitespace-nowrap text-white shadow-lg shadow-emerald-900/30 backdrop-blur transition select-none active:scale-95 active:cursor-grabbing lg:hidden"
     >
-      <LayoutGrid className="h-4 w-4" />
+      <LayoutGrid className="h-4 w-4 shrink-0" />
       Categories
+      {activeItem && <span className="opacity-80">· {activeItem.name}</span>}
     </button>
   );
 }
