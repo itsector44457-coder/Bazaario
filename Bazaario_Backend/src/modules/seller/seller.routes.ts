@@ -16,6 +16,7 @@ router.post('/payouts/request', sellerController.requestPayout);
 router.get('/settings', sellerController.getSettings);
 router.patch('/settings', sellerController.updateSettings);
 router.post('/verification/upload', parseSingleFile, sellerController.uploadVerification);
+router.get('/verification/documents', sellerController.getVerificationDocuments);
 router.get('/categories', sellerController.getCategories);
 router.post('/categories', sellerController.createSubcategory);
 router.delete('/categories/:id', sellerController.deleteSubcategory);

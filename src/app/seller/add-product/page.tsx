@@ -1,9 +1,5 @@
-'use client';
+import SellerAddProductView from '@/components/seller-add-product/SellerAddProductView';
 
-import React from 'react';
-import SellerAddProductPage from '@/app/seller-add-product/page';
-
-export default function SellerAddProductNestedPage() {
-  return <SellerAddProductPage />;
+export default function SellerAddProductPage() {
+  return <SellerAddProductView />;
 }
-

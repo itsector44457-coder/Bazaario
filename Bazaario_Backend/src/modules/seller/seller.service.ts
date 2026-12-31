@@ -22,7 +22,7 @@ async function getSellerShop(sellerId: string) {
 export async function getDashboard(sellerId: string) {
   const shop = await getSellerShop(sellerId);
 
-  const [orders, revenue, pending, products] = await Promise.all([
+  const [orders, revenue, pending, products, statusCountsRes, lowStockRes] = await Promise.all([
     db.query('SELECT COUNT(DISTINCT order_id) FROM order_items WHERE shop_id = $1', [shop.id]),
     db.query(
       `SELECT COALESCE(SUM(oi.price * oi.quantity), 0) as total
@@ -43,7 +43,35 @@ export async function getDashboard(sellerId: string) {
        FROM products WHERE shop_id = $1`,
       [shop.id]
     ),
+    // Real status breakdown across ALL of the shop's orders (dashboard donut).
+    db.query(
+      `SELECT o.status, COUNT(DISTINCT o.id)::int as c
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       WHERE oi.shop_id = $1
+       GROUP BY o.status`,
+      [shop.id]
+    ),
+    db.query(
+      `SELECT id, name, stock_count, images[1] as image
+       FROM products
+       WHERE shop_id = $1 AND stock_count > 0 AND stock_count <= 3 AND is_active = true
+       ORDER BY stock_count ASC, name ASC
+       LIMIT 5`,
+      [shop.id]
+    ),
   ]);
+
+  const byStatus = Object.fromEntries(
+    (statusCountsRes.rows as Array<{ status: string; c: number }>).map((r) => [r.status, Number(r.c)])
+  );
+  const statusCounts = {
+    pending: (byStatus.placed ?? 0) + (byStatus.confirmed ?? 0),
+    in_progress:
+      (byStatus.packed ?? 0) + (byStatus.shipped ?? 0) + (byStatus.out_for_delivery ?? 0),
+    delivered: byStatus.delivered ?? 0,
+    cancelled: byStatus.cancelled ?? 0,
+  };
 
   return {
     shop,
@@ -51,6 +79,8 @@ export async function getDashboard(sellerId: string) {
     total_revenue: Number(revenue.rows[0].total),
     pending_orders: parseInt(pending.rows[0].count as string, 10),
     ...(products.rows[0] as Record<string, number>),
+    status_counts: statusCounts,
+    low_stock_products: lowStockRes.rows,
   };
 }
 
@@ -301,8 +331,15 @@ export async function updateSettings(sellerId: string, data: Record<string, unkn
   const allowed = [
     'name', 'phone', 'address', 'city', 'pincode',
     'open_time', 'close_time', 'has_delivery', 'has_pickup',
-    'photo_url', 'description', 'gstin', 'bank_account', 'ifsc_code',
+    'photo_url', 'description', 'gstin', 'bank_account', 'ifsc_code', 'category_id',
   ];
+
+  if (data.category_id !== undefined && data.category_id !== null && data.category_id !== '') {
+    const catRes = await db.query('SELECT id FROM categories WHERE id = $1', [data.category_id]);
+    if (!catRes.rowCount) {
+      throw new AppError(400, 'INVALID_CATEGORY', 'Selected category does not exist');
+    }
+  }
   const fields: string[] = [];
   const values: unknown[] = [];
   let i = 1;
@@ -317,6 +354,18 @@ export async function updateSettings(sellerId: string, data: Record<string, unkn
   );
   await cacheDel(`shop:v2:${shop.id}`);
   return result.rows[0];
+}
+
+export async function getVerificationDocuments(sellerId: string) {
+  const shop = await getSellerShop(sellerId);
+  const result = await db.query(
+    `SELECT doc_type, status, created_at
+     FROM kyc_documents
+     WHERE shop_id = $1
+     ORDER BY doc_type ASC`,
+    [shop.id]
+  );
+  return result.rows;
 }
 
 export async function uploadVerification(

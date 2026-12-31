@@ -1,156 +1,195 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import Image from 'next/image';
+import { MessageSquare, Search } from 'lucide-react';
 
-export interface SellerConversation {
+export interface SellerInboxConversation {
+  /** Customer user id */
   id: string;
-  customerName: string;
-  avatar: string;
+  name: string;
+  avatar?: string | null;
   lastMessage: string;
-  time: string;
-  isUnread?: boolean;
-  tag?: {
-    text: string;
-    type: 'order' | 'enquiry';
-  };
-  customerSince?: string;
-  location?: string;
-  totalOrders?: number;
-  totalSpent?: number;
-  recentOrders?: { id: string; status: 'New' | 'Delivered' | 'Cancelled' }[];
-  privateNote?: string;
+  timeLabel: string;
+  unread: number;
 }
 
 interface SellerChatInboxSidebarProps {
-  conversations: SellerConversation[];
-  activeId: string;
+  conversations: SellerInboxConversation[];
+  activeId: string | null;
   onSelectConversation: (id: string) => void;
-  activeFilterTab: string;
-  onSelectFilterTab: (tab: string) => void;
-  className?: string;
+  loading?: boolean;
+}
+
+function Avatar({ name, avatar }: { name: string; avatar?: string | null }) {
+  if (avatar) {
+    return (
+      <Image
+        src={avatar}
+        alt={name}
+        width={44}
+        height={44}
+        className="h-11 w-11 shrink-0 rounded-full object-cover ring-1 ring-gray-200"
+      />
+    );
+  }
+  return (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-sm font-bold text-emerald-700 ring-1 ring-emerald-200">
+      {name.charAt(0)?.toUpperCase() ?? '?'}
+    </span>
+  );
 }
 
 export default function SellerChatInboxSidebar({
   conversations,
   activeId,
   onSelectConversation,
-  activeFilterTab,
-  onSelectFilterTab,
-  className = '',
+  loading = false,
 }: SellerChatInboxSidebarProps) {
-  const tabs = [
-    { id: 'all', label: 'All' },
-    { id: 'unread', label: 'Unread', count: 3 },
-    { id: 'enquiries', label: 'Enquiries' },
-    { id: 'orders', label: 'Orders' },
-  ];
+  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'all' | 'unread'>('all');
+
+  const unreadTotal = useMemo(
+    () => conversations.reduce((sum, c) => sum + c.unread, 0),
+    [conversations]
+  );
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return conversations.filter((c) => {
+      if (tab === 'unread' && c.unread === 0) return false;
+      if (q && !c.name.toLowerCase().includes(q) && !c.lastMessage.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [conversations, query, tab]);
 
   return (
-    <div className={`w-full bg-white border-r border-gray-100 flex flex-col h-full select-none ${className}`}>
-      {/* 1. Header with Title & Avg reply speed */}
-      <div className="p-4 sm:p-5 border-b border-gray-100 space-y-3 shrink-0">
+    <div className="flex h-full w-full flex-col bg-white">
+      {/* Header */}
+      <div className="space-y-3 border-b border-gray-100 px-4 pb-3 pt-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-black text-gray-950 tracking-tight">
-            Inbox
-          </h2>
-
-          <span className="bg-[#e6f4ea] text-[#059669] text-[11px] font-extrabold px-3 py-1 rounded-full border border-emerald-200/60 shadow-2xs">
-            Avg reply 4 min
-          </span>
+          <h2 className="text-[15px] font-extrabold tracking-tight text-gray-900">Inbox</h2>
+          {unreadTotal > 0 && (
+            <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+              {unreadTotal} unread
+            </span>
+          )}
         </div>
 
-        {/* 2. Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-          {tabs.map((tab) => {
-            const isActive = activeFilterTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onSelectFilterTab(tab.id)}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1 ${
-                  isActive
-                    ? 'bg-[#064e3b] text-white shadow-xs'
-                    : 'bg-gray-100/80 hover:bg-gray-200/70 text-gray-600'
-                }`}
-              >
-                <span>{tab.label}</span>
-                {tab.count !== undefined && (
-                  <span className="opacity-90">{tab.count}</span>
-                )}
-              </button>
-            );
-          })}
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search conversations…"
+            className="w-full rounded-xl border border-gray-200 bg-gray-50/70 py-2.5 pl-9 pr-3 text-sm font-medium text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-emerald-300 focus:bg-white focus:ring-2 focus:ring-emerald-100"
+          />
+        </div>
+
+        <div className="flex gap-1.5">
+          {(
+            [
+              { id: 'all', label: `All (${conversations.length})` },
+              { id: 'unread', label: `Unread (${unreadTotal})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                tab === t.id
+                  ? 'bg-gray-900 text-white'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* 3. Conversations Feed */}
-      <div className="flex-1 overflow-y-auto divide-y divide-gray-50">
-        {conversations.length === 0 ? (
-          <div className="p-8 text-center text-gray-400 text-xs">
-            No conversations in this filter
-          </div>
-        ) : (
-          conversations.map((item) => {
-            const isActive = item.id === activeId;
-
-            return (
-              <div
-                key={item.id}
-                onClick={() => onSelectConversation(item.id)}
-                className={`p-3.5 sm:p-4 flex items-start gap-3 transition cursor-pointer relative ${
-                  isActive
-                    ? 'bg-[#f0fdf4]/70 border-l-4 border-[#059669]'
-                    : 'hover:bg-gray-50 border-l-4 border-transparent'
-                }`}
-              >
-                {/* Avatar */}
-                <div className="w-10 h-10 rounded-full overflow-hidden relative shrink-0 border border-gray-100">
-                  <Image
-                    src={item.avatar}
-                    alt={item.customerName}
-                    fill
-                    className="object-cover"
-                  />
-                </div>
-
-                {/* Text & Meta */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
-                    <h4 className="text-xs sm:text-sm font-extrabold text-gray-900 truncate">
-                      {item.customerName}
-                    </h4>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-gray-400 font-medium">
-                        {item.time}
-                      </span>
-                      {item.isUnread && (
-                        <span className="w-2 h-2 rounded-full bg-[#f59e0b]" />
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] text-gray-500 truncate mb-1">
-                    {item.lastMessage}
-                  </p>
-
-                  {/* Tag: ORDER or ENQUIRY */}
-                  {item.tag && (
-                    <span
-                      className={`inline-block text-[9px] font-black uppercase px-2 py-0.5 rounded tracking-wider ${
-                        item.tag.type === 'order'
-                          ? 'bg-[#fef3c7] text-[#92400e] border border-amber-200/60'
-                          : 'bg-[#e0f2fe] text-[#0369a1] border border-sky-200/60'
-                      }`}
-                    >
-                      {item.tag.text}
-                    </span>
-                  )}
+      {/* Conversation list */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loading ? (
+          <div className="space-y-1 p-3" aria-busy="true">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex items-center gap-3 rounded-xl p-2">
+                <div className="h-11 w-11 animate-pulse rounded-full bg-gray-200" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-2/3 animate-pulse rounded bg-gray-200" />
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-gray-200" />
                 </div>
               </div>
-            );
-          })
+            ))}
+          </div>
+        ) : visible.length === 0 ? (
+          <div className="flex flex-col items-center px-6 py-14 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-400">
+              <MessageSquare className="h-6 w-6" />
+            </span>
+            <p className="mt-4 text-sm font-bold text-gray-800">
+              {conversations.length === 0 ? 'No conversations yet' : 'Nothing here'}
+            </p>
+            <p className="mt-1 max-w-[240px] text-[13px] font-medium leading-relaxed text-gray-400">
+              {conversations.length === 0
+                ? 'When customers message your store from the storefront, their chats will appear here.'
+                : tab === 'unread'
+                  ? 'You have no unread conversations.'
+                  : 'No conversations match your search.'}
+            </p>
+          </div>
+        ) : (
+          <ul className="p-2">
+            {visible.map((conv) => {
+              const active = conv.id === activeId;
+              return (
+                <li key={conv.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelectConversation(conv.id)}
+                    className={`flex w-full items-start gap-3 rounded-xl px-2.5 py-3 text-left transition ${
+                      active ? 'bg-emerald-50 ring-1 ring-emerald-100' : 'hover:bg-gray-50'
+                    }`}
+                  >
+                    <Avatar name={conv.name} avatar={conv.avatar} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span
+                          className={`truncate text-sm ${
+                            conv.unread > 0 ? 'font-extrabold text-gray-900' : 'font-bold text-gray-800'
+                          }`}
+                        >
+                          {conv.name}
+                        </span>
+                        <span className="shrink-0 text-[11px] font-semibold text-gray-400">
+                          {conv.timeLabel}
+                        </span>
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-2">
+                        <span
+                          className={`min-w-0 flex-1 truncate text-[13px] ${
+                            conv.unread > 0
+                              ? 'font-semibold text-gray-700'
+                              : 'font-medium text-gray-400'
+                          }`}
+                        >
+                          {conv.lastMessage || 'Say hello'}
+                        </span>
+                        {conv.unread > 0 && (
+                          <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[11px] font-bold leading-none text-white">
+                            {conv.unread > 99 ? '99+' : conv.unread}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </div>

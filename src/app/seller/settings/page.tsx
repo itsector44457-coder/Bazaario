@@ -1,9 +1,5 @@
-'use client';
+import SellerSettingsView from '@/components/seller-settings/SellerSettingsView';
 
-import React from 'react';
-import SellerSettingsPage from '@/app/seller-settings/page';
-
-export default function SellerSettingsNestedPage() {
-  return <SellerSettingsPage />;
+export default function SellerSettingsPage() {
+  return <SellerSettingsView />;
 }
-

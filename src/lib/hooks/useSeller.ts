@@ -93,6 +93,16 @@ export function useSellerSettings() {
   });
 }
 
+export function useVerificationDocuments() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['seller', 'verification-documents'],
+    queryFn: sellerApi.getVerificationDocuments,
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
 export function useUpdateSellerSettings() {
   const qc = useQueryClient();
   return useMutation({

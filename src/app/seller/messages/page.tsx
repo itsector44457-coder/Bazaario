@@ -1,9 +1,5 @@
-'use client';
+import SellerMessagesView from '@/components/seller-messages/SellerMessagesView';
 
-import React from 'react';
-import SellerMessagesPage from '@/app/seller-messages/page';
-
-export default function SellerMessagesNestedPage() {
-  return <SellerMessagesPage />;
+export default function SellerMessagesPage() {
+  return <SellerMessagesView />;
 }
-
