@@ -192,7 +192,7 @@ export default function LocationSelector({
         switch (error.code) {
           case error.PERMISSION_DENIED:
             setLocationError(
-              'Location permission nahi mili. Browser ke address-bar me lock icon par click karke Location "Allow" karo — ya neeche se city manual select karo.'
+              'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya neeche se city manual select karo.'
             );
             break;
           case error.POSITION_UNAVAILABLE:

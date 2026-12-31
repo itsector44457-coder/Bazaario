@@ -84,7 +84,7 @@ export function detectShopLocationByGPS(): Promise<DetectedShopLocation> {
         reject(
           new Error(
             err.code === err.PERMISSION_DENIED
-              ? 'Location permission allow karo (browser settings), ya city/pincode manually bhar do.'
+              ? 'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya city/pincode manually bhar do.'
               : 'Location nahi mil payi. Dobara try karo ya manually bhar do.'
           )
         );
