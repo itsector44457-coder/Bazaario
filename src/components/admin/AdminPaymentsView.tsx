@@ -85,7 +85,10 @@ export default function AdminPaymentsView() {
     data: detail,
     isLoading: detailLoading,
     isError: detailError,
-  } = useAdminPaymentDetail(selected?.payment_id ?? null);
+  } = useAdminPaymentDetail(selected?.payment_id ?? selected?.razorpay_order_id ?? null);
+
+  const headerPaymentId =
+    detail?.razorpay?.id ?? detail?.local?.payment_id ?? selected?.payment_id ?? null;
 
   const hasFilters = Boolean(searchInput || source || status || from || to);
   const resetFilters = () => {
@@ -382,8 +385,8 @@ export default function AdminPaymentsView() {
                   <CreditCard className="h-5 w-5 text-emerald-600" />
                   Payment detail
                 </h2>
-                <p className="mt-1 truncate font-mono text-xs font-bold text-slate-500" title={selected.payment_id ?? ''}>
-                  {selected.payment_id ?? 'Payment ID nahi hai abhi'}
+                <p className="mt-1 truncate font-mono text-xs font-bold text-slate-500" title={headerPaymentId ?? ''}>
+                  {headerPaymentId ?? 'Payment ID nahi hai abhi'}
                 </p>
               </div>
               <button
@@ -437,7 +440,7 @@ export default function AdminPaymentsView() {
                   Razorpay live detail
                 </h3>
 
-                {!selected.payment_id ? (
+                {!selected.payment_id && !selected.razorpay_order_id ? (
                   <p className="mt-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">
                     Is payment ka Razorpay payment ID abhi nahi hai — matlab payment complete/client
                     side par finish nahi hua.
