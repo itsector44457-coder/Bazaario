@@ -100,6 +100,7 @@ export function useVerificationDocuments() {
     queryFn: sellerApi.getVerificationDocuments,
     enabled: isAuthenticated,
     staleTime: 30 * 1000,
+    refetchInterval: 30_000,
   });
 }
 

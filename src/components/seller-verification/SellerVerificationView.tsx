@@ -33,6 +33,8 @@ function docStatusChip(status?: string): { text: string; classes: string } {
       return { text: 'Rejected', classes: 'bg-red-50 text-red-600 ring-red-200' };
     case 'pending':
       return { text: 'Pending review', classes: 'bg-amber-50 text-amber-700 ring-amber-200' };
+    case 'requested':
+      return { text: 'Upload requested by admin', classes: 'bg-rose-50 text-rose-600 ring-rose-200' };
     default:
       return { text: 'Not uploaded', classes: 'bg-gray-50 text-gray-500 ring-gray-200' };
   }
