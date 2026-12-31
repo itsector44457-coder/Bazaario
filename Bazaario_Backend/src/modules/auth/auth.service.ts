@@ -161,7 +161,7 @@ export async function login(input: LoginInput) {
   };
 
   const result = await db.query(
-    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, must_change_password, seller_requested_at, email_verified, email_verified_at, created_at
+    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, must_change_password, email_verified, email_verified_at, created_at
      FROM users
      WHERE (LOWER(email) = $1 OR phone = $1)`,
     [normalizedIdentifier]
@@ -177,7 +177,6 @@ export async function login(input: LoginInput) {
     id: string; name: string; email: string; phone: string; avatar_url?: string;
     role: 'shopper' | 'seller' | 'admin'; password_hash: string; is_active: boolean;
     must_change_password?: boolean;
-    seller_requested_at?: string | null;
     email_verified?: boolean; email_verified_at?: string | null; created_at: string;
   };
 
@@ -766,33 +765,57 @@ export async function forgotPassword(emailInput: string): Promise<void> {
  * Stores the request timestamp (shown as a badge in Super Admin → Users)
  * and notifies all admins. Actual conversion happens in the admin panel
  * (convertUserToSeller), which emails login credentials.
+ *
+ * If migration 022 has not been applied yet (seller_requested_at column
+ * missing → Postgres 42703), returns a clear 503 instead of an opaque 500.
+ * Fix: run `npm run migrate:up` in Bazaario_Backend.
  */
 export async function requestSellerConversion(userId: string) {
-  const res = await db.query(
-    'SELECT id, name, email, role, is_active, seller_requested_at FROM users WHERE id = $1',
-    [userId]
-  );
-  const user = res.rows[0] as
-    | { id: string; name: string; email: string; role: string; is_active: boolean; seller_requested_at: string | null }
+  let user:
+    | {
+        id: string;
+        name: string;
+        email: string;
+        role: string;
+        is_active: boolean;
+        seller_requested_at: string | null;
+      }
     | undefined;
-  if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Account not found');
-  if (user.role === 'seller') {
-    throw new AppError(400, 'ALREADY_SELLER', 'Your account is already a seller account');
-  }
-  if (user.role === 'admin') {
-    throw new AppError(400, 'INVALID_ROLE', 'Admin accounts cannot request seller conversion');
-  }
-  if (!user.is_active) {
-    throw new AppError(400, 'ACCOUNT_BLOCKED', 'This account is blocked');
-  }
-  if (user.seller_requested_at) {
-    const ageMs = Date.now() - new Date(user.seller_requested_at).getTime();
-    if (ageMs < 30 * 24 * 60 * 60 * 1000) {
-      throw new AppError(409, 'REQUEST_PENDING', 'Seller request already sent. Our team will review it soon.');
-    }
-  }
 
-  await db.query('UPDATE users SET seller_requested_at = NOW() WHERE id = $1', [userId]);
+  try {
+    const res = await db.query(
+      'SELECT id, name, email, role, is_active, seller_requested_at FROM users WHERE id = $1',
+      [userId]
+    );
+    user = res.rows[0] as typeof user;
+    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Account not found');
+    if (user.role === 'seller') {
+      throw new AppError(400, 'ALREADY_SELLER', 'Your account is already a seller account');
+    }
+    if (user.role === 'admin') {
+      throw new AppError(400, 'INVALID_ROLE', 'Admin accounts cannot request seller conversion');
+    }
+    if (!user.is_active) {
+      throw new AppError(400, 'ACCOUNT_BLOCKED', 'This account is blocked');
+    }
+    if (user.seller_requested_at) {
+      const ageMs = Date.now() - new Date(user.seller_requested_at).getTime();
+      if (ageMs < 30 * 24 * 60 * 60 * 1000) {
+        throw new AppError(409, 'REQUEST_PENDING', 'Seller request already sent. Our team will review it soon.');
+      }
+    }
+
+    await db.query('UPDATE users SET seller_requested_at = NOW() WHERE id = $1', [userId]);
+  } catch (err) {
+    if ((err as { code?: string }).code === '42703') {
+      throw new AppError(
+        503,
+        'FEATURE_SETUP_PENDING',
+        'Seller request setup is in progress. Please try again in a little while.'
+      );
+    }
+    throw err;
+  }
 
   fireAndForget(
     notifyAdmins({

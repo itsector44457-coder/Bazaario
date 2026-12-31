@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LogOut, Package, MessageSquare, MapPin, Heart, User as UserIcon, Store } from 'lucide-react';
 import { logout, requestSellerConversion } from '@/lib/api/auth';
+import { ApiError } from '@/lib/api/client';
 import { useUpdateMe } from '@/lib/hooks/useUsers';
 import { useAuthStore } from '@/lib/store/authStore';
 
@@ -53,9 +54,14 @@ export default function AccountSettingsSectionView({ className = '' }: { classNa
       const res = await requestSellerConversion();
       setSellerRequestedAt(res.requested_at);
     } catch (err) {
-      setSellerError(
-        err instanceof Error ? err.message : 'Request bhejna fail ho gaya. Please try again.'
-      );
+      if (err instanceof ApiError && err.code === 'REQUEST_PENDING') {
+        // Already requested earlier — show the "request sent" state.
+        setSellerRequestedAt(new Date().toISOString());
+      } else {
+        setSellerError(
+          err instanceof Error ? err.message : 'Request bhejna fail ho gaya. Please try again.'
+        );
+      }
     } finally {
       setSellerSending(false);
     }
