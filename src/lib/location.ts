@@ -45,6 +45,7 @@ export interface DetectedShopLocation {
   lng: number;
   city: string;
   pincode: string;
+  stateName: string;
 }
 
 /**
@@ -84,9 +85,10 @@ export function detectShopLocationByGPS(): Promise<DetectedShopLocation> {
           lng,
           city: a.city || a.town || a.village || a.county || '',
           pincode: (a.postcode || '').replace(/\D/g, '').slice(0, 6),
+          stateName: a.state || '',
         });
       } catch {
-        resolve({ lat, lng, city: '', pincode: '' });
+        resolve({ lat, lng, city: '', pincode: '', stateName: '' });
       }
     };
 

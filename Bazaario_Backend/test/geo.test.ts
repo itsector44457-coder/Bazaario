@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import {
   ALL_STATES,
   applyGeoFilters,
+  citiesForState,
   resolveShopState,
   SHOP_PIN_STATE_SQL,
   shopPinStateSql,
@@ -88,4 +89,12 @@ test('ALL_STATES covers the full City-List PDF state map (36 labels)', () => {
     assert.ok(ALL_STATES.includes(st), `missing ${st}`);
   }
   assert.ok(!ALL_STATES.includes('Other'));
+});
+
+test('citiesForState returns Title-Case cities; unknown state -> []', () => {
+  const mp = citiesForState('Madhya Pradesh');
+  assert.ok(mp.includes('Bhopal'));
+  assert.ok(mp.includes('Indore'));
+  assert.ok(citiesForState('Delhi').includes('New Delhi'));
+  assert.deepEqual(citiesForState('Atlantis'), []);
 });

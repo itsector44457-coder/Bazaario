@@ -8,6 +8,9 @@ export async function list(req: Request, res: Response, next: NextFunction): Pro
 export async function states(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await shopsService.listShopStates()); } catch (err) { next(err); }
 }
+export async function stateCities(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await shopsService.listStateCities(req.params.state)); } catch (err) { next(err); }
+}
 export async function getOne(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await shopsService.getShop(req.params.id)); } catch (err) { next(err); }
 }

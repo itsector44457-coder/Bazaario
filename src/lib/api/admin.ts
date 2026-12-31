@@ -292,6 +292,32 @@ export async function updateAdminCommission(shopId: string, rate: number): Promi
   });
 }
 
+export interface UpdateShopLocationPayload {
+  city?: string;
+  pincode?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export interface AdminShopLocationResult {
+  shop_id: string;
+  city: string | null;
+  pincode: string | null;
+  lat: number | null;
+  lng: number | null;
+  state: string;
+}
+
+export async function updateAdminShopLocation(
+  shopId: string,
+  payload: UpdateShopLocationPayload
+): Promise<AdminShopLocationResult> {
+  return apiFetch<AdminShopLocationResult>(`/admin/shops/${shopId}/location`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function adminGetSubscriptionPlans(): Promise<SubscriptionPlan[]> {
   const data = await apiFetch<SubscriptionPlan[]>('/admin/subscription-plans');
   return Array.isArray(data) ? data : [];

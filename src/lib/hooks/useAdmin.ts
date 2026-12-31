@@ -5,6 +5,7 @@ import * as adminApi from '../api/admin';
 import * as adminEmailApi from '../api/adminEmail';
 import { useAuthStore } from '../store/authStore';
 import type { Category, SubscriptionPlan } from '../api/types';
+import type { UpdateShopLocationPayload } from '../api/admin';
 
 export function useAdminDashboard() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -322,6 +323,20 @@ export function useUpdateAdminCommission() {
       qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
       qc.invalidateQueries({ queryKey: ['admin', 'commission'] });
       qc.invalidateQueries({ queryKey: ['admin', 'dashboard'] });
+    },
+  });
+}
+
+export function useUpdateAdminShopLocation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ shopId, payload }: { shopId: string; payload: UpdateShopLocationPayload }) =>
+      adminApi.updateAdminShopLocation(shopId, payload),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+      qc.invalidateQueries({ queryKey: ['shops', 'states'] });
+      qc.invalidateQueries({ queryKey: ['shops'] });
     },
   });
 }

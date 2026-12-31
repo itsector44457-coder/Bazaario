@@ -5,6 +5,7 @@ import { Check, Loader2, Lock, MapPin } from 'lucide-react';
 import RegistrationImageUpload from './RegistrationImageUpload';
 import { detectShopLocationByGPS } from '@/lib/location';
 import { useCategories } from '@/lib/hooks/useCategories';
+import { useShopStates, useStateCities } from '@/lib/hooks/useShops';
 import type { Category } from '@/lib/api/types';
 
 export interface ShopDetailsFormData {
@@ -54,6 +55,11 @@ export default function Step1ShopDetails({
   const [gpsBusy, setGpsBusy] = React.useState(false);
   const [gpsError, setGpsError] = React.useState<string | null>(null);
 
+  // State picker drives city suggestions (City-List PDF via /shops/states/:state/cities).
+  const [selectedState, setSelectedState] = React.useState('');
+  const { data: stateOptions } = useShopStates();
+  const { data: cityOptions } = useStateCities(selectedState || null);
+
   const handleGpsLocation = async () => {
     setGpsBusy(true);
     setGpsError(null);
@@ -65,6 +71,7 @@ export default function Step1ShopDetails({
         ...(loc.city ? { city: loc.city } : {}),
         ...(loc.pincode ? { pincode: loc.pincode } : {}),
       });
+      if (loc.stateName) setSelectedState(loc.stateName);
     } catch (err) {
       setGpsError(err instanceof Error ? err.message : 'Location nahi mil payi. Dobara try karo.');
     } finally {
@@ -193,6 +200,28 @@ export default function Step1ShopDetails({
           {gpsError && <p className="mt-1.5 text-xs font-semibold text-red-600">{gpsError}</p>}
         </div>
 
+        {/* State picker (drives city suggestions) */}
+        <div>
+          <label className="block text-xs font-bold text-gray-800 mb-1.5">
+            State
+          </label>
+          <select
+            value={selectedState}
+            onChange={(e) => setSelectedState(e.target.value)}
+            className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-3.5 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white cursor-pointer"
+          >
+            <option value="">State chuno (city suggestions ke liye)</option>
+            {(stateOptions ?? []).map((s) => (
+              <option key={s.state} value={s.state}>
+                {s.state}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-[11px] text-gray-400">
+            Pehle state chuno — city me usi state ki list aayegi. GPS button se state aur city auto-fill hote hain.
+          </p>
+        </div>
+
         {/* City & Pincode */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -203,6 +232,7 @@ export default function Step1ShopDetails({
               type="text"
               required
               value={data.city}
+              list="shop-city-options"
               onChange={(e) => onChange({ city: e.target.value })}
               placeholder="Mumbai"
               className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
@@ -226,6 +256,12 @@ export default function Step1ShopDetails({
             />
           </div>
         </div>
+
+        <datalist id="shop-city-options">
+          {(cityOptions ?? []).map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
 
         {/* Opening Hours & Fulfilment Options */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
