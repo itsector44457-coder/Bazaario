@@ -1029,6 +1029,41 @@ export function sendShopStatusEmail(params: {
   );
 }
 
+export function sendSellerConversionEmail(params: {
+  to?: string | null;
+  userName?: string | null;
+  temporaryPassword: string;
+  loginEmail?: string | null;
+}): void {
+  if (!params.to) return;
+  const siteUrl = getAppBaseUrl();
+
+  fireAndForget(
+    sendEmail({
+      to: params.to,
+      subject: `Your ${env.APP_NAME} seller account is ready — complete your shop registration`,
+      html: renderEmailShell({
+        preheader: 'Your seller account is ready',
+        badge: 'Seller Account Ready',
+        tone: 'success',
+        title: 'Welcome aboard, Seller!',
+        greeting: `Hi ${params.userName || 'Seller'},`,
+        bodyHtml: `<p style="margin:0;">Good news! Your Bazaario account has been converted to a <strong>Seller account</strong>, so you can now sell your products on ${escapeHtml(env.APP_NAME)}.<br><br>
+           Use the credentials below to sign in:<br><br>
+           <table style="border-collapse:collapse;margin:16px 0;width:100%;">
+             <tr><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px 6px 0 0;font-size:13px;color:#374151;"><strong>Login Email / ID</strong></td><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-top:none;border-radius:0 0 6px 6px;font-size:13px;color:#059669;font-family:monospace;">${escapeHtml(params.loginEmail ?? params.to ?? '')}</td></tr>
+             <tr><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-top:none;font-size:13px;color:#374151;"><strong>Temporary Password</strong></td><td style="padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-top:none;font-size:13px;color:#059669;font-family:monospace;letter-spacing:2px;">${escapeHtml(params.temporaryPassword)}</td></tr>
+           </table>
+           <strong style="color:#b45309;">⚠ You will be asked to create a new password on your first login. Keep this email safe.</strong><br><br>
+           After signing in, you will be taken to the <strong>shop registration form</strong> — fill in your shop details, KYC documents and bank details, then submit. Our team will review your application, and once approved you will receive your storefront access email, just like any new seller.</p>`,
+        ctaLabel: 'Sign In to Seller Dashboard',
+        ctaUrl: `${siteUrl}/login?role=seller`,
+      }),
+    }),
+    'sendSellerConversionEmail'
+  );
+}
+
 // ─── Order Emails ─────────────────────────────────────────────────────────────
 
 export function sendOrderPlacedBuyerEmail(params: {

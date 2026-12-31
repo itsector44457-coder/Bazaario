@@ -142,6 +142,14 @@ export function useDeleteUser() {
   });
 }
 
+export function useConvertUserToSeller() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: adminApi.convertUserToSeller,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'users'] }),
+  });
+}
+
 export function useFlaggedProducts(params?: { all?: boolean; page?: number }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({

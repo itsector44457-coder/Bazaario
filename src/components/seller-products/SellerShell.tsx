@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
-import { usePathname } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import SellerSidebar from './SellerSidebar';
 import SellerHeaderNav from './SellerHeaderNav';
 import { useSellerDashboard, useSellerSettings } from '@/lib/hooks/useSeller';
 import { useConversations } from '@/lib/hooks/useMessages';
+import { ApiError } from '@/lib/api/client';
 
 /**
  * Shared seller panel shell: sidebar + header + content area.
@@ -15,12 +16,28 @@ import { useConversations } from '@/lib/hooks/useMessages';
 export default function SellerShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { data: shop } = useSellerSettings();
+  const router = useRouter();
+  const { data: shop, error: shopError } = useSellerSettings();
   const { data: dashboard } = useSellerDashboard();
   const { data: conversations } = useConversations();
 
+  // A seller account without a shop yet (e.g. just converted from Shopper
+  // by an admin) must complete the shop registration form first.
+  const noShop = shopError instanceof ApiError && shopError.status === 404;
+  useEffect(() => {
+    if (noShop) router.replace('/seller-registration');
+  }, [noShop, router]);
+
   if (pathname === '/seller/login' || pathname === '/seller/register') {
     return <>{children}</>;
+  }
+
+  if (noShop) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f7f9] px-4 text-center text-sm font-semibold text-gray-500">
+        Redirecting to shop registration…
+      </div>
+    );
   }
 
   const unreadChats = (conversations ?? []).reduce(

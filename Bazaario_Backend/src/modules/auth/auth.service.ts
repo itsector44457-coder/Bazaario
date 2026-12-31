@@ -56,7 +56,7 @@ function getDummyPasswordHash(): string {
  * Revoke all refresh sessions issued before now (used on password reset and
  * forced password change). Enforced at refresh time via the token `iat`.
  */
-async function revokeUserSessions(userId: string): Promise<void> {
+export async function revokeUserSessions(userId: string): Promise<void> {
   await kvSet(`authz_cutoff:${userId}`, String(Math.floor(Date.now() / 1000)), REFRESH_TTL);
 }
 

@@ -3,13 +3,13 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   Search, Eye, Ban, RotateCcw, Trash2, X, CheckCircle2,
-  AlertTriangle, User as UserIcon, Store, ShoppingBag, Calendar,
-  Phone, Mail, Shield, KeyRound, Clock, CreditCard, Package,
+  AlertTriangle, User as UserIcon, Store, ShoppingBag,
+  KeyRound, CreditCard, Package,
 } from 'lucide-react';
 import AdminSidebar from './AdminSidebar';
 import AdminHeaderNav from './AdminHeaderNav';
 import {
-  useAdminUsers, useToggleBanUser, useAdminUserDetail, useDeleteUser,
+  useAdminUsers, useToggleBanUser, useAdminUserDetail, useDeleteUser, useConvertUserToSeller,
 } from '@/lib/hooks/useAdmin';
 
 type RoleTab = 'all' | 'shopper' | 'seller' | 'blocked';
@@ -43,6 +43,7 @@ export default function AdminUsersView() {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; name: string } | null>(null);
+  const [confirmConvert, setConfirmConvert] = useState<{ id: string; name: string } | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
 
   const deferredQuery = useDeferredValue(searchQuery.trim());
@@ -64,6 +65,7 @@ export default function AdminUsersView() {
   const { data: userDetail, isLoading: detailLoading } = useAdminUserDetail(selectedUserId);
   const toggleBanMutation = useToggleBanUser();
   const deleteMutation = useDeleteUser();
+  const convertMutation = useConvertUserToSeller();
 
   const users = useMemo(() => userPage?.users ?? [], [userPage]);
   const totalPages = userPage?.meta.totalPages ?? 1;
@@ -92,6 +94,19 @@ export default function AdminUsersView() {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to delete user.', 'error');
       setConfirmDelete(null);
+    }
+  };
+
+  const handleConvert = async () => {
+    if (!confirmConvert) return;
+    try {
+      await convertMutation.mutateAsync(confirmConvert.id);
+      showToast(`${confirmConvert.name} is now a Seller. Login email with temporary password sent.`);
+      setConfirmConvert(null);
+      setSelectedUserId(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to convert user.', 'error');
+      setConfirmConvert(null);
     }
   };
 
@@ -278,6 +293,17 @@ export default function AdminUsersView() {
                               </button>
                               {role !== 'admin' && (
                                 <>
+                                  {role === 'shopper' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmConvert({ id, name })}
+                                      disabled={convertMutation.isPending}
+                                      title="Convert to Seller"
+                                      className="p-1.5 text-slate-400 hover:text-[#059669] hover:bg-emerald-50 rounded-lg transition disabled:opacity-50"
+                                    >
+                                      <Store className="w-4 h-4" />
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => void handleToggleBan(id, name)}
@@ -515,6 +541,44 @@ export default function AdminUsersView() {
                 className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-black hover:bg-rose-700 transition disabled:opacity-60"
               >
                 {deleteMutation.isPending ? 'Deleting…' : 'Yes, delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmConvert && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-100 flex items-center justify-center">
+                <Store className="w-6 h-6 text-emerald-600" />
+              </div>
+              <div>
+                <h4 className="font-black text-gray-950">Convert to Seller?</h4>
+                <p className="text-xs text-gray-500 mt-0.5">Turn this Shopper account into a Seller account.</p>
+              </div>
+            </div>
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-xs text-emerald-800 font-semibold space-y-1.5">
+              <p>Converting <strong>{confirmConvert.name}</strong> will:</p>
+              <ul className="list-disc pl-4 space-y-1 font-medium">
+                <li>Change the role to <strong>Seller</strong> and log out all current sessions</li>
+                <li>Email the login credentials with a temporary password (a new password must be set on first login)</li>
+                <li>Take them to the full shop registration form to complete their shop details</li>
+                <li>After you approve the shop, they receive the usual approval email</li>
+              </ul>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfirmConvert(null)} className="flex-1 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConvert()}
+                disabled={convertMutation.isPending}
+                className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-black hover:bg-emerald-700 transition disabled:opacity-60"
+              >
+                {convertMutation.isPending ? 'Converting…' : 'Yes, convert to seller'}
               </button>
             </div>
           </div>
