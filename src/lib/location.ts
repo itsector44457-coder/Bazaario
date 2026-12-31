@@ -58,38 +58,63 @@ export function detectShopLocationByGPS(): Promise<DetectedShopLocation> {
       reject(new Error('Is browser me GPS support nahi hai. City aur pincode manually bhar do.'));
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const lat = position.coords.latitude;
-        const lng = position.coords.longitude;
-        try {
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
-            { headers: { Accept: 'application/json' } }
-          );
-          if (!res.ok) throw new Error('reverse geocode failed');
-          const data = (await res.json()) as { address?: Record<string, string | undefined> };
-          const a = data.address ?? {};
-          resolve({
-            lat,
-            lng,
-            city: a.city || a.town || a.village || a.county || '',
-            pincode: (a.postcode || '').replace(/\D/g, '').slice(0, 6),
-          });
-        } catch {
-          resolve({ lat, lng, city: '', pincode: '' });
-        }
-      },
-      (err) => {
-        reject(
-          new Error(
-            err.code === err.PERMISSION_DENIED
-              ? 'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya city/pincode manually bhar do.'
-              : 'Location nahi mil payi. Dobara try karo ya manually bhar do.'
-          )
+
+    const attempt = (highAccuracy: boolean, timeout: number, maximumAge: number) =>
+      new Promise<GeolocationPosition>((res, rej) => {
+        navigator.geolocation.getCurrentPosition(res, rej, {
+          enableHighAccuracy: highAccuracy,
+          timeout,
+          maximumAge,
+        });
+      });
+
+    const onPosition = async (position: GeolocationPosition) => {
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
+          { headers: { Accept: 'application/json' } }
         );
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
-    );
+        if (!res.ok) throw new Error('reverse geocode failed');
+        const data = (await res.json()) as { address?: Record<string, string | undefined> };
+        const a = data.address ?? {};
+        resolve({
+          lat,
+          lng,
+          city: a.city || a.town || a.village || a.county || '',
+          pincode: (a.postcode || '').replace(/\D/g, '').slice(0, 6),
+        });
+      } catch {
+        resolve({ lat, lng, city: '', pincode: '' });
+      }
+    };
+
+    const onError = (err: GeolocationPositionError) => {
+      reject(
+        new Error(
+          err.code === err.PERMISSION_DENIED
+            ? 'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya city/pincode manually bhar do.'
+            : 'Location nahi mil payi. Desktop par WiFi ON karke dobara try karo, ya manually bhar do.'
+        )
+      );
+    };
+
+    attempt(true, 10000, 60000)
+      .then(onPosition)
+      .catch(async (firstError: GeolocationPositionError) => {
+        // Permission denied will not change on retry.
+        if (firstError.code === firstError.PERMISSION_DENIED) {
+          onError(firstError);
+          return;
+        }
+        // Desktop has no GPS chip: fall back to coarse WiFi/IP positioning.
+        try {
+          const position = await attempt(false, 20000, 300000);
+          await onPosition(position);
+        } catch (secondError) {
+          onError(secondError as GeolocationPositionError);
+        }
+      });
   });
 }
