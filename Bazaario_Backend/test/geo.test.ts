@@ -13,8 +13,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALL_STATES,
+  ambiguousCitiesOf,
   applyGeoFilters,
   citiesForState,
+  unambiguousCitiesOf,
   resolveShopState,
   SHOP_PIN_STATE_SQL,
   shopPinStateSql,
@@ -97,4 +99,22 @@ test('citiesForState returns Title-Case cities; unknown state -> []', () => {
   assert.ok(mp.includes('Indore'));
   assert.ok(citiesForState('Delhi').includes('New Delhi'));
   assert.deepEqual(citiesForState('Atlantis'), []);
+});
+
+test('state split: Kolar is ambiguous (MP+Karnataka), Ujjain is unambiguous MP', () => {
+  assert.ok(unambiguousCitiesOf('Madhya Pradesh').includes('ujjain'));
+  assert.ok(!unambiguousCitiesOf('Madhya Pradesh').includes('kolar'));
+  assert.ok(ambiguousCitiesOf('Madhya Pradesh').includes('kolar'));
+  assert.ok(ambiguousCitiesOf('Karnataka').includes('kolar'));
+});
+
+test('state filter: known cities excluded from pincode clause (one shop, one tab)', () => {
+  const values: unknown[] = ['approved'];
+  const geo = applyGeoFilters({ state: 'Madhya Pradesh' }, 's', values);
+  assert.ok(geo.conditions[0].includes('<> ALL('), 'unknown-city pincode clause missing');
+  assert.ok(!geo.conditions[0].includes('=>'));
+  const allKnown = values.find(
+    (v) => Array.isArray(v) && (v as string[]).length > 7000 && (v as string[]).includes('bhopal')
+  );
+  assert.ok(Array.isArray(allKnown), 'ALL_KNOWN_CITIES param missing');
 });
