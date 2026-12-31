@@ -108,8 +108,12 @@ export default function LocationSelector({
     setIsOpen(false);
   };
 
-  // Actual GPS detection
-  const detectCurrentLocation = () => {
+  // Actual GPS detection.
+  // Desktop browsers have no GPS chip — location comes from WiFi, so a
+  // high-accuracy-only request often times out. Try high accuracy first,
+  // then fall back to coarse (WiFi/IP) positioning. Coordinates are saved
+  // even when the area name cannot be resolved, so Nearby still works.
+  const detectCurrentLocation = async () => {
     setLocationError('');
 
     if (!navigator.geolocation) {
@@ -117,100 +121,105 @@ export default function LocationSelector({
       return;
     }
 
+    const getPosition = (highAccuracy: boolean, timeout: number, maximumAge: number) =>
+      new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: highAccuracy,
+          timeout,
+          maximumAge,
+        });
+      });
+
     setIsDetecting(true);
 
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        const { latitude, longitude } = position.coords;
-
-        onCoordinatesChange?.({
-          latitude,
-          longitude,
-        });
-
-        // Coordinates are available even if reverse geocoding fails.
-        // Do not guess the user's area from coordinates.
-        try {
-          const response = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
-            {
-              headers: {
-                Accept: 'application/json',
-              },
-            }
-          );
-
-          if (!response.ok) {
-            throw new Error('Unable to resolve address');
-          }
-
-          const data = await response.json();
-          const address = data.address || {};
-
-          const area =
-            address.suburb ||
-            address.neighbourhood ||
-            address.residential ||
-            address.city_district ||
-            address.village ||
-            address.town ||
-            address.city;
-
-          const city =
-            address.city ||
-            address.town ||
-            address.village ||
-            address.county;
-
-          const location = [area, city]
-            .filter(Boolean)
-            .filter((value, index, array) => array.indexOf(value) === index)
-            .join(', ');
-
-          if (location) {
-            handleSelect(location);
-            onResolvedLocation?.({
-              label: location,
-              lat: latitude,
-              lng: longitude,
-              city: city || null,
-              pincode: address.postcode ? String(address.postcode) : null,
-            });
-          } else {
-            setLocationError('Location mil gayi, par area ka naam nahi mila. Apna area manual select karo.');
-          }
-        } catch {
-          onResolvedLocation?.({ label: selectedLocation, lat: latitude, lng: longitude });
-          setLocationError('Location mil gayi, par address lookup fail ho gaya. Apna area manual select karo.');
-        } finally {
-          setIsDetecting(false);
-        }
-      },
-      (error) => {
-        setIsDetecting(false);
-
-        switch (error.code) {
-          case error.PERMISSION_DENIED:
-            setLocationError(
-              'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya neeche se city manual select karo.'
-            );
-            break;
-          case error.POSITION_UNAVAILABLE:
-            setLocationError('Abhi location mil nahi rahi hai. Thodi der baad dobara try karo, ya city manual select karo.');
-            break;
-          case error.TIMEOUT:
-            setLocationError('Location dhundhne me zyada time lag gaya. Dobara try karo, ya city manual select karo.');
-            break;
-          default:
-            setLocationError('Location detect nahi ho payi. Apni city manual select karo.');
-        }
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 12000,
-        maximumAge: 60000,
+    let position: GeolocationPosition | null = null;
+    try {
+      try {
+        position = await getPosition(true, 10000, 60000);
+      } catch (firstError) {
+        // 1 = PERMISSION_DENIED: retrying will not change it, surface directly.
+        if ((firstError as GeolocationPositionError).code === 1) throw firstError;
+        position = await getPosition(false, 20000, 300000);
       }
-    );
+    } catch (error) {
+      setIsDetecting(false);
+      const code = (error as GeolocationPositionError).code;
+      if (code === 1) {
+        setLocationError(
+          'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya neeche se city manual select karo.'
+        );
+      } else if (code === 3) {
+        setLocationError('Location dhundhne me zyada time lag gaya. Desktop par WiFi ON karke dobara try karo, ya city manual select karo.');
+      } else {
+        setLocationError('Abhi location mil nahi rahi hai. Desktop par WiFi ON hona chahiye — on karke dobara try karo, ya city manual select karo.');
+      }
+      return;
+    }
+
+    if (!position) {
+      setIsDetecting(false);
+      return;
+    }
+    const { latitude, longitude } = position.coords;
+    onCoordinatesChange?.({ latitude, longitude });
+
+    // Coordinates are available even if reverse geocoding fails.
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (!response.ok) throw new Error('Unable to resolve address');
+
+      const data = await response.json();
+      const address = data.address || {};
+
+      const area =
+        address.suburb ||
+        address.neighbourhood ||
+        address.residential ||
+        address.city_district ||
+        address.village ||
+        address.town ||
+        address.city;
+
+      const city =
+        address.city ||
+        address.town ||
+        address.village ||
+        address.county;
+
+      const location = [area, city]
+        .filter(Boolean)
+        .filter((value, index, array) => array.indexOf(value) === index)
+        .join(', ');
+
+      if (location) {
+        handleSelect(location);
+        onResolvedLocation?.({
+          label: location,
+          lat: latitude,
+          lng: longitude,
+          city: city || null,
+          pincode: address.postcode ? String(address.postcode) : null,
+        });
+      } else {
+        // Area name unknown — still save coords so Nearby sorting works.
+        onResolvedLocation?.({
+          label: 'Current location',
+          lat: latitude,
+          lng: longitude,
+          city: city || null,
+          pincode: address.postcode ? String(address.postcode) : null,
+        });
+        setLocationError('Location mil gayi! Area ka naam nahi mila, par Nearby ab tumhari GPS location se chalega. Area manual select karna ho to neeche se karo.');
+      }
+    } catch {
+      onResolvedLocation?.({ label: selectedLocation, lat: latitude, lng: longitude });
+      setLocationError('Location mil gayi, par address lookup fail ho gaya. Apna area manual select karo.');
+    } finally {
+      setIsDetecting(false);
+    }
   };
 
   const filteredLocations = POPULAR_LOCATIONS.filter((loc) => {
