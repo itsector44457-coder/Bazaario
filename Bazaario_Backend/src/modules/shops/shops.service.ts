@@ -2,7 +2,7 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
-import { applyGeoFilters, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
+import { ALL_STATES, applyGeoFilters, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
 import { signAccessToken } from '../../utils/jwt';
 import { resolveCategoryAndChildren } from '../../utils/categories';
 import {
@@ -83,7 +83,9 @@ export async function listShopStates() {
      WHERE s.status = 'approved'
      GROUP BY 1, 2`
   );
-  const counts = new Map<string, number>();
+  // Seed every state/UT from the City-List PDF map so the UI can show
+  // a tab per state even before the first seller registers there.
+  const counts = new Map<string, number>(ALL_STATES.map((st) => [st, 0]));
   for (const row of res.rows as Array<{ city_key: string; pin3: string; c: number }>) {
     const state = resolveShopState(row.city_key, row.pin3);
     counts.set(state, (counts.get(state) ?? 0) + Number(row.c));

@@ -12,6 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALL_STATES,
   applyGeoFilters,
   resolveShopState,
   SHOP_PIN_STATE_SQL,
@@ -79,4 +80,12 @@ test('resolveShopState spot checks (city map + pincode disambiguation)', () => {
   assert.equal(resolveShopState('Dehradun', '248001'), 'Uttarakhand');
   assert.equal(resolveShopState('Panaji', '403001'), 'Goa');
   assert.equal(resolveShopState('UnknownTownXYZ', '999999'), 'Other');
+});
+
+test('ALL_STATES covers the full City-List PDF state map (36 labels)', () => {
+  assert.equal(ALL_STATES.length, 36);
+  for (const st of ['Madhya Pradesh', 'Goa', 'Delhi', 'Chandigarh', 'Ladakh', 'Dadra and Nagar Haveli and Daman and Diu']) {
+    assert.ok(ALL_STATES.includes(st), `missing ${st}`);
+  }
+  assert.ok(!ALL_STATES.includes('Other'));
 });

@@ -7,7 +7,8 @@ import { useShopStates } from '@/lib/hooks/useShops';
 
 /**
  * Listing scope tabs: Nearby (default, nearest first) | All (everything
- * mixed) | one tab per state that has approved shops.
+ * mixed) | one tab per state/UT from the City-List PDF map; states with
+ * shops sort first, empty states follow alphabetically.
  */
 export default function LocationScopeTabs({ className = '' }: { className?: string }) {
   const scope = useLocationStore((s) => s.scope);
