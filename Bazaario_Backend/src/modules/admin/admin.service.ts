@@ -1229,6 +1229,9 @@ function mapRazorpayPayment(payment: unknown) {
 // NOTE: orders has no razorpay_payment_id column — order payment IDs are
 // resolved live from Razorpay (orders.fetchPayments) in getPaymentDetail.
 // seller_subscriptions DO store razorpay_payment_id, so those come from DB.
+// payment_status on orders is an ENUM while seller_subscriptions.status
+// is VARCHAR — in UNION ALL both sides are cast ::text so Postgres can
+// resolve a common type (enum vs varchar does not match implicitly).
 const PAYMENTS_CTE = `
   WITH all_payments AS (
     SELECT NULL::text AS payment_id,
@@ -1242,7 +1245,7 @@ const PAYMENTS_CTE = `
              WHEN 'refunded' THEN 'refunded'
              ELSE 'pending'
            END AS status,
-           o.payment_status AS raw_status,
+           o.payment_status::text AS raw_status,
            u.name AS customer_name,
            u.email AS customer_email,
            NULL::text AS shop_name,
@@ -1358,7 +1361,7 @@ export async function getPaymentDetail(identifier: string) {
   // razorpay_order_id (order_...).
   const localRes = await db.query(
     `SELECT 'order' AS source, o.id AS ref_id, o.total::float8 AS amount,
-            o.payment_status AS status, o.razorpay_order_id,
+            o.payment_status::text AS status, o.razorpay_order_id,
             NULL::text AS payment_id,
             u.name AS customer_name, u.email AS customer_email,
             NULL::text AS shop_name, o.created_at
