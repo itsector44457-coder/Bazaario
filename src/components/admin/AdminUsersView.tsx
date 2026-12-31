@@ -237,6 +237,7 @@ export default function AdminUsersView() {
                       const shopName = raw.shop_name ? String(raw.shop_name) : null;
                       const shopStatus = raw.shop_status ? String(raw.shop_status) : null;
                       const mustChange = Boolean(raw.must_change_password);
+                      const sellerRequestedAt = raw.seller_requested_at ? String(raw.seller_requested_at) : null;
 
                       return (
                         <tr key={id} className="hover:bg-slate-50/50 transition">
@@ -272,6 +273,11 @@ export default function AdminUsersView() {
                             {mustChange && (
                               <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700" title="Must change password">
                                 🔑 temp
+                              </span>
+                            )}
+                            {role === 'shopper' && sellerRequestedAt && (
+                              <span className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800" title={`Seller conversion requested on ${new Date(sellerRequestedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`}>
+                                Seller requested
                               </span>
                             )}
                           </td>

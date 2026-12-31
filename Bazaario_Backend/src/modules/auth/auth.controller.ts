@@ -163,6 +163,10 @@ export async function resetPassword(req: Request, res: Response, next: NextFunct
   } catch (err) { next(err); }
 }
 
+export async function requestSellerConversion(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await authService.requestSellerConversion(req.user!.id)); } catch (err) { next(err); }
+}
+
 export async function setPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     await authService.setPasswordAfterApproval(

@@ -4,8 +4,8 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { LogOut, Package, MessageSquare, MapPin, Heart, User as UserIcon } from 'lucide-react';
-import { logout } from '@/lib/api/auth';
+import { LogOut, Package, MessageSquare, MapPin, Heart, User as UserIcon, Store } from 'lucide-react';
+import { logout, requestSellerConversion } from '@/lib/api/auth';
 import { useUpdateMe } from '@/lib/hooks/useUsers';
 import { useAuthStore } from '@/lib/store/authStore';
 
@@ -20,6 +20,11 @@ export default function AccountSettingsSectionView({ className = '' }: { classNa
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [sellerRequestedAt, setSellerRequestedAt] = useState<string | null>(
+    user?.seller_requested_at ?? null
+  );
+  const [sellerSending, setSellerSending] = useState(false);
+  const [sellerError, setSellerError] = useState<string | null>(null);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -39,6 +44,21 @@ export default function AccountSettingsSectionView({ className = '' }: { classNa
         onError: (error) => setFormError(error instanceof Error ? error.message : 'Profile update failed.'),
       }
     );
+  };
+
+  const handleSellerRequest = async () => {
+    setSellerSending(true);
+    setSellerError(null);
+    try {
+      const res = await requestSellerConversion();
+      setSellerRequestedAt(res.requested_at);
+    } catch (err) {
+      setSellerError(
+        err instanceof Error ? err.message : 'Request bhejna fail ho gaya. Please try again.'
+      );
+    } finally {
+      setSellerSending(false);
+    }
   };
 
   const handleLogout = async () => {
@@ -152,6 +172,42 @@ export default function AccountSettingsSectionView({ className = '' }: { classNa
           <p className="text-[11px] text-gray-400">
             Need help with an order? Open the order and use Track or Chat — sellers respond inside Messages.
           </p>
+
+          {user?.role === 'shopper' && (
+            <div className="border-t border-gray-100 pt-4 mt-1">
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-gray-950">
+                <Store className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                Sell on Bazaario
+              </h3>
+              <p className="text-[11px] text-gray-500 mt-1.5 leading-relaxed">
+                Want to sell your products? Request a seller account — our team will convert
+                this account and email your seller login credentials. You will then complete
+                the shop registration form for approval.
+              </p>
+              {sellerRequestedAt ? (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[11px] font-semibold text-amber-800 mt-3">
+                  Request sent — our team is reviewing it. You will receive a login email
+                  once your seller account is ready.
+                </p>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleSellerRequest()}
+                    disabled={sellerSending}
+                    className="w-full py-2.5 rounded-xl border border-emerald-600 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 font-black text-xs transition mt-3"
+                  >
+                    {sellerSending ? 'Sending request…' : 'Request seller account'}
+                  </button>
+                  {sellerError && (
+                    <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700 mt-2">
+                      {sellerError}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </section>
       </div>
     </div>
