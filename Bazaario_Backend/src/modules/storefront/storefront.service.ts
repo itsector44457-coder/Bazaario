@@ -1,7 +1,7 @@
 import { db } from '../../config/db';
 import { AppError } from '../../middleware/errorHandler';
 import { resolveCategoryAndChildren } from '../../utils/categories';
-import { applyGeoFilters, SHOP_STATE_SQL } from '../../utils/geo';
+import { applyGeoFilters, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
 import type { Request } from 'express';
 
 export interface StartupPopupConfig {
@@ -221,10 +221,10 @@ export async function getShowcaseProducts(query: Request['query'] = {}) {
   const res = await db.query(
     `SELECT p.*,
        s.name as shop_name,
-       s.city as shop_city,
+       s.city as shop_city, s.pincode as shop_pincode,
        s.distance_label as store_distance,
        ${geo.distanceSelectSql},
-       (${SHOP_STATE_SQL}) AS shop_state,
+       (${SHOP_PIN_STATE_SQL}) AS shop_state,
        s.has_delivery,
        s.has_pickup,
        c.name as category_name,
@@ -243,6 +243,9 @@ export async function getShowcaseProducts(query: Request['query'] = {}) {
     [...values, limit]
   );
 
+  res.rows.forEach((r: { shop_city?: string; shop_pincode?: string; shop_state?: string }) => {
+    r.shop_state = resolveShopState(r.shop_city, r.shop_pincode);
+  });
   return { showcase, products: res.rows };
 }
 

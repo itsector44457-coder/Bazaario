@@ -1,9 +1,12 @@
 // Location helpers for nearby/state listings.
 //
-// State is DERIVED in SQL (no `state` column exists on shops): known-city
-// lists first, then Indian pincode-prefix circles. This keeps the feature
-// working without a migration; the derivation is approximate for obscure
-// pincodes (labelled 'Other') but exact for cities/pincodes in the lists.
+// State resolution: exact city -> state candidates from the MapmyIndia
+// City List PDF (src/data/cityStateMap.ts, ~7,200 towns/cities), with
+// pincode-prefix fallback. SQL carries only the cheap pincode CASE for
+// filtering; precise labels are resolved in JS via resolveShopState() so
+// no giant CASE is parsed on every query. No migration needed.
+
+import { CITY_CANDIDATES } from '../data/cityStateMap';
 
 export interface UserCoords {
   lat: number;
@@ -31,10 +34,111 @@ export function parseGeoState(query: Record<string, unknown>): string | null {
   return s;
 }
 
-export const SHOP_STATE_SQL = (alias = 's') => {
+const PIN2_STATE: Record<string, string> = {
+  '11': 'Delhi',
+  '12': 'Haryana',
+  '13': 'Haryana',
+  '14': 'Punjab',
+  '15': 'Punjab',
+  '16': 'Chandigarh',
+  '17': 'Himachal Pradesh',
+  '18': 'Jammu and Kashmir',
+  '19': 'Jammu and Kashmir',
+  '20': 'Uttar Pradesh',
+  '21': 'Uttar Pradesh',
+  '22': 'Uttar Pradesh',
+  '23': 'Uttar Pradesh',
+  '24': 'Uttar Pradesh',
+  '25': 'Uttar Pradesh',
+  '26': 'Uttar Pradesh',
+  '27': 'Uttar Pradesh',
+  '28': 'Uttar Pradesh',
+  '30': 'Rajasthan',
+  '31': 'Rajasthan',
+  '32': 'Rajasthan',
+  '33': 'Rajasthan',
+  '34': 'Rajasthan',
+  '36': 'Gujarat',
+  '37': 'Gujarat',
+  '38': 'Gujarat',
+  '39': 'Gujarat',
+  '40': 'Maharashtra',
+  '41': 'Maharashtra',
+  '42': 'Maharashtra',
+  '43': 'Maharashtra',
+  '44': 'Maharashtra',
+  '45': 'Madhya Pradesh',
+  '46': 'Madhya Pradesh',
+  '47': 'Madhya Pradesh',
+  '48': 'Madhya Pradesh',
+  '49': 'Chhattisgarh',
+  '50': 'Telangana',
+  '51': 'Andhra Pradesh',
+  '52': 'Andhra Pradesh',
+  '53': 'Andhra Pradesh',
+  '56': 'Karnataka',
+  '57': 'Karnataka',
+  '58': 'Karnataka',
+  '59': 'Karnataka',
+  '60': 'Tamil Nadu',
+  '61': 'Tamil Nadu',
+  '62': 'Tamil Nadu',
+  '63': 'Tamil Nadu',
+  '64': 'Tamil Nadu',
+  '67': 'Kerala',
+  '68': 'Kerala',
+  '69': 'Kerala',
+  '70': 'West Bengal',
+  '71': 'West Bengal',
+  '72': 'West Bengal',
+  '73': 'West Bengal',
+  '74': 'West Bengal',
+  '75': 'Odisha',
+  '76': 'Odisha',
+  '77': 'Odisha',
+  '78': 'Assam',
+  '80': 'Bihar',
+  '81': 'Bihar',
+  '82': 'Bihar',
+  '83': 'Jharkhand',
+  '84': 'Jharkhand',
+  '85': 'Jharkhand',
+};
+
+/** State from a pincode alone (3-digit specials first, then 2-digit circle). */
+export function pinState(pincode?: string | null): string {
+  const p = (pincode ?? '').trim();
+  if (p.startsWith('403')) return 'Goa';
+  if (p.startsWith('194')) return 'Ladakh';
+  // Uttarakhand shares the 24/26 circles with UP; these 3-digit series are UK-only.
+  if (['246', '247', '248', '249', '262', '263', '264'].includes(p.slice(0, 3))) return 'Uttarakhand';
+  return PIN2_STATE[p.slice(0, 2)] ?? 'Other';
+}
+
+// Reverse index: state -> lowercase cities (built once at module load).
+const STATE_CITIES: Record<string, string[]> = {};
+for (const [city, states] of Object.entries(CITY_CANDIDATES)) {
+  for (const st of states) {
+    (STATE_CITIES[st] ??= []).push(city);
+  }
+}
+
+/**
+ * Precise state for a shop: city candidates from the PDF map, disambiguated
+ * by pincode prefix when the same town name exists in several states.
+ */
+export function resolveShopState(city?: string | null, pincode?: string | null): string {
+  const key = (city ?? '').trim().toLowerCase();
+  const candidates = key ? CITY_CANDIDATES[key] : undefined;
+  const pin = pinState(pincode);
+  if (!candidates || candidates.length === 0) return pin;
+  if (candidates.length === 1) return candidates[0];
+  return pin !== 'Other' && candidates.includes(pin) ? pin : candidates[0];
+}
+
+/** Cheap SQL-side state from pincode prefix (label is refined in JS). */
+export const SHOP_PIN_STATE_SQL = (alias = 's') => {
   const a = alias;
-  const at = (cities: string[], state: string) =>
-    `WHEN lower(COALESCE(${a}.city,'')) IN (${cities.map((c) => `'${c}'`).join(',')}) THEN '${state}'`;
   const pin3 = `left(trim(COALESCE(${a}.pincode,'')),3)`;
   const pin2 = `left(trim(COALESCE(${a}.pincode,'')),2)`;
   const pinIn = (prefixes: string[], state: string) =>
@@ -42,39 +146,8 @@ export const SHOP_STATE_SQL = (alias = 's') => {
 
   return `(CASE
     WHEN ${pin3} = '403' THEN 'Goa'
-    ${at(['panaji', 'panajim', 'margao', 'vasco', 'vasco da gama', 'mapusa', 'ponda', 'bicholim', 'canacona', 'curchorem', 'valpoi'], 'Goa')}
-    ${at(['chandigarh'], 'Chandigarh')}
-    ${at(['bhopal', 'indore', 'jabalpur', 'gwalior', 'ujjain', 'ratlam', 'sagar', 'rewa', 'satna', 'khandwa', 'burhanpur', 'dewas', 'vidisha', 'raisen', 'chhindwara', 'hoshangabad', 'narmadapuram', 'betul', 'seoni', 'mandla', 'damoh', 'katni', 'singrauli', 'panna', 'shahdol', 'dhar', 'jhabua', 'khargone', 'balaghat', 'shivpuri', 'guna', 'ashoknagar', 'datia', 'tikamgarh', 'chhatarpur', 'mandsaur', 'neemuch', 'barwani', 'ali rajpur', 'anuppur', 'umaria', 'sidhi', 'bhind', 'morena', 'sheopur', 'khurai', 'bina', 'lalitpur'], 'Madhya Pradesh')}
-    ${at(['mumbai', 'pune', 'nagpur', 'thane', 'nashik', 'kolhapur', 'solapur', 'amravati', 'latur', 'jalgaon', 'akola', 'dhule', 'ahmednagar', 'aurangabad', 'chhatrapati sambhajinagar', 'satara', 'sangli', 'ratnagiri', 'gondia', 'bhandara', 'wardha', 'yavatmal', 'nanded', 'parbhani', 'osmanabad', 'dharashiv', 'beed', 'hingoli', 'washim', 'buldhana', 'chandrapur', 'gadchiroli', 'palghar', 'raigad', 'sindhudurg', 'kalyan', 'vasai', 'panvel', 'ulhasnagar', 'miraj', 'ichalkaranji', 'baramati', 'lonawala', 'mahabaleshwar', 'shirdi', 'pandharpur', 'malegaon', 'bhusawal'], 'Maharashtra')}
-    ${at(['delhi', 'new delhi'], 'Delhi')}
-    ${at(['lucknow', 'kanpur', 'agra', 'varanasi', 'prayagraj', 'allahabad', 'meerut', 'ghaziabad', 'noida', 'greater noida', 'aligarh', 'bareilly', 'gorakhpur', 'jhansi', 'saharanpur', 'moradabad', 'firozabad', 'mathura', 'ayodhya', 'gonda', 'rampur', 'shahjahanpur', 'bulandshahr', 'amroha', 'bijnor', 'muzaffarnagar', 'shamli', 'hathras', 'etah', 'budaun', 'pilibhit', 'sitapur', 'bahraich', 'barabanki', 'unnao', 'hardoi', 'fatehpur', 'pratapgarh', 'jaunpur', 'azamgarh', 'mau', 'ballia', 'deoria', 'siddharthnagar'], 'Uttar Pradesh')}
-    ${at(['jaipur', 'jodhpur', 'udaipur', 'kota', 'bikaner', 'ajmer', 'alwar', 'bharatpur', 'sikar', 'jhunjhunu', 'ganganagar', 'hanumangarh', 'tonk', 'bundi', 'baran', 'jhalawar', 'banswara', 'dungarpur', 'pratapgarh', 'pali', 'sirohi', 'jalore', 'barmer', 'jaisalmer', 'churu', 'nagaur', 'beawar', 'kishangarh', 'bhilwara', 'chittorgarh', 'sriganganagar', 'dholpur', 'karauli', 'sawai madhopur', 'doosa', 'bundi'], 'Rajasthan')}
-    ${at(['ahmedabad', 'surat', 'vadodara', 'rajkot', 'bhavnagar', 'jamnagar', 'gandhinagar', 'anand', 'bharuch', 'valsad', 'junagadh', 'navsari', 'veraval', 'porbandar', 'bhuj', 'anjar', 'palanpur', 'mehsana', 'himatnagar', 'dahod', 'godhra', 'nadiad', 'surendranagar', 'morbi', 'amreli', 'botad', 'kalol', 'kadi', 'anand', 'vapi', 'silvassa'], 'Gujarat')}
-    ${at(['bengaluru', 'bangalore', 'mysuru', 'mysore', 'hubballi', 'hubli', 'mangaluru', 'mangalore', 'belagavi', 'kalaburagi', 'davanagere', 'ballari', 'bellary', 'vijayapura', 'bijapur', 'shivamogga', 'shimoga', 'tumakuru', 'tumkur', 'hassan', 'mandya', 'chitradurga', 'gadag', 'kolar', 'chikkaballapur', 'ramanagara', 'udupi', 'chikmagalur', 'raichur', 'bidar', 'yadgir', 'kopal', 'haveri', 'dharwad', 'bagalkot', 'gadag', 'karwar', 'hospet'], 'Karnataka')}
-    ${at(['chennai', 'coimbatore', 'madurai', 'salem', 'tiruchirappalli', 'trichy', 'tirunelveli', 'vellore', 'erode', 'thanjavur', 'thoothukudi', 'tutticorin', 'nagercoil', 'nagarcoil', 'hosur', 'cuddalore', 'karur', 'sivakasi', 'pollachi', 'pudukkottai', 'namakkal', 'dharmapuri', 'krishnagiri', 'villupuram', 'ooty', 'kodaikanal', 'dindigul', 'virudhunagar', 'theni', 'nallathanni'], 'Tamil Nadu')}
-    ${at(['puducherry', 'pondicherry'], 'Puducherry')}
-    ${at(['kochi', 'cochin', 'thiruvananthapuram', 'trivandrum', 'kozhikode', 'calicut', 'thrissur', 'trichur', 'kollam', 'quilon', 'palakkad', 'malappuram', 'kannur', 'alappuzha', 'alleppey', 'pathanamthitta', 'kottayam', 'idukki', 'kasaragod', 'palakkad'], 'Kerala')}
-    ${at(['kolkata', 'calcutta', 'siliguri', 'durgapur', 'howrah', 'darjeeling', 'jalpaiguri', 'asansol', 'malda', 'berhampore', 'krishnanagar', 'kalyani', 'barrackpore', 'haldia'], 'West Bengal')}
-    ${at(['hyderabad', 'secunderabad', 'warangal', 'nizamabad', 'karimnagar', 'khammam', 'ramagundam', 'mahbubnagar', 'adilabad', 'medak', 'siddipet', 'jangaon', 'suryapet', 'miryalaguda', 'nalgonda'], 'Telangana')}
-    ${at(['visakhapatnam', 'vizag', 'vijayawada', 'guntur', 'nellore', 'chittoor', 'tirupati', 'rajahmundry', 'kakinada', 'anantapur', 'kadapa', 'cuddapah', 'kurnool', 'ongole', 'machilipatnam', 'adoni', 'madanapalle', 'hindupur', 'tenali', 'proddatur', 'eluru', 'bhimavaram', 'kurnool'], 'Andhra Pradesh')}
-    ${at(['patna', 'gaya', 'bhagalpur', 'muzaffarpur', 'darbhanga', 'purnia', 'arrah', 'begusarai', 'katihar', 'kishanganj', 'saharsa', 'samastipur', 'sasaram', 'madhubani', 'motihari', 'siwan', 'chhapra', 'bettiah', 'biharsharif', 'munger', 'sultanganj'], 'Bihar')}
-    ${at(['ranchi', 'jamshedpur', 'dhanbad', 'bokaro', 'hazaribag', 'giridih', 'deoghar', 'palamu', 'daltanganj', 'dumka', 'chaibasa', 'lohardaga', 'pakur', 'sahibganj', 'latehar', 'gumla', 'simdega', 'khunti', 'ramgarh', 'koderma', 'chatra', 'godda', 'bokaro steel city'], 'Jharkhand')}
-    ${at(['bhubaneswar', 'cuttack', 'rourkela', 'berhampur', 'sambalpur', 'puri', 'balangir', 'balasore', 'bhadrak', 'baripada', 'keonjhar', 'jharsuguda', 'sundargarh', 'dhenkanal', 'angul', 'jajpur', 'kendrapara'], 'Odisha')}
-    ${at(['guwahati', 'silchar', 'dibrugarh', 'jorhat', 'tezpur', 'nagaon', 'tinsukia', 'sibsagar', 'kokrajhar', 'dhubri', 'goalpara', 'nalbari', 'barpeta', 'morigaon', 'golaghat', 'karimganj', 'hailakandi', 'north lakhimpur', 'lakhimpur', 'dhemaji'], 'Assam')}
-    ${at(['ludhiana', 'amritsar', 'jalandhar', 'jalndhar', 'patiala', 'bathinda', 'mohali', 'hoshiarpur', 'pathankot', 'fazilka', 'firozpur', 'kapurthala', 'sangrur', 'barnala', 'mansa', 'muktsar', 'moga', 'faridkot', 'malout', 'sunam', 'rajpura', 'khanna', 'nawanshahr', 'rupnagar', 'ropar', 'nangal'], 'Punjab')}
-    ${at(['gurugram', 'gurgaon', 'faridabad', 'panipat', 'ambala', 'karnal', 'hisar', 'rohtak', 'sonipat', 'yamunanagar', 'bhiwani', 'sirsa', 'bahadurgarh', 'jhajjar', 'palwal', 'hansi', 'kaithal', 'rewari', 'narnaul', 'fatehabad', 'gohana', 'tohana', 'panchkula'], 'Haryana')}
-    ${at(['raipur', 'bilaspur', 'durg', 'bhilai', 'rajnandgaon', 'korba', 'raigarh', 'jagdalpur', 'ambikapur', 'dhamtari', 'kanker', 'balod', 'bemetara', 'mungeli', 'janjgir'], 'Chhattisgarh')}
-    ${at(['shimla', 'manali', 'dharamshala', 'solan', 'hamirpur', 'kullu', 'una', 'mandi', 'chamba', 'kangra', 'palampur', 'jogindernagar', 'sundarnagar', 'nalagarh', 'baddi', 'paonta sahib', 'keylong'], 'Himachal Pradesh')}
-    ${at(['srinagar', 'jammu', 'anantnag', 'baramulla', 'kupwara', 'pulwama', 'sopore', 'bandipora', 'ganderbal', 'kishtwar', 'doda', 'ramban', 'rajouri', 'poonch', 'udhampur', 'kathua'], 'Jammu and Kashmir')}
-    ${at(['leh', 'kargil'], 'Ladakh')}
-    ${at(['dehradun', 'haridwar', 'nainital', 'rishikesh', 'mussoorie', 'haldwani', 'rudrapur', 'kashipur', 'roorkee', 'kotdwar', 'pauri', 'tehri', 'chamoli', 'almora', 'pithoragarh', 'bageshwar', 'champawat'], 'Uttarakhand')}
-    ${at(['itanagar'], 'Arunachal Pradesh')}
-    ${at(['agartala'], 'Tripura')}
-    ${at(['aizawl'], 'Mizoram')}
-    ${at(['kohima', 'dimapur'], 'Nagaland')}
-    ${at(['imphal'], 'Manipur')}
-    ${at(['shillong'], 'Meghalaya')}
-    ${at(['gangtok'], 'Sikkim')}
+    WHEN ${pin3} = '194' THEN 'Ladakh'
+    WHEN ${pin3} IN ('246','247','248','249','262','263','264') THEN 'Uttarakhand'
     WHEN ${pin2} = '16' THEN 'Chandigarh'
     ${pinIn(['11'], 'Delhi')}
     ${pinIn(['12', '13'], 'Haryana')}
@@ -117,9 +190,12 @@ export interface GeoApplyResult {
 /**
  * Appends geo filter params (lat/lng/state/radius/city) to `values`
  * (append-only, so placeholders are always values.length-based) and returns
- * WHERE conditions to AND in. `applyCity` adds an exact city condition
- * (used by products endpoints which have no city filter of their own);
- * shops list already has a partial-match city filter, so it passes false.
+ * WHERE conditions to AND in. `applyCity` adds a city condition (used by
+ * products endpoints which have no city filter of their own); shops list
+ * already has a partial-match city filter, so it passes false.
+ *
+ * State filter: shop matches when its (lowercased) city is in the state's
+ * PDF city list OR its pincode prefix resolves to that state.
  */
 export function applyGeoFilters(
   query: Record<string, unknown>,
@@ -144,9 +220,20 @@ export function applyGeoFilters(
   }
 
   if (state) {
-    const i = values.length + 1;
-    values.push(state);
-    conditions.push(`(${SHOP_STATE_SQL(alias)}) = $${i}`);
+    const cities = STATE_CITIES[state];
+    if (cities && cities.length > 0) {
+      const ci = values.length + 1;
+      values.push(cities);
+      const si = values.length + 1;
+      values.push(state);
+      conditions.push(
+        `(lower(${alias}.city) = ANY($${ci}::text[]) OR (${SHOP_PIN_STATE_SQL(alias)}) = $${si})`
+      );
+    } else {
+      const si = values.length + 1;
+      values.push(state);
+      conditions.push(`(${SHOP_PIN_STATE_SQL(alias)}) = $${si}`);
+    }
   }
 
   if (coords && radius && distExpr) {

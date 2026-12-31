@@ -2,7 +2,7 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
-import { applyGeoFilters, SHOP_STATE_SQL } from '../../utils/geo';
+import { applyGeoFilters, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
 import { signAccessToken } from '../../utils/jwt';
 import { resolveCategoryAndChildren } from '../../utils/categories';
 import {
@@ -50,7 +50,7 @@ export async function listShops(query: Request['query']) {
 
   const [data, count] = await Promise.all([
     db.query(
-      `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, ${geo.distanceSelectSql}, (${SHOP_STATE_SQL}) AS state,
+      `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, ${geo.distanceSelectSql}, (${SHOP_PIN_STATE_SQL}) AS state,
          COUNT(p.id) FILTER (WHERE p.is_active = true AND p.status != 'draft')::int as products_count
        FROM shops s
        LEFT JOIN categories c ON c.id = s.category_id
@@ -64,6 +64,10 @@ export async function listShops(query: Request['query']) {
     db.query(`SELECT COUNT(*) FROM shops s WHERE ${where}`, values),
   ]);
 
+  data.rows.forEach((r: { city?: string; pincode?: string; state?: string }) => {
+    r.state = resolveShopState(r.city, r.pincode);
+  });
+
   return {
     shops: data.rows,
     meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit),
@@ -71,22 +75,29 @@ export async function listShops(query: Request['query']) {
 }
 
 export async function listShopStates() {
-  const result = await db.query(
-    `SELECT (${SHOP_STATE_SQL}) AS state, COUNT(*)::int AS shops_count
+  const res = await db.query(
+    `SELECT lower(trim(COALESCE(s.city,''))) AS city_key,
+            left(trim(COALESCE(s.pincode,'')), 3) AS pin3,
+            COUNT(*)::int AS c
      FROM shops s
      WHERE s.status = 'approved'
-     GROUP BY 1
-     ORDER BY shops_count DESC, state ASC`
+     GROUP BY 1, 2`
   );
-  return result.rows as Array<{ state: string; shops_count: number }>;
+  const counts = new Map<string, number>();
+  for (const row of res.rows as Array<{ city_key: string; pin3: string; c: number }>) {
+    const state = resolveShopState(row.city_key, row.pin3);
+    counts.set(state, (counts.get(state) ?? 0) + Number(row.c));
+  }
+  return [...counts.entries()]
+    .map(([state, shops_count]) => ({ state, shops_count }))
+    .sort((a, b) => b.shops_count - a.shops_count || a.state.localeCompare(b.state));
 }
-
 export async function getShop(shopId: string) {
   const cached = await cacheGet(`shop:v2:${shopId}`);
   if (cached) return cached;
 
   const result = await db.query(
-    `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, (${SHOP_STATE_SQL}) AS state, u.name as owner_name,
+    `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, (${SHOP_PIN_STATE_SQL}) AS state, u.name as owner_name,
        (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id AND p.is_active = true AND p.status != 'draft') as products_count
      FROM shops s
      LEFT JOIN categories c ON c.id = s.category_id
@@ -110,6 +121,7 @@ export async function getShop(shopId: string) {
   );
 
   const shop = { ...result.rows[0], offers: coupons.rows };
+  shop.state = resolveShopState(shop.city, shop.pincode);
   await cacheSet(`shop:v2:${shopId}`, shop, 300);
   return shop;
 }
