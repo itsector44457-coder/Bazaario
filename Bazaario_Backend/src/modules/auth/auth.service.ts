@@ -161,7 +161,7 @@ export async function login(input: LoginInput) {
   };
 
   const result = await db.query(
-    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, must_change_password, email_verified, email_verified_at, created_at
+    `SELECT id, name, email, phone, role, avatar_url, password_hash, is_active, must_change_password, seller_requested_at, email_verified, email_verified_at, created_at
      FROM users
      WHERE (LOWER(email) = $1 OR phone = $1)`,
     [normalizedIdentifier]
@@ -177,6 +177,7 @@ export async function login(input: LoginInput) {
     id: string; name: string; email: string; phone: string; avatar_url?: string;
     role: 'shopper' | 'seller' | 'admin'; password_hash: string; is_active: boolean;
     must_change_password?: boolean;
+    seller_requested_at?: string | null;
     email_verified?: boolean; email_verified_at?: string | null; created_at: string;
   };
 
@@ -758,6 +759,56 @@ export async function forgotPassword(emailInput: string): Promise<void> {
 
   sendPasswordResetEmail({ to: user.email, name: user.name, token });
   logger.info(`Password reset email dispatched for ${email}`);
+}
+
+/**
+ * Shopper requests conversion to a Seller account from account settings.
+ * Stores the request timestamp (shown as a badge in Super Admin → Users)
+ * and notifies all admins. Actual conversion happens in the admin panel
+ * (convertUserToSeller), which emails login credentials.
+ */
+export async function requestSellerConversion(userId: string) {
+  const res = await db.query(
+    'SELECT id, name, email, role, is_active, seller_requested_at FROM users WHERE id = $1',
+    [userId]
+  );
+  const user = res.rows[0] as
+    | { id: string; name: string; email: string; role: string; is_active: boolean; seller_requested_at: string | null }
+    | undefined;
+  if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Account not found');
+  if (user.role === 'seller') {
+    throw new AppError(400, 'ALREADY_SELLER', 'Your account is already a seller account');
+  }
+  if (user.role === 'admin') {
+    throw new AppError(400, 'INVALID_ROLE', 'Admin accounts cannot request seller conversion');
+  }
+  if (!user.is_active) {
+    throw new AppError(400, 'ACCOUNT_BLOCKED', 'This account is blocked');
+  }
+  if (user.seller_requested_at) {
+    const ageMs = Date.now() - new Date(user.seller_requested_at).getTime();
+    if (ageMs < 30 * 24 * 60 * 60 * 1000) {
+      throw new AppError(409, 'REQUEST_PENDING', 'Seller request already sent. Our team will review it soon.');
+    }
+  }
+
+  await db.query('UPDATE users SET seller_requested_at = NOW() WHERE id = $1', [userId]);
+
+  fireAndForget(
+    notifyAdmins({
+      type: 'seller_conversion_requested',
+      payload: {
+        title: 'Seller conversion request',
+        message: `${user.name} (${user.email}) ne Seller account ke liye request bheji hai. Users page se convert karein.`,
+        userId: user.id,
+        userEmail: user.email,
+        href: '/admin/users',
+      },
+    }),
+    'requestSellerConversion.notifyAdmins'
+  );
+
+  return { requested: true, requested_at: new Date().toISOString() };
 }
 
 export async function setPasswordAfterApproval(userId: string, currentPassword: string, newPassword: string): Promise<void> {

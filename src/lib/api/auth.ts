@@ -158,6 +158,13 @@ export async function uploadGoogleSellerDocument(
   });
 }
 
+export async function requestSellerConversion(): Promise<{
+  requested: boolean;
+  requested_at: string;
+}> {
+  return apiFetch('/auth/request-seller-conversion', { method: 'POST' });
+}
+
 export async function logout(): Promise<void> {
   await apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
   clearToken();

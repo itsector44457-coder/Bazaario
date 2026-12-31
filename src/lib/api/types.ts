@@ -17,6 +17,7 @@ export interface User {
   email_verified?: boolean;
   email_verified_at?: string | null;
   is_active?: boolean;
+  seller_requested_at?: string | null;
   created_at: string;
 }
 

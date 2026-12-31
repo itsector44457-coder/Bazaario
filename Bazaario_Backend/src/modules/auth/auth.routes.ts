@@ -35,5 +35,6 @@ router.post('/forgot-password', authLimiter, validateBody(forgotPasswordSchema),
 router.post('/reset-password', authLimiter, validateBody(resetPasswordSchema), authController.resetPassword);
 // Set new password after first login with temporary password (requires auth)
 router.post('/set-password', authLimiter, verifyToken(), validateBody(setPasswordSchema), authController.setPassword);
+router.post('/request-seller-conversion', authLimiter, verifyToken(), authController.requestSellerConversion);
 
 export default router;
