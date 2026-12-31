@@ -762,59 +762,43 @@ export async function forgotPassword(emailInput: string): Promise<void> {
 
 /**
  * Shopper requests conversion to a Seller account from account settings.
- * Stores the request timestamp (shown as a badge in Super Admin → Users)
- * and notifies all admins. Actual conversion happens in the admin panel
+ * The request is tracked via an admin notification (type
+ * 'seller_conversion_requested', payload.userId) — no extra column or
+ * migration needed. The Super Admin Users list derives the
+ * "Seller requested" badge from the latest such notification (30-day
+ * window). Actual conversion happens in the admin panel
  * (convertUserToSeller), which emails login credentials.
- *
- * If migration 022 has not been applied yet (seller_requested_at column
- * missing → Postgres 42703), returns a clear 503 instead of an opaque 500.
- * Fix: run `npm run migrate:up` in Bazaario_Backend.
  */
 export async function requestSellerConversion(userId: string) {
-  let user:
-    | {
-        id: string;
-        name: string;
-        email: string;
-        role: string;
-        is_active: boolean;
-        seller_requested_at: string | null;
-      }
+  const res = await db.query(
+    'SELECT id, name, email, role, is_active FROM users WHERE id = $1',
+    [userId]
+  );
+  const user = res.rows[0] as
+    | { id: string; name: string; email: string; role: string; is_active: boolean }
     | undefined;
+  if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Account not found');
+  if (user.role === 'seller') {
+    throw new AppError(400, 'ALREADY_SELLER', 'Your account is already a seller account');
+  }
+  if (user.role === 'admin') {
+    throw new AppError(400, 'INVALID_ROLE', 'Admin accounts cannot request seller conversion');
+  }
+  if (!user.is_active) {
+    throw new AppError(400, 'ACCOUNT_BLOCKED', 'This account is blocked');
+  }
 
-  try {
-    const res = await db.query(
-      'SELECT id, name, email, role, is_active, seller_requested_at FROM users WHERE id = $1',
-      [userId]
-    );
-    user = res.rows[0] as typeof user;
-    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Account not found');
-    if (user.role === 'seller') {
-      throw new AppError(400, 'ALREADY_SELLER', 'Your account is already a seller account');
-    }
-    if (user.role === 'admin') {
-      throw new AppError(400, 'INVALID_ROLE', 'Admin accounts cannot request seller conversion');
-    }
-    if (!user.is_active) {
-      throw new AppError(400, 'ACCOUNT_BLOCKED', 'This account is blocked');
-    }
-    if (user.seller_requested_at) {
-      const ageMs = Date.now() - new Date(user.seller_requested_at).getTime();
-      if (ageMs < 30 * 24 * 60 * 60 * 1000) {
-        throw new AppError(409, 'REQUEST_PENDING', 'Seller request already sent. Our team will review it soon.');
-      }
-    }
-
-    await db.query('UPDATE users SET seller_requested_at = NOW() WHERE id = $1', [userId]);
-  } catch (err) {
-    if ((err as { code?: string }).code === '42703') {
-      throw new AppError(
-        503,
-        'FEATURE_SETUP_PENDING',
-        'Seller request setup is in progress. Please try again in a little while.'
-      );
-    }
-    throw err;
+  // Dedupe: one request per 30 days (tracked via admin notifications).
+  const existing = await db.query(
+    `SELECT 1 FROM notifications
+     WHERE type = 'seller_conversion_requested'
+       AND payload->>'userId' = $1
+       AND created_at > NOW() - INTERVAL '30 days'
+     LIMIT 1`,
+    [userId]
+  );
+  if (existing.rowCount) {
+    throw new AppError(409, 'REQUEST_PENDING', 'Seller request already sent. Our team will review it soon.');
   }
 
   fireAndForget(

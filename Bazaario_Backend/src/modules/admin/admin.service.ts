@@ -657,7 +657,12 @@ export async function getAllUsers(query: Request['query']) {
     db.query(
       `SELECT
          u.id, u.name, u.email, u.phone, u.role, u.is_active,
-         u.must_change_password, u.seller_requested_at, u.email_verified, u.created_at,
+         u.must_change_password,
+         (SELECT MAX(n.created_at) FROM notifications n
+           WHERE n.type = 'seller_conversion_requested'
+             AND n.payload->>'userId' = u.id::text
+             AND n.created_at > NOW() - INTERVAL '30 days') AS seller_requested_at,
+         u.email_verified, u.created_at,
          -- for sellers: attach shop info
          s.id as shop_id, s.name as shop_name, s.status as shop_status,
          s.city as shop_city,
@@ -679,7 +684,7 @@ export async function getUserDetail(userId: string) {
   const userRes = await db.query(
     `SELECT
        u.id, u.name, u.email, u.phone, u.role, u.is_active,
-       u.must_change_password, u.seller_requested_at, u.email_verified, u.email_verified_at,
+       u.must_change_password, u.email_verified, u.email_verified_at,
        u.created_at, u.google_id,
        -- activity log (last 20 from audit_logs if exists, else empty)
        s.id as shop_id, s.name as shop_name, s.status as shop_status,
@@ -906,7 +911,7 @@ export async function convertUserToSeller(userId: string) {
 
   const updated = await db.query(
     `UPDATE users
-     SET role = 'seller', password_hash = $1, must_change_password = true, seller_requested_at = NULL
+     SET role = 'seller', password_hash = $1, must_change_password = true
      WHERE id = $2 AND role = 'shopper'
      RETURNING id, name, email, role`,
     [tempHash, userId]
