@@ -16,6 +16,7 @@ import MobileGridSwitcher, {
   useMobileGridCols,
 } from './MobileGridSwitcher';
 import { useProducts } from '@/lib/hooks/useProducts';
+import { formatDistanceKm, useGeoParams } from '@/lib/location';
 import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useMarketplaceCart } from '@/lib/hooks/useCart';
@@ -90,6 +91,7 @@ export default function TrendingProductsGrid({
     discount: 'discount',
   };
 
+  const geo = useGeoParams();
   const { data: apiResult, isLoading, isError, error, refetch } = useProducts({
     category: activeCategoryId && activeCategoryId !== 'all' ? activeCategoryId : undefined,
     q: searchQuery.trim() || undefined,
@@ -106,6 +108,7 @@ export default function TrendingProductsGrid({
     verified_only: verifiedOnly || undefined,
     sort: sortToBackend[sortOption],
     limit: 24,
+    ...geo,
   });
 
   const wishlistedIds = useMemo(
@@ -128,7 +131,7 @@ export default function TrendingProductsGrid({
           category: p.category_slug || p.category_name?.toLowerCase() || 'general',
           shopId: p.shop_id,
           storeName: p.shop_name || '',
-          storeDistance: p.store_distance || '',
+          storeDistance: formatDistanceKm(p.distance_km) || p.store_distance || '',
           price: Number(p.price),
           originalPrice: p.original_price ? Number(p.original_price) : undefined,
           discountPercentage: pct > 0 ? `-${pct}%` : undefined,

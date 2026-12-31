@@ -50,6 +50,8 @@ export interface GoogleSellerRegistrationInput {
     address: string;
     city: string;
     pincode: string;
+    lat?: number;
+    lng?: number;
     open_time: string;
     close_time: string;
     has_delivery: boolean;

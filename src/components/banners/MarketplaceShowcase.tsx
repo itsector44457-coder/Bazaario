@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, Heart, Package, ShieldCheck, ShoppingBag, Sparkles, Star, Truck } from 'lucide-react';
 import { useCategories } from '@/lib/hooks/useCategories';
 import { useShowcaseProducts } from '@/lib/hooks/useStorefront';
+import { useGeoParams } from '@/lib/location';
 import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
 import type { Product } from '@/lib/api/types';
@@ -132,9 +133,11 @@ export default function MarketplaceShowcase({ onExplore, className = '' }: Marke
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const { data: apiCategories } = useCategories();
+  const geo = useGeoParams();
   const { data: showcaseData, isLoading, isError, error, refetch } = useShowcaseProducts({
     category: activeCategory === 'all' ? undefined : activeCategory,
     limit: 5,
+    ...geo,
   });
   const { data: wishlist } = useWishlist();
   const toggleWishlist = useToggleWishlist();

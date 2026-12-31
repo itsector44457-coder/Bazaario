@@ -47,7 +47,7 @@ export default function Header({
 }: HeaderProps) {
   const user = useAuthStore((s) => s.user);
   const { totalCount } = useMarketplaceCart();
-  const { location, setLocation } = useLocationStore();
+  const { location, setLocation, setResolvedLocation } = useLocationStore();
   const { data: conversations } = useConversations();
 
   const liveUnread =
@@ -82,6 +82,7 @@ export default function Header({
             <LocationSelector
               currentLocation={resolvedLocation}
               onLocationChange={handleLocationChange}
+              onResolvedLocation={setResolvedLocation}
               className="hidden sm:block"
             />
           </div>
@@ -114,6 +115,7 @@ export default function Header({
           <LocationSelector
             currentLocation={resolvedLocation}
             onLocationChange={handleLocationChange}
+            onResolvedLocation={setResolvedLocation}
           />
         </div>
       </div>

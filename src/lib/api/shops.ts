@@ -5,6 +5,10 @@ export async function getShops(params?: {
   city?: string;
   category_id?: string;
   q?: string;
+  state?: string;
+  lat?: number;
+  lng?: number;
+  radius_km?: number;
   page?: number;
   limit?: number;
 }): Promise<{ shops: Shop[]; meta: PaginationMeta }> {
@@ -50,4 +54,14 @@ export async function updateShop(id: string, data: Partial<Shop>): Promise<Shop>
     method: 'PATCH',
     body: JSON.stringify(data),
   });
+}
+
+export interface ShopStateCount {
+  state: string;
+  shops_count: number;
+}
+
+export async function getShopStates(): Promise<ShopStateCount[]> {
+  const data = await apiFetch<ShopStateCount[]>('/shops/states');
+  return Array.isArray(data) ? data : [];
 }

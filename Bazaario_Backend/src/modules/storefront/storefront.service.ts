@@ -1,6 +1,7 @@
 import { db } from '../../config/db';
 import { AppError } from '../../middleware/errorHandler';
 import { resolveCategoryAndChildren } from '../../utils/categories';
+import { applyGeoFilters, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
 import type { Request } from 'express';
 
 export interface StartupPopupConfig {
@@ -207,6 +208,11 @@ export async function getShowcaseProducts(query: Request['query'] = {}) {
     }
   }
 
+  const geo = applyGeoFilters(query, 's', values, { applyCity: true });
+  conditions.push(...geo.conditions);
+  idx = values.length + 1;
+
+
   const orderBy =
     showcase.mode === 'curated'
       ? `p.showcase_priority DESC, p.rating DESC, p.created_at DESC`
@@ -215,8 +221,10 @@ export async function getShowcaseProducts(query: Request['query'] = {}) {
   const res = await db.query(
     `SELECT p.*,
        s.name as shop_name,
-       s.city as shop_city,
+       s.city as shop_city, s.pincode as shop_pincode,
        s.distance_label as store_distance,
+       ${geo.distanceSelectSql},
+       (${SHOP_PIN_STATE_SQL}) AS shop_state,
        s.has_delivery,
        s.has_pickup,
        c.name as category_name,
@@ -230,11 +238,14 @@ export async function getShowcaseProducts(query: Request['query'] = {}) {
      LEFT JOIN shops s ON s.id = p.shop_id
      LEFT JOIN categories c ON c.id = p.category_id
      WHERE ${conditions.join(' AND ')}
-     ORDER BY ${orderBy}
+     ORDER BY ${geo.coords ? 'distance_km ASC NULLS LAST, ' : ''}${orderBy}
      LIMIT $${idx}`,
     [...values, limit]
   );
 
+  res.rows.forEach((r: { shop_city?: string; shop_pincode?: string; shop_state?: string }) => {
+    r.shop_state = resolveShopState(r.shop_city, r.shop_pincode);
+  });
   return { showcase, products: res.rows };
 }
 

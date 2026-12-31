@@ -21,24 +21,32 @@ interface LocationSelectorProps {
     latitude: number;
     longitude: number;
   }) => void;
+  onResolvedLocation?: (loc: {
+    label: string;
+    lat?: number | null;
+    lng?: number | null;
+    city?: string | null;
+    pincode?: string | null;
+  }) => void;
   className?: string;
 }
 
 const POPULAR_LOCATIONS = [
-  { area: 'Andheri West', city: 'Mumbai', pincode: '400058' },
-  { area: 'Bandra West', city: 'Mumbai', pincode: '400050' },
-  { area: 'Powai', city: 'Mumbai', pincode: '400076' },
-  { area: 'Juhu', city: 'Mumbai', pincode: '400049' },
-  { area: 'Colaba', city: 'Mumbai', pincode: '400005' },
-  { area: 'Koramangala', city: 'Bengaluru', pincode: '560034' },
-  { area: 'Indiranagar', city: 'Bengaluru', pincode: '560038' },
-  { area: 'Connaught Place', city: 'New Delhi', pincode: '110001' },
+  { area: 'Andheri West', city: 'Mumbai', pincode: '400058', lat: 19.1136, lng: 72.8697 },
+  { area: 'Bandra West', city: 'Mumbai', pincode: '400050', lat: 19.0596, lng: 72.8295 },
+  { area: 'Powai', city: 'Mumbai', pincode: '400076', lat: 19.1176, lng: 72.906 },
+  { area: 'Juhu', city: 'Mumbai', pincode: '400049', lat: 19.1075, lng: 72.8263 },
+  { area: 'Colaba', city: 'Mumbai', pincode: '400005', lat: 18.9067, lng: 72.8147 },
+  { area: 'Koramangala', city: 'Bengaluru', pincode: '560034', lat: 12.9352, lng: 77.6245 },
+  { area: 'Indiranagar', city: 'Bengaluru', pincode: '560038', lat: 12.9719, lng: 77.6412 },
+  { area: 'Connaught Place', city: 'New Delhi', pincode: '110001', lat: 28.6315, lng: 77.2167 },
 ];
 
 export default function LocationSelector({
   currentLocation = 'Andheri West, Mumbai',
   onLocationChange,
   onCoordinatesChange,
+  onResolvedLocation,
   className = '',
 }: LocationSelectorProps) {
   const [selectedLocation, setSelectedLocation] = useState(currentLocation);
@@ -163,12 +171,20 @@ export default function LocationSelector({
 
           if (location) {
             handleSelect(location);
+            onResolvedLocation?.({
+              label: location,
+              lat: latitude,
+              lng: longitude,
+              city: city || null,
+              pincode: address.postcode ? String(address.postcode) : null,
+            });
           } else {
             setLocationError(
               'Location detected, but area name could not be identified.'
             );
           }
         } catch {
+          onResolvedLocation?.({ label: selectedLocation, lat: latitude, lng: longitude });
           setLocationError(
             'Coordinates detected, but address lookup failed. Please select your area manually.'
           );
@@ -379,7 +395,16 @@ export default function LocationSelector({
                     <button
                       key={loc.pincode}
                       type="button"
-                      onClick={() => handleSelect(fullLoc)}
+                      onClick={() => {
+                        handleSelect(fullLoc);
+                        onResolvedLocation?.({
+                          label: fullLoc,
+                          lat: loc.lat,
+                          lng: loc.lng,
+                          city: loc.city,
+                          pincode: loc.pincode,
+                        });
+                      }}
                       className={`flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left transition ${
                         isSelected
                           ? 'bg-emerald-50 ring-1 ring-emerald-100'

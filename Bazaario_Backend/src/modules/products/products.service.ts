@@ -2,6 +2,7 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { applyGeoFilters, parseGeoState, parseRadiusKm, parseUserCoords, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
 import { resolveCategoryAndChildren, resolveProductCategoryId } from '../../utils/categories';
 import type { Request } from 'express';
 
@@ -107,6 +108,11 @@ export async function listProducts(query: Request['query']) {
     values.push(String(tag).trim());
   }
 
+  const geo = applyGeoFilters(query, 's', values, { applyCity: true });
+  conditions.push(...geo.conditions);
+  idx = values.length + 1;
+
+
   const sortMap: Record<string, string> = {
     price_asc: 'p.price ASC',
     price_desc: 'p.price DESC',
@@ -115,15 +121,21 @@ export async function listProducts(query: Request['query']) {
     discount: 'COALESCE((p.original_price - p.price) / NULLIF(p.original_price, 0), 0) DESC',
     created_at: 'p.created_at DESC',
   };
-  const orderBy = sortMap[sort as string] ?? 'p.created_at DESC';
+  const baseOrderBy = sortMap[sort as string] ?? 'p.created_at DESC';
+  const orderBy =
+    geo.coords && sort !== 'price_asc' && sort !== 'price_desc'
+      ? `distance_km ASC NULLS LAST, ${baseOrderBy}`
+      : baseOrderBy;
   const where = conditions.join(' AND ');
 
   const [data, count] = await Promise.all([
     db.query(
       `SELECT p.*,
          s.name as shop_name,
-         s.city as shop_city,
+         s.city as shop_city, s.pincode as shop_pincode,
          s.distance_label as store_distance,
+         ${geo.distanceSelectSql},
+         (${SHOP_PIN_STATE_SQL}) AS shop_state,
          s.has_delivery,
          s.has_pickup,
          s.rating as shop_rating,
@@ -152,6 +164,10 @@ export async function listProducts(query: Request['query']) {
       values
     ),
   ]);
+
+  data.rows.forEach((r: { shop_city?: string; shop_pincode?: string; shop_state?: string }) => {
+    r.shop_state = resolveShopState(r.shop_city, r.shop_pincode);
+  });
 
   return {
     products: data.rows,
@@ -212,7 +228,13 @@ export async function getProductFacets() {
 export async function getTrending(query: Request['query'] = {}) {
   const category = query.category ? String(query.category) : '';
   const cacheKey = `products:trending:${category || 'all'}`;
-  const cached = await cacheGet<unknown[]>(cacheKey);
+  const hasGeoParams = Boolean(
+    parseUserCoords(query) ||
+      parseGeoState(query) ||
+      parseRadiusKm(query) ||
+      (typeof query.city === 'string' && query.city.trim())
+  );
+  const cached = hasGeoParams ? null : await cacheGet<unknown[]>(cacheKey);
   if (cached) return cached;
 
   const categoryIds = await resolveCategoryAndChildren(category);
@@ -223,10 +245,14 @@ export async function getTrending(query: Request['query'] = {}) {
     values.push(categoryIds);
   }
 
+  const geo = applyGeoFilters(query, 's', values, { applyCity: true });
+  const geoFilter = geo.conditions.length ? `AND ${geo.conditions.join(' AND ')}` : '';
+
+
   const result = await db.query(
     `SELECT p.*,
        s.name as shop_name,
-       s.city as shop_city,
+       s.city as shop_city, s.pincode as shop_pincode,
        s.distance_label as store_distance,
        s.has_delivery,
        s.has_pickup,
@@ -236,18 +262,23 @@ export async function getTrending(query: Request['query'] = {}) {
          WHEN p.original_price IS NOT NULL AND p.original_price > p.price
          THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
          ELSE 0
-       END as discount_percentage
+       END as discount_percentage,
+       ${geo.distanceSelectSql},
+       (${SHOP_PIN_STATE_SQL}) AS shop_state
      FROM products p
      LEFT JOIN shops s ON s.id = p.shop_id
      LEFT JOIN categories c ON c.id = p.category_id
      WHERE p.is_active = true AND p.in_stock = true AND p.status != 'draft'
-       AND COALESCE(s.status, 'approved') = 'approved' ${catFilter}
-     ORDER BY p.is_featured DESC, (p.rating * GREATEST(p.reviews_count, 1)) DESC
+       AND COALESCE(s.status, 'approved') = 'approved' ${catFilter} ${geoFilter}
+     ORDER BY ${geo.coords ? 'distance_km ASC NULLS LAST, ' : ''}p.is_featured DESC, (p.rating * GREATEST(p.reviews_count, 1)) DESC
      LIMIT 12`,
     values
   );
 
-  await cacheSet(cacheKey, result.rows, 300);
+  result.rows.forEach((r: { shop_city?: string; shop_pincode?: string; shop_state?: string }) => {
+    r.shop_state = resolveShopState(r.shop_city, r.shop_pincode);
+  });
+  if (!hasGeoParams) await cacheSet(cacheKey, result.rows, 300);
   return result.rows;
 }
 
@@ -278,10 +309,14 @@ export async function getDeals(query: Request['query'] = {}) {
     values.push(categoryIds);
   }
 
+  const geo = applyGeoFilters(query, 's', values, { applyCity: true });
+  conditions.push(...geo.conditions);
+
+
   const result = await db.query(
     `SELECT p.*,
        s.name as shop_name,
-       s.city as shop_city,
+       s.city as shop_city, s.pincode as shop_pincode,
        s.distance_label as store_distance,
        s.has_delivery,
        s.has_pickup,
@@ -292,6 +327,8 @@ export async function getDeals(query: Request['query'] = {}) {
          THEN ROUND(((p.original_price - p.price) / p.original_price * 100)::numeric, 0)::int
          ELSE 0
        END as discount_percentage,
+       ${geo.distanceSelectSql},
+       (${SHOP_PIN_STATE_SQL}) AS shop_state,
        CASE
          WHEN p.deal_expires_at > NOW()
          THEN GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (p.deal_expires_at - NOW())) / 60)::int)
@@ -301,11 +338,14 @@ export async function getDeals(query: Request['query'] = {}) {
      LEFT JOIN shops s ON s.id = p.shop_id
      LEFT JOIN categories c ON c.id = p.category_id
      WHERE ${conditions.join(' AND ')}
-     ORDER BY p.is_deal DESC, p.deal_priority DESC, discount_percentage DESC, p.rating DESC
+     ORDER BY ${geo.coords ? 'distance_km ASC NULLS LAST, ' : ''}p.is_deal DESC, p.deal_priority DESC, discount_percentage DESC, p.rating DESC
      LIMIT $${values.length + 1}`,
     [...values, limit]
   );
 
+  result.rows.forEach((r: { shop_city?: string; shop_pincode?: string; shop_state?: string }) => {
+    r.shop_state = resolveShopState(r.shop_city, r.shop_pincode);
+  });
   return result.rows;
 }
 
@@ -317,7 +357,7 @@ export async function getProduct(productId: string) {
          s.name as shop_name,
          s.id as shop_id,
          s.address as shop_address,
-         s.city as shop_city,
+         s.city as shop_city, s.pincode as shop_pincode,
          s.phone as shop_phone,
          s.rating as shop_rating,
          s.reviews_count as shop_reviews_count,
@@ -347,7 +387,7 @@ export async function getProduct(productId: string) {
          s.name as shop_name,
          s.id as shop_id,
          s.address as shop_address,
-         s.city as shop_city,
+         s.city as shop_city, s.pincode as shop_pincode,
          s.phone as shop_phone,
          s.rating as shop_rating,
          s.reviews_count as shop_reviews_count,

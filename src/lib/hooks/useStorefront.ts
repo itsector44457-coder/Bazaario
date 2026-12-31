@@ -36,7 +36,7 @@ export function useStartupPopup() {
   });
 }
 
-export function useShowcaseProducts(params?: { category?: string; limit?: number }) {
+export function useShowcaseProducts(params?: { category?: string; limit?: number; lat?: number; lng?: number; city?: string; state?: string; radius_km?: number }) {
   return useQuery({
     queryKey: storefrontKeys.showcase(params),
     queryFn: () => storefrontApi.getShowcaseProducts(params),

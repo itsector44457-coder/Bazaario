@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Flame, Package, ShoppingCart, Star, Store } from 'lucide-react';
 import { useDeals } from '@/lib/hooks/useProducts';
+import { useGeoParams } from '@/lib/location';
 import { usePublicStorefront } from '@/lib/hooks/useStorefront';
 
 export interface DealItem {
@@ -32,7 +33,8 @@ export default function DealsOfDay({
   onSeeAll,
   className = '',
 }: DealsOfDayProps) {
-  const { data: liveDealsData, isLoading, isError, error, refetch } = useDeals({ limit: 6 });
+  const geo = useGeoParams();
+  const { data: liveDealsData, isLoading, isError, error, refetch } = useDeals({ limit: 6, ...geo });
   const { data: storefront } = usePublicStorefront();
   const dealsConfig = storefront?.deals_config;
 

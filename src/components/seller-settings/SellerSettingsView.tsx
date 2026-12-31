@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Save,
   ShieldCheck,
+  MapPin,
   TriangleAlert,
 } from 'lucide-react';
 import {
@@ -19,6 +20,7 @@ import {
   useUpdateSellerSettings,
 } from '@/lib/hooks/useSeller';
 import { uploadImage } from '@/lib/api/products';
+import { detectShopLocationByGPS } from '@/lib/location';
 import type { Shop } from '@/lib/api/types';
 
 interface FormState {
@@ -29,6 +31,8 @@ interface FormState {
   address: string;
   city: string;
   pincode: string;
+  lat: number | null;
+  lng: number | null;
   open_time: string;
   close_time: string;
   has_delivery: boolean;
@@ -47,6 +51,8 @@ function fromShop(shop?: Shop | null): FormState {
     address: shop?.address ?? '',
     city: shop?.city ?? '',
     pincode: shop?.pincode ?? '',
+    lat: shop?.lat ?? null,
+    lng: shop?.lng ?? null,
     open_time: shop?.open_time ?? '',
     close_time: shop?.close_time ?? '',
     has_delivery: shop?.has_delivery ?? false,
@@ -177,6 +183,25 @@ export default function SellerSettingsView() {
     }
   };
 
+  const [gpsBusy, setGpsBusy] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+
+  const handleGpsLocation = async () => {
+    setGpsBusy(true);
+    setGpsError(null);
+    try {
+      const loc = await detectShopLocationByGPS();
+      set('lat', loc.lat);
+      set('lng', loc.lng);
+      if (loc.city) set('city', loc.city);
+      if (loc.pincode) set('pincode', loc.pincode);
+    } catch (err) {
+      setGpsError(err instanceof Error ? err.message : 'Location nahi mil payi. Dobara try karo.');
+    } finally {
+      setGpsBusy(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaveError(null);
     setSaved(false);
@@ -189,6 +214,8 @@ export default function SellerSettingsView() {
         address: form.address.trim(),
         city: form.city.trim(),
         pincode: form.pincode.trim(),
+        lat: form.lat ?? undefined,
+        lng: form.lng ?? undefined,
         open_time: form.open_time.trim(),
         close_time: form.close_time.trim(),
         has_delivery: form.has_delivery,
@@ -370,6 +397,23 @@ export default function SellerSettingsView() {
               placeholder="Shop no, street, landmark"
             />
           </Field>
+          <div>
+            <button
+              type="button"
+              onClick={handleGpsLocation}
+              disabled={gpsBusy}
+              className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-[13px] font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"
+            >
+              {gpsBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}
+              {gpsBusy ? 'Location dhundh rahe hain...' : 'GPS se dukaan ki location lo'}
+            </button>
+            {form.lat != null && form.lng != null && (
+              <p className="mt-1.5 text-xs font-semibold text-emerald-600">
+                Location set hai — buyers ko asal distance dikhega. Save karna mat bhoolna.
+              </p>
+            )}
+            {gpsError && <p className="mt-1.5 text-xs font-semibold text-red-600">{gpsError}</p>}
+          </div>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="City">
               <input

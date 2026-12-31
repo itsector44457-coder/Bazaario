@@ -31,15 +31,18 @@ export function useProducts(query: ProductsQuery = {}) {
   });
 }
 
-export function useTrendingProducts(category?: string) {
+export function useTrendingProducts(
+  category?: string,
+  geo?: { lat?: number; lng?: number; city?: string; state?: string; radius_km?: number }
+) {
   return useQuery({
-    queryKey: productKeys.trending(category),
-    queryFn: () => productsApi.getTrendingProducts(category),
+    queryKey: [...productKeys.trending(category), geo ?? {}] as const,
+    queryFn: () => productsApi.getTrendingProducts(category, geo),
     staleTime: 5 * 60 * 1000,
   });
 }
 
-export function useDeals(params?: { category?: string; limit?: number }) {
+export function useDeals(params?: { category?: string; limit?: number; lat?: number; lng?: number; city?: string; state?: string; radius_km?: number }) {
   return useQuery({
     queryKey: productKeys.deals(params),
     queryFn: () => productsApi.getDeals(params),
