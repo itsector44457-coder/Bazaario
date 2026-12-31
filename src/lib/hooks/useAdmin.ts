@@ -169,6 +169,34 @@ export function useRequestShopDocument() {
   });
 }
 
+export function useAdminPayments(params?: {
+  from?: string;
+  to?: string;
+  status?: string;
+  source?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'payments', params],
+    queryFn: () => adminApi.getAdminPayments(params),
+    enabled: isAuthenticated,
+    staleTime: 30 * 1000,
+  });
+}
+
+export function useAdminPaymentDetail(paymentId: string | null) {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  return useQuery({
+    queryKey: ['admin', 'payments', 'detail', paymentId],
+    queryFn: () => adminApi.getAdminPaymentDetail(paymentId as string),
+    enabled: isAuthenticated && Boolean(paymentId),
+    staleTime: 60 * 1000,
+  });
+}
+
 export function useFlaggedProducts(params?: { all?: boolean; page?: number }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({

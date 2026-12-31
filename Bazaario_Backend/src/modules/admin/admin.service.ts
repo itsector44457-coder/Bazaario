@@ -18,6 +18,7 @@ import {
 import { revokeUserSessions } from '../auth/auth.service';
 import { createNotification } from '../notifications/notifications.service';
 import type { Request } from 'express';
+import Razorpay from 'razorpay';
 
 export async function getDashboard() {
   const cached = await cacheGet('admin:dashboard:stats');
@@ -1164,6 +1165,248 @@ export async function getPayouts(query: Request['query']) {
     db.query(`SELECT COUNT(*) FROM payouts p JOIN shops s ON s.id = p.shop_id ${where}`, values),
   ]);
   return { payouts: data.rows, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
+}
+
+// ─── Razorpay Payments (Super Admin history + live detail) ────────────────────
+
+function getRazorpayClient(): Razorpay | null {
+  if (!isConfiguredSecret(env.RAZORPAY_KEY_ID) || !isConfiguredSecret(env.RAZORPAY_KEY_SECRET)) {
+    return null;
+  }
+  return new Razorpay({ key_id: env.RAZORPAY_KEY_ID, key_secret: env.RAZORPAY_KEY_SECRET });
+}
+
+function paiseToRupees(value: unknown): number {
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n / 100 : 0;
+}
+
+function summarizeInstrument(payment: Record<string, any>): string | null {
+  const method = String(payment.method ?? '');
+  if (method === 'upi') {
+    const vpa = (payment.vpa as string) || (payment.upi as Record<string, any> | undefined)?.vpa;
+    return vpa ? `UPI • ${vpa}` : 'UPI';
+  }
+  if (method === 'card') {
+    const card = (payment.card as Record<string, any>) ?? {};
+    const network = String(card.network || card.brand || card.type || 'Card');
+    return card.last4 ? `${network} •••• ${card.last4}` : network;
+  }
+  if (method === 'netbanking') {
+    return payment.bank ? `NetBanking • ${payment.bank}` : 'NetBanking';
+  }
+  if (method === 'wallet') {
+    return payment.wallet ? `Wallet • ${payment.wallet}` : 'Wallet';
+  }
+  if (method === 'emi') return 'EMI';
+  if (method === 'paylater') return 'Pay Later';
+  return method || null;
+}
+
+function mapRazorpayPayment(payment: unknown) {
+  const p = (payment ?? {}) as Record<string, any>;
+  return {
+    id: (p.id as string) ?? '',
+    status: (p.status as string) ?? '',
+    method: (p.method as string) ?? '',
+    amount: paiseToRupees(p.amount),
+    fee: paiseToRupees(p.fee),
+    tax: paiseToRupees(p.tax),
+    currency: (p.currency as string) ?? 'INR',
+    captured: Boolean(p.captured),
+    refundStatus: (p.refund_status as string | null) ?? null,
+    amountRefunded: paiseToRupees(p.amount_refunded),
+    createdAt: p.created_at ? new Date(Number(p.created_at) * 1000).toISOString() : null,
+    email: (p.email as string | null) ?? null,
+    contact: (p.contact as string | null) ?? null,
+    orderId: (p.order_id as string | null) ?? null,
+    instrumentLabel: summarizeInstrument(p),
+    errorCode: (p.error_code as string | null) ?? null,
+    errorDescription: (p.error_description as string | null) ?? null,
+  };
+}
+
+const PAYMENTS_CTE = `
+  WITH all_payments AS (
+    SELECT o.razorpay_payment_id AS payment_id,
+           o.razorpay_order_id AS razorpay_order_id,
+           'order' AS source,
+           o.id AS ref_id,
+           o.total::float8 AS amount,
+           CASE o.payment_status
+             WHEN 'paid' THEN 'paid'
+             WHEN 'failed' THEN 'failed'
+             WHEN 'refunded' THEN 'refunded'
+             ELSE 'pending'
+           END AS status,
+           o.payment_status AS raw_status,
+           u.name AS customer_name,
+           u.email AS customer_email,
+           NULL::text AS shop_name,
+           o.created_at
+    FROM orders o
+    LEFT JOIN users u ON u.id = o.shopper_id
+    WHERE o.razorpay_order_id IS NOT NULL
+    UNION ALL
+    SELECT ss.razorpay_payment_id,
+           ss.razorpay_order_id,
+           'subscription',
+           ss.id,
+           COALESCE(ss.amount, 0)::float8,
+           CASE WHEN ss.status = 'paid' THEN 'paid'
+                WHEN ss.status = 'failed' THEN 'failed'
+                ELSE 'pending' END,
+           ss.status,
+           u.name,
+           u.email,
+           s.name,
+           ss.created_at
+    FROM seller_subscriptions ss
+    LEFT JOIN users u ON u.id = ss.seller_id
+    LEFT JOIN shops s ON s.id = ss.shop_id
+    WHERE ss.razorpay_order_id IS NOT NULL
+  )`;
+
+/**
+ * Full Razorpay payment history for Super Admin: every order + subscription
+ * payment attempt from our own DB (source of truth for amounts/status),
+ * with summary aggregates for the active filters.
+ */
+export async function getPayments(query: Request['query']) {
+  const { page, limit, offset } = parsePagination(query);
+  const { from, to, status, source, q } = query as Record<string, unknown>;
+
+  const where: string[] = [];
+  const values: unknown[] = [];
+  let idx = 1;
+
+  if (source === 'order' || source === 'subscription') {
+    where.push(`source = $${idx++}`);
+    values.push(source);
+  }
+  if (typeof status === 'string' && ['paid', 'failed', 'refunded', 'pending'].includes(status)) {
+    where.push(`status = $${idx++}`);
+    values.push(status);
+  }
+  if (typeof from === 'string' && from) {
+    where.push(`created_at >= $${idx++}::timestamptz`);
+    values.push(from);
+  }
+  if (typeof to === 'string' && to) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      where.push(`created_at < ($${idx++}::date + 1)`);
+    } else {
+      where.push(`created_at <= $${idx++}::timestamptz`);
+    }
+    values.push(to);
+  }
+  if (typeof q === 'string' && q.trim()) {
+    where.push(
+      `(payment_id ILIKE $${idx} OR razorpay_order_id ILIKE $${idx} OR customer_name ILIKE $${idx} OR COALESCE(customer_email, '') ILIKE $${idx})`
+    );
+    values.push(`%${q.trim()}%`);
+    idx++;
+  }
+  const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+  const [dataRes, countRes, summaryRes] = await Promise.all([
+    db.query(
+      `${PAYMENTS_CTE} SELECT * FROM all_payments ${whereClause} ORDER BY created_at DESC LIMIT $${idx} OFFSET $${idx + 1}`,
+      [...values, limit, offset]
+    ),
+    db.query(`${PAYMENTS_CTE} SELECT COUNT(*)::int AS total FROM all_payments ${whereClause}`, values),
+    db.query(
+      `${PAYMENTS_CTE} SELECT COUNT(*)::int AS total,
+         COUNT(*) FILTER (WHERE status = 'paid')::int AS paid_count,
+         COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_count,
+         COUNT(*) FILTER (WHERE status = 'refunded')::int AS refunded_count,
+         COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::float8 AS collected
+       FROM all_payments ${whereClause}`,
+      values
+    ),
+  ]);
+
+  return {
+    payments: dataRes.rows,
+    meta: buildMeta(page, limit, countRes.rows[0].total as number),
+    summary: summaryRes.rows[0],
+  };
+}
+
+/**
+ * One payment, full detail: local DB record + live Razorpay fetch
+ * (method, instrument, fee, tax, refunds, failure reason). Razorpay
+ * response is cached for 10 minutes.
+ */
+export async function getPaymentDetail(razorpayPaymentId: string) {
+  if (!/^pay_[A-Za-z0-9]+$/.test(razorpayPaymentId)) {
+    throw new AppError(400, 'INVALID_PAYMENT_ID', 'Valid Razorpay payment ID (pay_...) required');
+  }
+
+  const localRes = await db.query(
+    `SELECT 'order' AS source, o.id AS ref_id, o.total::float8 AS amount,
+            o.payment_status AS status, o.razorpay_order_id,
+            u.name AS customer_name, u.email AS customer_email, o.created_at
+     FROM orders o
+     LEFT JOIN users u ON u.id = o.shopper_id
+     WHERE o.razorpay_payment_id = $1
+     UNION ALL
+     SELECT 'subscription', ss.id, COALESCE(ss.amount, 0)::float8, ss.status,
+            ss.razorpay_order_id, u.name, u.email, ss.created_at
+     FROM seller_subscriptions ss
+     LEFT JOIN users u ON u.id = ss.seller_id
+     WHERE ss.razorpay_payment_id = $1
+     LIMIT 1`,
+    [razorpayPaymentId]
+  );
+  const local = localRes.rows[0] ?? null;
+
+  const client = getRazorpayClient();
+  let razorpay: ReturnType<typeof mapRazorpayPayment> | null = null;
+  let refunds: Array<{ id: string; amount: number; status: string; createdAt: string | null; reason: string | null }> = [];
+  let razorpayError: string | null = null;
+
+  if (!client) {
+    razorpayError = 'Razorpay keys configured nahi hain (RAZORPAY_KEY_ID/SECRET missing)';
+  } else {
+    const cacheKey = `admin:rzp-payment:${razorpayPaymentId}`;
+    const cached = await cacheGet<ReturnType<typeof mapRazorpayPayment>>(cacheKey).catch(() => null);
+    if (cached) {
+      razorpay = cached;
+    } else {
+      try {
+        const payment = await client.payments.fetch(razorpayPaymentId);
+        razorpay = mapRazorpayPayment(payment);
+        await cacheSet(cacheKey, razorpay, 600).catch(() => undefined);
+      } catch {
+        razorpayError = 'Razorpay se is payment ki detail nahi mil payi';
+      }
+    }
+
+    if (razorpay) {
+      try {
+        const refundsRes = (await (client.payments as any).fetchMultipleRefund(
+          razorpayPaymentId
+        )) as Record<string, any>;
+        const items = Array.isArray(refundsRes?.items) ? refundsRes.items : [];
+        refunds = items.map((r: Record<string, any>) => ({
+          id: String(r.id ?? ''),
+          amount: paiseToRupees(r.amount),
+          status: String(r.status ?? ''),
+          createdAt: r.created_at ? new Date(Number(r.created_at) * 1000).toISOString() : null,
+          reason: (r.notes?.reason as string | undefined) ?? (r.reason as string | undefined) ?? null,
+        }));
+      } catch {
+        refunds = [];
+      }
+    }
+  }
+
+  if (!local && !razorpay) {
+    throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Payment not found');
+  }
+
+  return { local, razorpay, refunds, razorpayError };
 }
 
 export async function processPayouts() {

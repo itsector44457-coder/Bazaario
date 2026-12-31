@@ -27,6 +27,63 @@ export interface AuthTokens {
   must_change_password?: boolean;
 }
 
+export interface AdminPaymentListItem {
+  payment_id?: string | null;
+  razorpay_order_id?: string | null;
+  source: 'order' | 'subscription';
+  ref_id: string;
+  amount: number;
+  status: 'paid' | 'failed' | 'refunded' | 'pending';
+  raw_status?: string;
+  customer_name?: string | null;
+  customer_email?: string | null;
+  shop_name?: string | null;
+  created_at: string;
+}
+
+export interface AdminPaymentsSummary {
+  total: number;
+  paid_count: number;
+  failed_count: number;
+  refunded_count: number;
+  collected: number;
+}
+
+export interface AdminRazorpayPaymentDetail {
+  id: string;
+  status: string;
+  method: string;
+  amount: number;
+  fee: number;
+  tax: number;
+  currency: string;
+  captured: boolean;
+  refundStatus: string | null;
+  amountRefunded: number;
+  createdAt: string | null;
+  email: string | null;
+  contact: string | null;
+  orderId: string | null;
+  instrumentLabel: string | null;
+  errorCode: string | null;
+  errorDescription: string | null;
+}
+
+export interface AdminPaymentRefund {
+  id: string;
+  amount: number;
+  status: string;
+  createdAt: string | null;
+  reason: string | null;
+}
+
+export interface AdminPaymentDetailResponse {
+  local: AdminPaymentListItem | null;
+  razorpay: AdminRazorpayPaymentDetail | null;
+  refunds: AdminPaymentRefund[];
+  razorpayError: string | null;
+}
+
 export interface Category {
   id: string;
   name: string;
