@@ -126,6 +126,20 @@ for (const [city, states] of Object.entries(CITY_CANDIDATES)) {
 /** Every state/UT label in the city map (City-List PDF states + Chandigarh/Ladakh). */
 export const ALL_STATES: string[] = Object.keys(STATE_CITIES).sort();
 
+// Split for exact state-tab matching (same rule as resolveShopState):
+// unambiguous cities belong to their only state; ambiguous names (same
+// town in several states) need the pincode circle to agree; towns not
+// in the map at all fall back to pincode.
+const ALL_KNOWN_CITIES: string[] = Object.keys(CITY_CANDIDATES);
+
+export function unambiguousCitiesOf(state: string): string[] {
+  return (STATE_CITIES[state] ?? []).filter((c) => CITY_CANDIDATES[c].length === 1);
+}
+
+export function ambiguousCitiesOf(state: string): string[] {
+  return (STATE_CITIES[state] ?? []).filter((c) => CITY_CANDIDATES[c].length > 1);
+}
+
 /** Display names (Title Case) of every known city/town in a state, sorted. */
 export function citiesForState(state: string): string[] {
   const cities = STATE_CITIES[state] ?? [];
@@ -240,20 +254,32 @@ export function applyGeoFilters(
   }
 
   if (state) {
-    const cities = STATE_CITIES[state];
-    if (cities && cities.length > 0) {
-      const ci = values.length + 1;
-      values.push(cities);
-      const si = values.length + 1;
-      values.push(state);
-      conditions.push(
-        `(lower(${alias}.city) = ANY($${ci}::text[]) OR (${shopPinStateSql(alias)}) = $${si})`
-      );
-    } else {
-      const si = values.length + 1;
-      values.push(state);
-      conditions.push(`(${shopPinStateSql(alias)}) = $${si}`);
+    const pinCase = shopPinStateSql(alias);
+    const cityExpr = `lower(trim(COALESCE(${alias}.city,'')))`;
+    const clauses: string[] = [];
+
+    const unambig = unambiguousCitiesOf(state);
+    if (unambig.length > 0) {
+      const ui = values.length + 1;
+      values.push(unambig);
+      clauses.push(`${cityExpr} = ANY($${ui}::text[])`);
     }
+    const ambig = ambiguousCitiesOf(state);
+    if (ambig.length > 0) {
+      const ai = values.length + 1;
+      values.push(ambig);
+      const si = values.length + 1;
+      values.push(state);
+      clauses.push(`(${cityExpr} = ANY($${ai}::text[]) AND (${pinCase}) = $${si})`);
+    }
+    // Town not in the PDF map at all: pincode circle decides.
+    const ki = values.length + 1;
+    values.push(ALL_KNOWN_CITIES);
+    const si2 = values.length + 1;
+    values.push(state);
+    clauses.push(`((${pinCase}) = $${si2} AND ${cityExpr} <> ALL($${ki}::text[]))`);
+
+    conditions.push(`(${clauses.join(' OR ')})`);
   }
 
   if (coords && radius && distExpr) {
