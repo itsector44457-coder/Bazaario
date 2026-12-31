@@ -145,8 +145,9 @@ export default function LocationSelector({
       setIsDetecting(false);
       const code = (error as GeolocationPositionError).code;
       if (code === 1) {
+        const host = window.location.hostname;
         setLocationError(
-          'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya neeche se city manual select karo.'
+          `Location permission ${host} ke liye block hai. Lock icon → "Site settings" → Location ko "Allow" karo — confirm karne ke liye chrome://settings/content/location me Allowed list check karo. Ya neeche se city manual select karo.`
         );
       } else if (code === 3) {
         setLocationError('Location dhundhne me zyada time lag gaya. Desktop par WiFi ON karke dobara try karo, ya city manual select karo.');
