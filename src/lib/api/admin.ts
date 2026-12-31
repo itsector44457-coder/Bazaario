@@ -137,6 +137,17 @@ export async function convertUserToSeller(
   return apiFetch(`/admin/users/${userId}/convert-to-seller`, { method: 'POST' });
 }
 
+export async function requestShopDocument(
+  shopId: string,
+  docType: string,
+  message?: string
+): Promise<{ requested: boolean; doc_type: string; shop_id: string }> {
+  return apiFetch(`/admin/shops/${shopId}/document-request`, {
+    method: 'POST',
+    body: JSON.stringify({ doc_type: docType, message }),
+  });
+}
+
 export async function getFlaggedProducts(params?: {
   all?: boolean;
   page?: number;

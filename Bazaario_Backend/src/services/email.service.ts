@@ -1064,6 +1064,35 @@ export function sendSellerConversionEmail(params: {
   );
 }
 
+export function sendDocumentRequiredEmail(params: {
+  to?: string | null;
+  ownerName?: string | null;
+  shopName: string;
+  documentLabel: string;
+  message?: string | null;
+}): void {
+  if (!params.to) return;
+  const siteUrl = getAppBaseUrl();
+
+  fireAndForget(
+    sendEmail({
+      to: params.to,
+      subject: `Document required for ${params.shopName} — please upload`,
+      html: renderEmailShell({
+        preheader: 'Document required for your shop',
+        badge: 'Document Required',
+        tone: 'warning',
+        title: 'Something is needed from you',
+        greeting: `Hi ${params.ownerName || 'Seller'},`,
+        bodyHtml: `<p style="margin:0;">Our team needs the following document for <strong>${escapeHtml(params.shopName)}</strong>:<br><br><strong>${escapeHtml(params.documentLabel)}</strong>${params.message ? `<br><br>Note from our team: ${escapeHtml(params.message)}` : ''}<br><br>Please upload it from your Seller Panel (Verification page). Once uploaded, our team will review it and update you.</p>`,
+        ctaLabel: 'Upload Document',
+        ctaUrl: `${siteUrl}/seller/verification`,
+      }),
+    }),
+    'sendDocumentRequiredEmail'
+  );
+}
+
 // ─── Order Emails ─────────────────────────────────────────────────────────────
 
 export function sendOrderPlacedBuyerEmail(params: {

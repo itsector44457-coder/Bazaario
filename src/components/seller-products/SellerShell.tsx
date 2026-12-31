@@ -6,6 +6,7 @@ import SellerSidebar from './SellerSidebar';
 import SellerHeaderNav from './SellerHeaderNav';
 import { useSellerDashboard, useSellerSettings } from '@/lib/hooks/useSeller';
 import { useConversations } from '@/lib/hooks/useMessages';
+import SellerDocumentRequestPopup from '@/components/seller-verification/SellerDocumentRequestPopup';
 import { ApiError } from '@/lib/api/client';
 
 /**
@@ -94,6 +95,7 @@ export default function SellerShell({ children }: { children: React.ReactNode })
           <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">{children}</div>
         </main>
       </div>
+      <SellerDocumentRequestPopup />
     </div>
   );
 }

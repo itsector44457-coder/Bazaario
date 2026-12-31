@@ -150,6 +150,25 @@ export function useConvertUserToSeller() {
   });
 }
 
+export function useRequestShopDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      shopId,
+      docType,
+      message,
+    }: {
+      shopId: string;
+      docType: string;
+      message?: string;
+    }) => adminApi.requestShopDocument(shopId, docType, message),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['admin', 'shop-detail', vars.shopId] });
+      qc.invalidateQueries({ queryKey: ['admin', 'shops'] });
+    },
+  });
+}
+
 export function useFlaggedProducts(params?: { all?: boolean; page?: number }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   return useQuery({

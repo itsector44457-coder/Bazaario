@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -32,6 +32,7 @@ import {
   useAdminShopDetail,
   useUpdateAdminCommission,
   useUpdateAdminShopDocumentStatus,
+  useRequestShopDocument,
 } from '@/lib/hooks/useAdmin';
 import type { ShopVerificationDocument } from '@/lib/api/types';
 import AdminDocumentLightbox, {
@@ -65,16 +66,28 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
   const detailQuery = useAdminShopDetail(shopId);
   const shopAction = useAdminShopAction();
   const docReview = useUpdateAdminShopDocumentStatus();
+  const requestDocMutation = useRequestShopDocument();
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requestDocType, setRequestDocType] = useState('pan_card');
+  const [requestMessage, setRequestMessage] = useState('');
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [requestSuccess, setRequestSuccess] = useState<string | null>(null);
   const commissionMutation = useUpdateAdminCommission();
 
   const detail = detailQuery.data;
   const shop = detail?.shop;
 
-  useEffect(() => {
-    if (shop?.commission_rate !== undefined && shop?.commission_rate !== null) {
-      setCommissionDraft(String(shop.commission_rate));
-    }
-  }, [shop?.commission_rate]);
+  // Sync the commission draft when the shop's rate first loads or changes
+  // (render-phase adjustment — does not clobber in-progress edits on refetch).
+  const [commissionSyncedFor, setCommissionSyncedFor] = useState<string | null>(null);
+  const commissionKey =
+    shop?.commission_rate !== undefined && shop?.commission_rate !== null
+      ? String(shop.commission_rate)
+      : null;
+  if (commissionKey !== null && commissionSyncedFor !== commissionKey) {
+    setCommissionSyncedFor(commissionKey);
+    setCommissionDraft(commissionKey);
+  }
 
   if (detailQuery.isLoading) {
     return (
@@ -147,6 +160,24 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
     }
     setCommissionError(null);
     commissionMutation.mutate({ shopId: shop.id, rate });
+  };
+
+  const handleRequestDocument = async () => {
+    setRequestError(null);
+    try {
+      await requestDocMutation.mutateAsync({
+        shopId: shop.id,
+        docType: requestDocType,
+        message: requestMessage.trim() || undefined,
+      });
+      const label =
+        STANDARD_DOC_TYPES.find((d) => d.key === requestDocType)?.label ?? requestDocType;
+      setRequestSuccess(`${label} requested from seller — panel popup + email bhej diya gaya hai.`);
+      setRequestOpen(false);
+      setRequestMessage('');
+    } catch (err) {
+      setRequestError(err instanceof Error ? err.message : 'Request bhejna fail ho gaya.');
+    }
   };
 
   const handleReviewDoc = (
@@ -555,10 +586,30 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
                 Click any thumbnail to zoom and inspect full resolution. Private documents use short-lived signed URLs.
               </p>
             </div>
-            <span className="text-xs font-bold text-slate-600">
-              {detail.stats.verified_docs_count} of {documents.length} approved
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-bold text-slate-600">
+                {detail.stats.verified_docs_count} of {documents.length} approved
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestOpen(true);
+                  setRequestError(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition"
+              >
+                <FileWarning className="h-3.5 w-3.5" />
+                Request document
+              </button>
+            </div>
           </div>
+
+          {requestSuccess && (
+            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {requestSuccess}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {orderedDocs.map(({ meta, doc }) => {
@@ -651,7 +702,7 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
                       <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
                         <button
                           type="button"
-                          disabled={docReview.isPending || doc.status === 'approved'}
+                          disabled={docReview.isPending || doc.status === 'approved' || !doc.file_url}
                           onClick={() => handleReviewDoc(doc, 'approved')}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
                         >
@@ -660,7 +711,7 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
                         </button>
                         <button
                           type="button"
-                          disabled={docReview.isPending || doc.status === 'rejected'}
+                          disabled={docReview.isPending || doc.status === 'rejected' || !doc.file_url}
                           onClick={() => handleReviewDoc(doc, 'rejected')}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                         >
@@ -904,6 +955,76 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
               <p className="p-8 text-center text-xs text-slate-500">No customer reviews yet.</p>
             )}
           </section>
+        </div>
+      )}
+
+      {requestOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md space-y-4 rounded-3xl bg-white p-6 shadow-2xl">
+            <div>
+              <h3 className="text-base font-black text-slate-900">Request document from seller</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Seller ko seller panel me popup dikhega aur email jayega. Upload karte hi
+                document yahan review ke liye aa jayega. Approved shops ke liye bhi kaam karega.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="request-doc-type" className="mb-1.5 block text-[11px] font-bold text-slate-500">
+                Document
+              </label>
+              <select
+                id="request-doc-type"
+                value={requestDocType}
+                onChange={(e) => setRequestDocType(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+              >
+                {STANDARD_DOC_TYPES.map((doc) => {
+                  const current = docMap.get(doc.key);
+                  return (
+                    <option key={doc.key} value={doc.key}>
+                      {doc.label}
+                      {current ? ` — current: ${current.status}` : ' — not uploaded yet'}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="request-doc-message" className="mb-1.5 block text-[11px] font-bold text-slate-500">
+                Note for seller (optional)
+              </label>
+              <textarea
+                id="request-doc-message"
+                value={requestMessage}
+                onChange={(e) => setRequestMessage(e.target.value)}
+                rows={3}
+                placeholder="e.g. PAN card photo blurry hai, clear photo upload karein"
+                className="w-full resize-none rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-800 outline-none placeholder:text-slate-400 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+              />
+            </div>
+            {requestError && (
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">
+                {requestError}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setRequestOpen(false)}
+                className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRequestDocument()}
+                disabled={requestDocMutation.isPending}
+                className="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-black text-white hover:bg-emerald-700 transition disabled:opacity-60"
+              >
+                {requestDocMutation.isPending ? 'Sending…' : 'Send request'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

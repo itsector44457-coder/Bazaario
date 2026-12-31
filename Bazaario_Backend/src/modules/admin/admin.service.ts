@@ -13,6 +13,7 @@ import {
   sendProductModerationEmail,
   sendShopStatusEmail,
   sendSellerConversionEmail,
+  sendDocumentRequiredEmail,
 } from '../../services/email.service';
 import { revokeUserSessions } from '../auth/auth.service';
 import { createNotification } from '../notifications/notifications.service';
@@ -407,6 +408,75 @@ async function notifyShopStatusOnly(shopId: string, status: 'approved' | 'reject
       href: status === 'approved' ? '/login?role=seller' : '/seller/verification',
     },
   });
+}
+
+const KYC_DOCUMENT_LABELS: Record<string, string> = {
+  shop_front: 'Shop Front Photo',
+  pan_card: 'PAN Card Photo',
+  aadhaar_card: 'Aadhaar Card Photo',
+  bank_proof: 'Bank Proof',
+};
+
+/**
+ * Super Admin requests a specific document from a shop — works for pending
+ * AND already-approved shops. Marks the KYC document 'requested'; the
+ * seller sees a popup in the seller panel, uploads it (status flips back
+ * to 'pending' for review), and receives an email + in-app notification.
+ */
+export async function requestShopDocument(
+  shopId: string,
+  docType: string,
+  message: string | undefined
+) {
+  if (!KYC_DOCUMENT_LABELS[docType]) {
+    throw new AppError(400, 'INVALID_DOCUMENT_TYPE', 'Document type is not supported');
+  }
+
+  const shopRes = await db.query(
+    `SELECT s.id, s.name AS shop_name, u.id AS owner_id, u.name AS owner_name, u.email AS owner_email
+     FROM shops s
+     JOIN users u ON u.id = s.owner_id
+     WHERE s.id = $1`,
+    [shopId]
+  );
+  const shop = shopRes.rows[0] as
+    | { id: string; shop_name: string; owner_id: string; owner_name: string; owner_email: string }
+    | undefined;
+  if (!shop) throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
+
+  await db.query(
+    `INSERT INTO kyc_documents (shop_id, doc_type, file_url, status)
+     VALUES ($1, $2, '', 'requested')
+     ON CONFLICT (shop_id, doc_type)
+     DO UPDATE SET status = 'requested'`,
+    [shopId, docType]
+  );
+
+  const docLabel = KYC_DOCUMENT_LABELS[docType];
+  fireAndForget(
+    createNotification({
+      userId: shop.owner_id,
+      type: 'document_requested',
+      payload: {
+        title: 'Document required',
+        message: `${shop.shop_name} ke liye ${docLabel} required hai. Seller panel se upload karein.`,
+        shopId,
+        docType,
+        href: '/seller/verification',
+      },
+    }),
+    'requestShopDocument.notify'
+  );
+  sendDocumentRequiredEmail({
+    to: shop.owner_email,
+    ownerName: shop.owner_name,
+    shopName: shop.shop_name,
+    documentLabel: docLabel,
+    message,
+  });
+
+  await cacheDel(`shop:v2:${shopId}`);
+  return { requested: true, doc_type: docType, shop_id: shopId };
 }
 
 export async function approveShop(shopId: string) {

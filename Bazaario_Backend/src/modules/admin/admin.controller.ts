@@ -41,6 +41,21 @@ export async function updateShopDocumentStatus(req: Request, res: Response, next
   } catch (err) { next(err); }
 }
 
+export async function requestShopDocument(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    success(
+      res,
+      await adminService.requestShopDocument(
+        req.params.id,
+        String(req.body?.doc_type ?? ''),
+        typeof req.body?.message === 'string' && req.body.message.trim()
+          ? req.body.message.trim().slice(0, 500)
+          : undefined
+      )
+    );
+  } catch (err) { next(err); }
+}
+
 export async function approveShop(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { await adminService.approveShop(req.params.id); success(res, { approved: true }); } catch (err) { next(err); }
 }
