@@ -1226,9 +1226,12 @@ function mapRazorpayPayment(payment: unknown) {
   };
 }
 
+// NOTE: orders has no razorpay_payment_id column — order payment IDs are
+// resolved live from Razorpay (orders.fetchPayments) in getPaymentDetail.
+// seller_subscriptions DO store razorpay_payment_id, so those come from DB.
 const PAYMENTS_CTE = `
   WITH all_payments AS (
-    SELECT o.razorpay_payment_id AS payment_id,
+    SELECT NULL::text AS payment_id,
            o.razorpay_order_id AS razorpay_order_id,
            'order' AS source,
            o.id AS ref_id,
@@ -1328,7 +1331,7 @@ export async function getPayments(query: Request['query']) {
 
   return {
     payments: dataRes.rows,
-    meta: buildMeta(page, limit, countRes.rows[0].total as number),
+    meta: buildMeta(countRes.rows[0].total as number, page, limit),
     summary: summaryRes.rows[0],
   };
 }
@@ -1338,56 +1341,114 @@ export async function getPayments(query: Request['query']) {
  * (method, instrument, fee, tax, refunds, failure reason). Razorpay
  * response is cached for 10 minutes.
  */
-export async function getPaymentDetail(razorpayPaymentId: string) {
-  if (!/^pay_[A-Za-z0-9]+$/.test(razorpayPaymentId)) {
-    throw new AppError(400, 'INVALID_PAYMENT_ID', 'Valid Razorpay payment ID (pay_...) required');
+export async function getPaymentDetail(identifier: string) {
+  const isPaymentId = /^pay_[A-Za-z0-9]+$/.test(identifier);
+  const isOrderId = /^order_[A-Za-z0-9]+$/.test(identifier);
+  if (!isPaymentId && !isOrderId) {
+    throw new AppError(
+      400,
+      'INVALID_PAYMENT_ID',
+      'Valid Razorpay payment ID (pay_...) or order ID (order_...) required'
+    );
   }
 
+  // Local record. Orders never stored razorpay_payment_id (there is no such
+  // column on orders), so order rows match by razorpay_order_id and their
+  // payment_id stays NULL; subscriptions match by payment_id (pay_...) or by
+  // razorpay_order_id (order_...).
   const localRes = await db.query(
     `SELECT 'order' AS source, o.id AS ref_id, o.total::float8 AS amount,
             o.payment_status AS status, o.razorpay_order_id,
-            u.name AS customer_name, u.email AS customer_email, o.created_at
+            NULL::text AS payment_id,
+            u.name AS customer_name, u.email AS customer_email,
+            NULL::text AS shop_name, o.created_at
      FROM orders o
      LEFT JOIN users u ON u.id = o.shopper_id
-     WHERE o.razorpay_payment_id = $1
+     WHERE ${isOrderId ? 'o.razorpay_order_id = $1' : 'FALSE'}
      UNION ALL
      SELECT 'subscription', ss.id, COALESCE(ss.amount, 0)::float8, ss.status,
-            ss.razorpay_order_id, u.name, u.email, ss.created_at
+            ss.razorpay_order_id, ss.razorpay_payment_id, u.name, u.email,
+            s.name, ss.created_at
      FROM seller_subscriptions ss
      LEFT JOIN users u ON u.id = ss.seller_id
-     WHERE ss.razorpay_payment_id = $1
+     LEFT JOIN shops s ON s.id = ss.shop_id
+     WHERE ${isOrderId ? 'ss.razorpay_order_id = $1' : 'ss.razorpay_payment_id = $1'}
      LIMIT 1`,
-    [razorpayPaymentId]
+    [identifier]
   );
   const local = localRes.rows[0] ?? null;
 
   const client = getRazorpayClient();
   let razorpay: ReturnType<typeof mapRazorpayPayment> | null = null;
-  let refunds: Array<{ id: string; amount: number; status: string; createdAt: string | null; reason: string | null }> = [];
+  let refunds: Array<{ id: string; amount: number; status: string; createdAt: string | null; reason: string | null }> =
+    [];
   let razorpayError: string | null = null;
+
+  // Resolve the Razorpay payment ID when we only have an order ID:
+  // subscriptions stored it locally; orders are resolved live via
+  // orders.fetchPayments (cached for 10 minutes).
+  let payId: string | null = isPaymentId
+    ? identifier
+    : ((local?.payment_id as string | null) ?? null);
 
   if (!client) {
     razorpayError = 'Razorpay keys configured nahi hain (RAZORPAY_KEY_ID/SECRET missing)';
   } else {
-    const cacheKey = `admin:rzp-payment:${razorpayPaymentId}`;
-    const cached = await cacheGet<ReturnType<typeof mapRazorpayPayment>>(cacheKey).catch(() => null);
-    if (cached) {
-      razorpay = cached;
-    } else {
-      try {
-        const payment = await client.payments.fetch(razorpayPaymentId);
-        razorpay = mapRazorpayPayment(payment);
-        await cacheSet(cacheKey, razorpay, 600).catch(() => undefined);
-      } catch {
-        razorpayError = 'Razorpay se is payment ki detail nahi mil payi';
+    if (!payId && isOrderId) {
+      const orderCacheKey = `admin:rzp-order-payments:${identifier}`;
+      const cachedForOrder = await cacheGet<ReturnType<typeof mapRazorpayPayment>>(orderCacheKey).catch(
+        () => null
+      );
+      if (cachedForOrder?.id) {
+        razorpay = cachedForOrder;
+        payId = cachedForOrder.id;
+      } else {
+        try {
+          const res = await client.orders.fetchPayments(identifier);
+          const items = Array.isArray(res?.items) ? res.items : [];
+          const rank = (p: { status?: string; captured?: boolean }) =>
+            p.captured ? 0 : p.status === 'authorized' ? 1 : 2;
+          const best = [...items].sort(
+            (a, b) => rank(a) - rank(b) || Number(b.created_at ?? 0) - Number(a.created_at ?? 0)
+          )[0];
+          if (best) {
+            razorpay = mapRazorpayPayment(best);
+            payId = razorpay.id || null;
+            if (razorpay.id) {
+              await cacheSet(orderCacheKey, razorpay, 600).catch(() => undefined);
+              await cacheSet(`admin:rzp-payment:${razorpay.id}`, razorpay, 600).catch(() => undefined);
+            }
+          } else {
+            razorpayError = 'Is Razorpay order par koi payment attempt nahi mila';
+          }
+        } catch {
+          razorpayError = 'Razorpay se is payment ki detail nahi mil payi';
+        }
       }
     }
 
-    if (razorpay) {
+    if (!razorpay && payId) {
+      const cacheKey = `admin:rzp-payment:${payId}`;
+      const cached = await cacheGet<ReturnType<typeof mapRazorpayPayment>>(cacheKey).catch(() => null);
+      if (cached) {
+        razorpay = cached;
+      } else {
+        try {
+          const payment = await client.payments.fetch(payId);
+          razorpay = mapRazorpayPayment(payment);
+          await cacheSet(cacheKey, razorpay, 600).catch(() => undefined);
+        } catch {
+          razorpayError = 'Razorpay se is payment ki detail nahi mil payi';
+        }
+      }
+    }
+
+    if (razorpay && payId) {
       try {
-        const refundsRes = (await (client.payments as any).fetchMultipleRefund(
-          razorpayPaymentId
-        )) as Record<string, any>;
+        const refundsRes = (await (client.payments as any).fetchMultipleRefund(payId)) as Record<
+          string,
+          any
+        >;
         const items = Array.isArray(refundsRes?.items) ? refundsRes.items : [];
         refunds = items.map((r: Record<string, any>) => ({
           id: String(r.id ?? ''),
@@ -1408,7 +1469,6 @@ export async function getPaymentDetail(razorpayPaymentId: string) {
 
   return { local, razorpay, refunds, razorpayError };
 }
-
 export async function processPayouts() {
   const result = await db.query(
     `UPDATE payouts SET status = 'processed', processed_at = NOW() WHERE status = 'pending' RETURNING id, shop_id, amount, commission, net`
