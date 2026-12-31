@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Check, Lock } from 'lucide-react';
+import { Check, Loader2, Lock, MapPin } from 'lucide-react';
 import RegistrationImageUpload from './RegistrationImageUpload';
+import { detectShopLocationByGPS } from '@/lib/location';
 import { useCategories } from '@/lib/hooks/useCategories';
 import type { Category } from '@/lib/api/types';
 
@@ -17,6 +18,8 @@ export interface ShopDetailsFormData {
   closeTime: string;
   hasDelivery: boolean;
   hasPickup: boolean;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 interface Step1ShopDetailsProps {
@@ -47,6 +50,27 @@ export default function Step1ShopDetails({
   const [fulfillmentError, setFulfillmentError] = React.useState<string | null>(null);
   const { data: categories, isLoading: categoriesLoading } = useCategories();
   const categoryOptions: Category[] = categories ?? [];
+
+  const [gpsBusy, setGpsBusy] = React.useState(false);
+  const [gpsError, setGpsError] = React.useState<string | null>(null);
+
+  const handleGpsLocation = async () => {
+    setGpsBusy(true);
+    setGpsError(null);
+    try {
+      const loc = await detectShopLocationByGPS();
+      onChange({
+        lat: loc.lat,
+        lng: loc.lng,
+        ...(loc.city ? { city: loc.city } : {}),
+        ...(loc.pincode ? { pincode: loc.pincode } : {}),
+      });
+    } catch (err) {
+      setGpsError(err instanceof Error ? err.message : 'Location nahi mil payi. Dobara try karo.');
+    } finally {
+      setGpsBusy(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -148,6 +172,25 @@ export default function Step1ShopDetails({
             placeholder="Street address and area"
             className="w-full text-xs sm:text-sm text-gray-900 border border-gray-200 rounded-xl px-4 py-2.5 outline-none focus:border-[#059669] focus:ring-1 focus:ring-[#059669]/20 transition bg-white"
           />
+        </div>
+
+        {/* GPS location */}
+        <div>
+          <button
+            type="button"
+            onClick={handleGpsLocation}
+            disabled={gpsBusy}
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs sm:text-sm font-bold text-emerald-700 transition hover:bg-emerald-100 disabled:opacity-60"
+          >
+            {gpsBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4" />}
+            {gpsBusy ? 'Location dhundh rahe hain...' : 'GPS se meri dukaan ki location lo'}
+          </button>
+          {data.lat != null && data.lng != null && (
+            <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-emerald-600">
+              <Check className="h-3.5 w-3.5" /> Location set ho gayi — buyers ko ab asal distance dikhega.
+            </p>
+          )}
+          {gpsError && <p className="mt-1.5 text-xs font-semibold text-red-600">{gpsError}</p>}
         </div>
 
         {/* City & Pincode */}

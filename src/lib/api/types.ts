@@ -155,6 +155,8 @@ export interface Shop {
   rating?: number;
   reviews_count?: number;
   distance_label?: string;
+  distance_km?: number | null;
+  state?: string;
   description?: string;
   status: 'pending' | 'approved' | 'rejected' | 'suspended';
   has_delivery: boolean;
@@ -292,6 +294,8 @@ export interface Product {
   shop_close_time?: string;
   shop_photo?: string;
   store_distance?: string;
+  distance_km?: number | null;
+  shop_state?: string;
   has_delivery?: boolean;
   has_pickup?: boolean;
   name: string;
@@ -341,6 +345,8 @@ export interface CartItem {
   shop_name?: string;
   shop_id?: string;
   store_distance?: string;
+  distance_km?: number | null;
+  shop_state?: string;
   delivery_eta?: string;
   in_stock?: boolean;
   stock_count?: number;
@@ -539,6 +545,8 @@ export interface RentalItem {
   shop_address?: string;
   shop_phone?: string;
   store_distance?: string;
+  distance_km?: number | null;
+  shop_state?: string;
   name: string;
   description?: string;
   price_per_day: number;

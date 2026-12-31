@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import Link from 'next/link';
 import ShopCard, { ShopItem } from './ShopCard';
 import { useShops } from '@/lib/hooks/useShops';
+import { formatDistanceKm, useGeoParams } from '@/lib/location';
 
 interface PopularShopsProps {
   shops?: ShopItem[];
@@ -18,7 +19,8 @@ export default function PopularShops({
   onViewAllShops,
   className = '',
 }: PopularShopsProps) {
-  const { data: shopsData, isLoading, isError, error, refetch } = useShops({ limit: 6 });
+  const geo = useGeoParams();
+  const { data: shopsData, isLoading, isError, error, refetch } = useShops({ limit: 6, ...geo });
 
   const shops: ShopItem[] = useMemo(() => {
     if (propShops) return propShops;
@@ -27,7 +29,7 @@ export default function PopularShops({
         id: s.id,
         name: s.name,
         category: s.category_name || '',
-        distance: s.distance_label || '',
+        distance: formatDistanceKm(s.distance_km) || s.city || s.distance_label || '',
         rating: s.rating === undefined ? undefined : Number(s.rating),
         deliveryTime: s.has_delivery ? 'Delivery available' : s.has_pickup ? 'Pickup available' : '',
         productsCount:

@@ -5,6 +5,9 @@ import { success } from '../../utils/response';
 export async function list(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { const { shops, meta } = await shopsService.listShops(req.query); success(res, shops, meta); } catch (err) { next(err); }
 }
+export async function states(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await shopsService.listShopStates()); } catch (err) { next(err); }
+}
 export async function getOne(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await shopsService.getShop(req.params.id)); } catch (err) { next(err); }
 }

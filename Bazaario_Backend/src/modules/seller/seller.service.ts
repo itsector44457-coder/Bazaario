@@ -331,7 +331,7 @@ export async function updateSettings(sellerId: string, data: Record<string, unkn
   const allowed = [
     'name', 'phone', 'address', 'city', 'pincode',
     'open_time', 'close_time', 'has_delivery', 'has_pickup',
-    'photo_url', 'description', 'gstin', 'bank_account', 'ifsc_code', 'category_id',
+    'photo_url', 'description', 'gstin', 'bank_account', 'ifsc_code', 'category_id', 'lat', 'lng',
   ];
 
   if (data.category_id !== undefined && data.category_id !== null && data.category_id !== '') {
@@ -340,6 +340,21 @@ export async function updateSettings(sellerId: string, data: Record<string, unkn
       throw new AppError(400, 'INVALID_CATEGORY', 'Selected category does not exist');
     }
   }
+  if (data.lat !== undefined && data.lat !== null) {
+    const lat = Number(data.lat);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      throw new AppError(400, 'INVALID_LATITUDE', 'Invalid latitude');
+    }
+    data.lat = lat;
+  }
+  if (data.lng !== undefined && data.lng !== null) {
+    const lng = Number(data.lng);
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      throw new AppError(400, 'INVALID_LONGITUDE', 'Invalid longitude');
+    }
+    data.lng = lng;
+  }
+
   const fields: string[] = [];
   const values: unknown[] = [];
   let i = 1;

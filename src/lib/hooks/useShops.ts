@@ -3,7 +3,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import * as shopsApi from '../api/shops';
 
-export function useShops(params?: { city?: string; category_id?: string; q?: string; limit?: number }) {
+export function useShops(params?: { city?: string; category_id?: string; q?: string; state?: string; lat?: number; lng?: number; radius_km?: number; limit?: number }) {
   return useQuery({
     queryKey: ['shops', params],
     queryFn: () => shopsApi.getShops(params),
@@ -44,5 +44,13 @@ export function useCreateShop() {
   return useMutation({
     mutationFn: shopsApi.createShop,
     onSuccess: () => qc.invalidateQueries({ queryKey: ['shops'] }),
+  });
+}
+
+export function useShopStates() {
+  return useQuery({
+    queryKey: ['shops', 'states'],
+    queryFn: () => shopsApi.getShopStates(),
+    staleTime: 5 * 60 * 1000,
   });
 }

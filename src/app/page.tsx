@@ -7,6 +7,7 @@ import HeroSection from '@/components/hero/HeroSection';
 import CategoryIconBar from '@/components/categories/CategoryIconBar';
 import CategoryDrawer, { FloatingCategoryButton } from '@/components/categories/CategoryDrawer';
 import PopularShops from '@/components/shops/PopularShops';
+import LocationScopeTabs from '@/components/location/LocationScopeTabs';
 import FilterSidebar, { EMPTY_FILTERS, FilterState } from '@/components/filters/FilterSidebar';
 import ActiveFiltersBar, { ActiveFilterItem } from '@/components/search/ActiveFiltersBar';
 import TrendingProductsGrid from '@/components/products/TrendingProductsGrid';
@@ -30,7 +31,7 @@ const WEBSITE_SCHEMA = websiteSchema();
 export default function HomePage() {
   const router = useRouter();
   const cart = useMarketplaceCart();
-  const { location, setLocation } = useLocationStore();
+  const { location, setLocation, setScope } = useLocationStore();
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -178,7 +179,7 @@ export default function HomePage() {
       <main className="flex-1 max-w-[1720px] mx-auto px-3 sm:px-6 lg:px-8 2xl:px-12 py-4 sm:py-6 w-full space-y-5 sm:space-y-8">
         <HeroSection
           onExploreDeals={() => router.push('/deals')}
-          onNearbyShops={() => router.push('/search?q=nearby')}
+          onNearbyShops={() => { setScope('nearby'); document.getElementById('location-scope-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
           onShopGroceries={() => router.push('/search?category=grocery')}
           onRegisterShop={() => setIsSellerOpen(true)}
         />
@@ -199,6 +200,8 @@ export default function HomePage() {
           </div>
 
           <div className="col-span-full lg:col-span-9 2xl:col-span-10 space-y-6 sm:space-y-8">
+            <LocationScopeTabs />
+
             <PopularShops
               onSelectShop={(shop) => router.push(`/shop/${encodeURIComponent(shop.id)}`)}
               onViewAllShops={() => router.push('/search?q=shops')}

@@ -15,6 +15,8 @@ import {
 import { useCategories } from '@/lib/hooks/useCategories';
 import { useShowcaseProducts } from '@/lib/hooks/useStorefront';
 import { useShops } from '@/lib/hooks/useShops';
+import { formatDistanceKm, useGeoParams } from '@/lib/location';
+import LocationScopeTabs from '@/components/location/LocationScopeTabs';
 import { useWishlist, useToggleWishlist } from '@/lib/hooks/useWishlist';
 import { useAuthStore } from '@/lib/store/authStore';
 import TrendingProductCard, { TrendingProductItem } from '@/components/products/TrendingProductCard';
@@ -35,11 +37,13 @@ export default function LocalMarketplaceView({ onAddToCart }: LocalMarketplaceVi
 
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const { data: apiCategories } = useCategories();
+  const geo = useGeoParams();
   const { data: showcaseData, isLoading, isError, error, refetch } = useShowcaseProducts({
     category: activeCategory === 'all' ? undefined : activeCategory,
     limit: 24,
+    ...geo,
   });
-  const { data: shopsData, isLoading: shopsLoading } = useShops({ limit: 8 });
+  const { data: shopsData, isLoading: shopsLoading } = useShops({ limit: 8, ...geo });
   const { data: wishlist } = useWishlist();
   const toggleWishlist = useToggleWishlist();
 
@@ -63,7 +67,7 @@ export default function LocalMarketplaceView({ onAddToCart }: LocalMarketplaceVi
           category: p.category_slug || p.category_name?.toLowerCase() || 'general',
           shopId: p.shop_id,
           storeName: p.shop_name || '',
-          storeDistance: p.store_distance || '',
+          storeDistance: formatDistanceKm(p.distance_km) || p.store_distance || '',
           price: Number(p.price),
           originalPrice: p.original_price ? Number(p.original_price) : undefined,
           discountPercentage: pct > 0 ? `-${pct}%` : undefined,
@@ -83,7 +87,7 @@ export default function LocalMarketplaceView({ onAddToCart }: LocalMarketplaceVi
         id: s.id,
         name: s.name,
         category: s.category_name || '',
-        distance: s.distance_label || undefined,
+        distance: formatDistanceKm(s.distance_km) || s.city || s.distance_label || undefined,
         deliveryTime: s.has_delivery ? 'Same-day delivery' : 'Store pickup',
         rating: Number(s.rating) > 0 ? Number(s.rating) : undefined,
         productsCount: Number(s.products_count) || 0,
@@ -173,6 +177,8 @@ export default function LocalMarketplaceView({ onAddToCart }: LocalMarketplaceVi
           </div>
         </div>
       </section>
+
+      <LocationScopeTabs />
 
       {/* Curated Products Section */}
       <section className="space-y-5">

@@ -102,6 +102,11 @@ export async function getStartupPopup(): Promise<StartupPopupConfig> {
 export async function getShowcaseProducts(params?: {
   category?: string;
   limit?: number;
+  lat?: number;
+  lng?: number;
+  city?: string;
+  state?: string;
+  radius_km?: number;
 }): Promise<ShowcaseProductsResponse> {
   return apiFetch<ShowcaseProductsResponse>('/storefront/showcase', {
     params: params as QueryParams,

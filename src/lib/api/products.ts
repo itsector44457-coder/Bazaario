@@ -20,6 +20,11 @@ export interface ProductsQuery extends QueryParams {
   featured?: boolean;
   tag?: string;
   sort?: 'price_asc' | 'price_desc' | 'rating' | 'newest' | 'discount';
+  lat?: number;
+  lng?: number;
+  city?: string;
+  state?: string;
+  radius_km?: number;
   page?: number;
   limit?: number;
 }
@@ -60,14 +65,20 @@ export async function getProductFacets(): Promise<ProductFacets> {
   return apiFetch<ProductFacets>('/products/facets');
 }
 
-export async function getTrendingProducts(category?: string): Promise<Product[]> {
+export async function getTrendingProducts(
+  category?: string,
+  geo?: { lat?: number; lng?: number; city?: string; state?: string; radius_km?: number }
+): Promise<Product[]> {
+  const params: Record<string, string | number | undefined> = {};
+  if (category && category !== 'all') params.category = category;
+  if (geo) Object.assign(params, geo);
   const data = await apiFetch<Product[]>('/products/trending', {
-    params: category && category !== 'all' ? { category } : undefined,
+    params: Object.keys(params).length ? params : undefined,
   });
   return Array.isArray(data) ? data : [];
 }
 
-export async function getDeals(params?: { category?: string; limit?: number }): Promise<Product[]> {
+export async function getDeals(params?: { category?: string; limit?: number; lat?: number; lng?: number; city?: string; state?: string; radius_km?: number }): Promise<Product[]> {
   const data = await apiFetch<Product[]>('/products/deals', {
     params: params as QueryParams,
   });

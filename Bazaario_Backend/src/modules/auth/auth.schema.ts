@@ -84,6 +84,8 @@ export const googleSellerRegistrationSchema = z.object({
     address: z.string().trim().min(5).max(2000),
     city: z.string().trim().min(2).max(100),
     pincode: z.string().regex(/^\d{6}$/, 'Pincode must be 6 digits'),
+    lat: z.number().min(-90).max(90).optional(),
+    lng: z.number().min(-180).max(180).optional(),
     open_time: applicationTimeSchema,
     close_time: applicationTimeSchema,
     has_delivery: z.boolean(),

@@ -580,6 +580,8 @@ export async function registerGoogleSeller(input: GoogleSellerRegistrationInput)
       input.shop.aadhaar_number,
       input.shop.bank_account,
       input.shop.ifsc_code,
+      input.shop.lat ?? null,
+      input.shop.lng ?? null,
     ];
 
     if (existingShopId) {
@@ -588,8 +590,9 @@ export async function registerGoogleSeller(input: GoogleSellerRegistrationInput)
          SET name = $1, category_id = $2, phone = $3, address = $4, city = $5,
              pincode = $6, open_time = $7, close_time = $8, has_delivery = $9,
              has_pickup = $10, photo_url = COALESCE($11, photo_url), gstin = $12,
-             pan_number = $13, aadhaar_number = $14, bank_account = $15, ifsc_code = $16
-         WHERE id = $17 AND owner_id = $18 AND status = 'pending'
+             pan_number = $13, aadhaar_number = $14, bank_account = $15, ifsc_code = $16,
+             lat = COALESCE($17, lat), lng = COALESCE($18, lng)
+         WHERE id = $19 AND owner_id = $20 AND status = 'pending'
          RETURNING id`,
         [...shopValues, existingShopId, user.id]
       );
@@ -601,9 +604,9 @@ export async function registerGoogleSeller(input: GoogleSellerRegistrationInput)
         `INSERT INTO shops (
            owner_id, name, category_id, phone, address, city, pincode,
            open_time, close_time, has_delivery, has_pickup, photo_url, gstin,
-           pan_number, aadhaar_number, bank_account, ifsc_code, status
+           pan_number, aadhaar_number, bank_account, ifsc_code, lat, lng, status
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'pending')
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'pending')
          RETURNING id`,
         [user.id, ...shopValues]
       );

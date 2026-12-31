@@ -2,6 +2,7 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { applyGeoFilters, SHOP_STATE_SQL } from '../../utils/geo';
 import { signAccessToken } from '../../utils/jwt';
 import { resolveCategoryAndChildren } from '../../utils/categories';
 import {
@@ -39,18 +40,24 @@ export async function listShops(query: Request['query']) {
     idx++;
   }
 
+  const geo = applyGeoFilters(query, 's', values, { applyCity: false });
+  conditions.push(...geo.conditions);
+  idx = values.length + 1;
+
+
+
   const where = conditions.join(' AND ');
 
   const [data, count] = await Promise.all([
     db.query(
-      `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug,
+      `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, ${geo.distanceSelectSql}, (${SHOP_STATE_SQL}) AS state,
          COUNT(p.id) FILTER (WHERE p.is_active = true AND p.status != 'draft')::int as products_count
        FROM shops s
        LEFT JOIN categories c ON c.id = s.category_id
        LEFT JOIN products p ON p.shop_id = s.id
        WHERE ${where}
        GROUP BY s.id, c.name, c.slug
-       ORDER BY s.rating DESC, s.reviews_count DESC, s.created_at DESC
+       ORDER BY ${geo.coords ? 'distance_km ASC NULLS LAST, ' : ''}s.rating DESC, s.reviews_count DESC, s.created_at DESC
        LIMIT $${idx} OFFSET $${idx + 1}`,
       [...values, limit, offset]
     ),
@@ -63,12 +70,23 @@ export async function listShops(query: Request['query']) {
   };
 }
 
+export async function listShopStates() {
+  const result = await db.query(
+    `SELECT (${SHOP_STATE_SQL}) AS state, COUNT(*)::int AS shops_count
+     FROM shops s
+     WHERE s.status = 'approved'
+     GROUP BY 1
+     ORDER BY shops_count DESC, state ASC`
+  );
+  return result.rows as Array<{ state: string; shops_count: number }>;
+}
+
 export async function getShop(shopId: string) {
   const cached = await cacheGet(`shop:v2:${shopId}`);
   if (cached) return cached;
 
   const result = await db.query(
-    `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, u.name as owner_name,
+    `SELECT ${PUBLIC_SHOP_COLUMNS}, c.name as category_name, c.slug as category_slug, (${SHOP_STATE_SQL}) AS state, u.name as owner_name,
        (SELECT COUNT(*)::int FROM products p WHERE p.shop_id = s.id AND p.is_active = true AND p.status != 'draft') as products_count
      FROM shops s
      LEFT JOIN categories c ON c.id = s.category_id
