@@ -94,7 +94,7 @@ export function detectShopLocationByGPS(): Promise<DetectedShopLocation> {
       reject(
         new Error(
           err.code === err.PERMISSION_DENIED
-            ? 'Location permission nahi mili. Upar lock icon par click karke "Site settings" kholo, wahan Location ko "Allow" kar do — ya city/pincode manually bhar do.'
+            ? `Location permission ${window.location.hostname} ke liye block hai. Lock icon → "Site settings" → Location ko "Allow" karo — confirm karne ke liye chrome://settings/content/location me Allowed list check karo. Ya city/pincode manually bhar do.`
             : 'Location nahi mil payi. Desktop par WiFi ON karke dobara try karo, ya manually bhar do.'
         )
       );
