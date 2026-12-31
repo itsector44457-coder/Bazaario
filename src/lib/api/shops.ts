@@ -65,3 +65,10 @@ export async function getShopStates(): Promise<ShopStateCount[]> {
   const data = await apiFetch<ShopStateCount[]>('/shops/states');
   return Array.isArray(data) ? data : [];
 }
+
+export async function getStateCities(state: string): Promise<string[]> {
+  const data = await apiFetch<{ state: string; cities: string[] }>(
+    `/shops/states/${encodeURIComponent(state)}/cities`
+  );
+  return Array.isArray(data?.cities) ? data.cities : [];
+}

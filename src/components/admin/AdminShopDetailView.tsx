@@ -13,6 +13,7 @@ import {
   FileCheck2,
   FileWarning,
   IndianRupee,
+  Loader2,
   Mail,
   MapPin,
   Package,
@@ -33,8 +34,11 @@ import {
   useUpdateAdminCommission,
   useUpdateAdminShopDocumentStatus,
   useRequestShopDocument,
+  useUpdateAdminShopLocation,
 } from '@/lib/hooks/useAdmin';
 import type { ShopVerificationDocument } from '@/lib/api/types';
+import { useShopStates, useStateCities } from '@/lib/hooks/useShops';
+import { detectShopLocationByGPS } from '@/lib/location';
 import AdminDocumentLightbox, {
   STANDARD_DOC_TYPES,
   SensitiveValue,
@@ -73,6 +77,17 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [requestSuccess, setRequestSuccess] = useState<string | null>(null);
   const commissionMutation = useUpdateAdminCommission();
+  const locationMutation = useUpdateAdminShopLocation();
+  const { data: stateOptions } = useShopStates();
+  const [locCity, setLocCity] = useState('');
+  const [locPincode, setLocPincode] = useState('');
+  const [locState, setLocState] = useState('');
+  const [locLat, setLocLat] = useState<number | null>(null);
+  const [locLng, setLocLng] = useState<number | null>(null);
+  const [locError, setLocError] = useState<string | null>(null);
+  const [locGpsBusy, setLocGpsBusy] = useState(false);
+  const [locSyncedFor, setLocSyncedFor] = useState<string | null>(null);
+  const { data: cityOptions } = useStateCities(locState || null);
 
   const detail = detailQuery.data;
   const shop = detail?.shop;
@@ -87,6 +102,20 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
   if (commissionKey !== null && commissionSyncedFor !== commissionKey) {
     setCommissionSyncedFor(commissionKey);
     setCommissionDraft(commissionKey);
+  }
+
+  // Sync location drafts when the shop's location first loads or changes
+  // (same render-phase adjustment pattern as commission above).
+  const locKey = shop
+    ? `${shop.id}:${shop.city ?? ''}:${shop.pincode ?? ''}:${shop.lat ?? ''}:${shop.lng ?? ''}`
+    : null;
+  if (shop && locKey !== null && locSyncedFor !== locKey) {
+    setLocSyncedFor(locKey);
+    setLocCity(shop.city ?? '');
+    setLocPincode(shop.pincode ?? '');
+    setLocLat(shop.lat ?? null);
+    setLocLng(shop.lng ?? null);
+    if (shop.state) setLocState(shop.state);
   }
 
   if (detailQuery.isLoading) {
@@ -160,6 +189,44 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
     }
     setCommissionError(null);
     commissionMutation.mutate({ shopId: shop.id, rate });
+  };
+
+  const handleGpsLocation = async () => {
+    setLocError(null);
+    setLocGpsBusy(true);
+    try {
+      const loc = await detectShopLocationByGPS();
+      setLocLat(loc.lat);
+      setLocLng(loc.lng);
+      if (loc.city) setLocCity(loc.city);
+      if (loc.pincode) setLocPincode(loc.pincode);
+      if (loc.stateName) setLocState(loc.stateName);
+    } catch (err) {
+      setLocError(err instanceof Error ? err.message : 'Location nahi mil payi. Dobara try karo.');
+    } finally {
+      setLocGpsBusy(false);
+    }
+  };
+
+  const handleSaveLocation = () => {
+    if (!locCity.trim()) {
+      setLocError('City zaroori hai.');
+      return;
+    }
+    if (locPincode.trim() && !/^\d{6}$/.test(locPincode.trim())) {
+      setLocError('Pincode 6 digit ka hona chahiye.');
+      return;
+    }
+    setLocError(null);
+    locationMutation.mutate({
+      shopId: shop.id,
+      payload: {
+        city: locCity.trim(),
+        pincode: locPincode.trim() || null,
+        lat: locLat,
+        lng: locLng,
+      },
+    });
   };
 
   const handleRequestDocument = async () => {
@@ -459,6 +526,84 @@ export default function AdminShopDetailView({ shopId }: { shopId: string }) {
                       Open in Maps ({Number(shop.lat).toFixed(5)}, {Number(shop.lng).toFixed(5)})
                     </a>
                   )}
+                </dd>
+              </div>
+              <div className="sm:col-span-2 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
+                <dt className="text-[11px] font-bold text-emerald-800">
+                  Shop Location — Nearby / State list sahi karne ke liye
+                </dt>
+                <dd className="mt-2 space-y-2">
+                  <p className="text-[11px] text-slate-500">
+                    Abhi state: <span className="font-bold text-slate-800">{shop.state || 'Other / pata nahi'}</span>
+                    {' '}— city/pincode sahi karte hi state auto-correct hoga.
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <select
+                      value={locState}
+                      onChange={(e) => setLocState(e.target.value)}
+                      className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-800"
+                    >
+                      <option value="">State chuno</option>
+                      {(stateOptions ?? []).map((s) => (
+                        <option key={s.state} value={s.state}>{s.state}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      list="admin-shop-city-options"
+                      value={locCity}
+                      onChange={(e) => setLocCity(e.target.value)}
+                      placeholder="City (jaise Bhopal)"
+                      className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-800"
+                    />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={locPincode}
+                      onChange={(e) => setLocPincode(e.target.value.replace(/\D/g, ''))}
+                      placeholder="Pincode (6 digit)"
+                      className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-800"
+                    />
+                  </div>
+                  <datalist id="admin-shop-city-options">
+                    {(cityOptions ?? []).map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={locGpsBusy}
+                      onClick={handleGpsLocation}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+                    >
+                      {locGpsBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <MapPin className="h-3 w-3" />}
+                      GPS se location lo
+                    </button>
+                    <span className="text-[11px] text-slate-500">
+                      {locLat != null && locLng != null
+                        ? `GPS: ${locLat.toFixed(5)}, ${locLng.toFixed(5)}`
+                        : 'GPS coordinates nahi hain — bina GPS shop Nearby list me peeche dikhegi.'}
+                    </span>
+                  </div>
+                  {locError && <p className="text-[11px] font-bold text-rose-600">{locError}</p>}
+                  {locationMutation.isError && (
+                    <p className="text-[11px] font-bold text-rose-600">
+                      {locationMutation.error instanceof Error ? locationMutation.error.message : 'Save fail ho gaya. Dobara try karo.'}
+                    </p>
+                  )}
+                  {locationMutation.isSuccess && !locError && (
+                    <p className="text-[11px] font-bold text-emerald-700">Location save ho gayi — Nearby aur state list update ho gayi.</p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={locationMutation.isPending}
+                    onClick={handleSaveLocation}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {locationMutation.isPending ? 'Saving…' : 'Save Location'}
+                  </button>
                 </dd>
               </div>
               <div>

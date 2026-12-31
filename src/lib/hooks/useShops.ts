@@ -54,3 +54,12 @@ export function useShopStates() {
     staleTime: 5 * 60 * 1000,
   });
 }
+
+export function useStateCities(state: string | null) {
+  return useQuery({
+    queryKey: ['shops', 'state-cities', state],
+    queryFn: () => shopsApi.getStateCities(state as string),
+    enabled: !!state,
+    staleTime: 10 * 60 * 1000,
+  });
+}

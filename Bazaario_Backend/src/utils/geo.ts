@@ -126,6 +126,14 @@ for (const [city, states] of Object.entries(CITY_CANDIDATES)) {
 /** Every state/UT label in the city map (City-List PDF states + Chandigarh/Ladakh). */
 export const ALL_STATES: string[] = Object.keys(STATE_CITIES).sort();
 
+/** Display names (Title Case) of every known city/town in a state, sorted. */
+export function citiesForState(state: string): string[] {
+  const cities = STATE_CITIES[state] ?? [];
+  return cities
+    .map((c) => c.replace(/\b\w/g, (ch) => ch.toUpperCase()))
+    .sort((a, b) => a.localeCompare(b));
+}
+
 /**
  * Precise state for a shop: city candidates from the PDF map, disambiguated
  * by pincode prefix when the same town name exists in several states.

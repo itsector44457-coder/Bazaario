@@ -2,7 +2,7 @@ import { db } from '../../config/db';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { AppError } from '../../middleware/errorHandler';
 import { parsePagination, buildMeta } from '../../utils/pagination';
-import { ALL_STATES, applyGeoFilters, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
+import { ALL_STATES, applyGeoFilters, citiesForState, resolveShopState, SHOP_PIN_STATE_SQL } from '../../utils/geo';
 import { signAccessToken } from '../../utils/jwt';
 import { resolveCategoryAndChildren } from '../../utils/categories';
 import {
@@ -94,6 +94,10 @@ export async function listShopStates() {
     .map(([state, shops_count]) => ({ state, shops_count }))
     .sort((a, b) => b.shops_count - a.shops_count || a.state.localeCompare(b.state));
 }
+export async function listStateCities(state: string) {
+  return { state, cities: citiesForState(state) };
+}
+
 export async function getShop(shopId: string) {
   const cached = await cacheGet(`shop:v2:${shopId}`);
   if (cached) return cached;

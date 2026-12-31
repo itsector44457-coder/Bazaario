@@ -68,6 +68,9 @@ export async function suspendShop(req: Request, res: Response, next: NextFunctio
   try { await adminService.suspendShop(req.params.id); success(res, { suspended: true }); } catch (err) { next(err); }
 }
 
+export async function updateShopLocation(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.updateShopLocation(req.params.id, req.body)); } catch (err) { next(err); }
+}
 export async function getUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { const { users, meta } = await adminService.getAllUsers(req.query); success(res, users, meta); } catch (err) { next(err); }
 }

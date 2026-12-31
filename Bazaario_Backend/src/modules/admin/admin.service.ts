@@ -5,6 +5,7 @@ import { db } from '../../config/db';
 import { env, isConfiguredSecret } from '../../config/env';
 import { cacheGet, cacheSet, cacheDel } from '../../config/redis';
 import { parsePagination, buildMeta } from '../../utils/pagination';
+import { resolveShopState } from '../../utils/geo';
 import { AppError } from '../../middleware/errorHandler';
 import { createSignedPrivateImageUrl } from '../../middleware/upload';
 import {
@@ -173,6 +174,68 @@ export async function getAllShops(query: Request['query']) {
   return { shops, meta: buildMeta(parseInt(count.rows[0].count as string, 10), page, limit) };
 }
 
+export async function updateShopLocation(shopId: string, data: Record<string, unknown>) {
+  const fields: string[] = [];
+  const values: unknown[] = [];
+  let i = 1;
+  const pushField = (column: string, value: unknown) => {
+    fields.push(`${column} = $${i++}`);
+    values.push(value);
+  };
+
+  if (data.city !== undefined) {
+    const city = String(data.city ?? '').trim();
+    if (!city) throw new AppError(400, 'INVALID_CITY', 'City is required');
+    pushField('city', city);
+  }
+  if (data.pincode !== undefined) {
+    const pincode = String(data.pincode ?? '').trim();
+    if (pincode && !/^\d{6}$/.test(pincode)) {
+      throw new AppError(400, 'INVALID_PINCODE', 'Pincode must be 6 digits');
+    }
+    pushField('pincode', pincode || null);
+  }
+  if (data.lat !== undefined) {
+    if (data.lat === null) {
+      pushField('lat', null);
+    } else {
+      const lat = Number(data.lat);
+      if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+        throw new AppError(400, 'INVALID_LATITUDE', 'Invalid latitude');
+      }
+      pushField('lat', lat);
+    }
+  }
+  if (data.lng !== undefined) {
+    if (data.lng === null) {
+      pushField('lng', null);
+    } else {
+      const lng = Number(data.lng);
+      if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+        throw new AppError(400, 'INVALID_LONGITUDE', 'Invalid longitude');
+      }
+      pushField('lng', lng);
+    }
+  }
+  if (!fields.length) throw new AppError(400, 'NO_LOCATION_FIELDS', 'No location fields provided');
+
+  values.push(shopId);
+  const res = await db.query(
+    `UPDATE shops SET ${fields.join(', ')} WHERE id = $${i} RETURNING city, pincode, lat, lng`,
+    values
+  );
+  if (!res.rowCount) throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
+  const row = res.rows[0] as { city: string | null; pincode: string | null; lat: number | null; lng: number | null };
+  return {
+    shop_id: shopId,
+    city: row.city,
+    pincode: row.pincode,
+    lat: row.lat,
+    lng: row.lng,
+    state: resolveShopState(row.city, row.pincode),
+  };
+}
+
 export async function getShopDetail(shopId: string) {
   const shopRes = await db.query(
     `SELECT s.*, u.name as owner_name, u.email as owner_email, u.phone as owner_phone,
@@ -186,6 +249,7 @@ export async function getShopDetail(shopId: string) {
   );
   if (!shopRes.rowCount) throw new AppError(404, 'SHOP_NOT_FOUND', 'Shop not found');
   const shopRow = shopRes.rows[0];
+  shopRow.state = resolveShopState(shopRow.city, shopRow.pincode);
 
   const [docsRes, statsRes, payoutStatsRes, productsRes, ordersRes, payoutsRes, reviewsRes] = await Promise.all([
     db.query(

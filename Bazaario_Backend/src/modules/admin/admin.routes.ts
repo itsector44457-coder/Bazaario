@@ -19,6 +19,7 @@ router.post('/shops/:id/document-request', adminController.requestShopDocument);
 router.post('/shops/:id/approve', adminController.approveShop);
 router.post('/shops/:id/reject', adminController.rejectShop);
 router.post('/shops/:id/suspend', adminController.suspendShop);
+router.patch('/shops/:id/location', adminController.updateShopLocation);
 router.get('/users', adminController.getUsers);
 router.get('/users/:id', adminController.getUserDetail);
 router.patch('/users/:id/ban', adminController.banUser);
