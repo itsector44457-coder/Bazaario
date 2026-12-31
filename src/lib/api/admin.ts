@@ -11,6 +11,9 @@ import type {
   ShopVerificationDocument,
   SubscriptionPlan,
   User,
+  AdminPaymentListItem,
+  AdminPaymentsSummary,
+  AdminPaymentDetailResponse
 } from './types';
 
 export async function getAdminDashboard(): Promise<AdminDashboard> {
@@ -129,6 +132,42 @@ export async function getUserDetail(userId: string): Promise<Record<string, unkn
 
 export async function deleteUser(userId: string): Promise<{ deleted: boolean }> {
   return apiFetch(`/admin/users/${userId}`, { method: 'DELETE' });
+}
+
+export async function getAdminPayments(params?: {
+  from?: string;
+  to?: string;
+  status?: string;
+  source?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{
+  payments: AdminPaymentListItem[];
+  summary: AdminPaymentsSummary;
+  meta: PaginationMeta;
+}> {
+  const { data, meta } = await apiFetchWithMeta<{
+    payments: AdminPaymentListItem[];
+    summary: AdminPaymentsSummary;
+  }>('/admin/payments', { params: params as QueryParams });
+  return {
+    payments: Array.isArray(data?.payments) ? data.payments : [],
+    summary: data?.summary ?? {
+      total: 0,
+      paid_count: 0,
+      failed_count: 0,
+      refunded_count: 0,
+      collected: 0,
+    },
+    meta,
+  };
+}
+
+export async function getAdminPaymentDetail(
+  paymentId: string
+): Promise<AdminPaymentDetailResponse> {
+  return apiFetch<AdminPaymentDetailResponse>(`/admin/payments/${paymentId}`);
 }
 
 export async function convertUserToSeller(

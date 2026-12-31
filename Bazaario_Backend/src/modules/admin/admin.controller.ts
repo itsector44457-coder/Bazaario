@@ -135,6 +135,17 @@ export async function getPayouts(req: Request, res: Response, next: NextFunction
   try { const { payouts, meta } = await adminService.getPayouts(req.query); success(res, payouts, meta); } catch (err) { next(err); }
 }
 
+export async function getPayments(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const result = await adminService.getPayments(req.query);
+    success(res, { payments: result.payments, summary: result.summary }, result.meta);
+  } catch (err) { next(err); }
+}
+
+export async function getPaymentDetail(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.getPaymentDetail(req.params.paymentId)); } catch (err) { next(err); }
+}
+
 export async function processPayouts(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await adminService.processPayouts()); } catch (err) { next(err); }
 }

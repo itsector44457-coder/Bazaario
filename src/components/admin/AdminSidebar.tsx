@@ -20,6 +20,7 @@ import {
   Sparkles,
   Store,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useAuthStore } from '@/lib/store/authStore';
@@ -78,6 +79,7 @@ export default function AdminSidebar({
 
   const financeItems: NavItem[] = [
     { id: 'finance', label: 'Commission & payouts', href: '/admin/commission', icon: Percent },
+    { id: 'payments', label: 'Payments', href: '/admin/payments', icon: Wallet },
     { id: 'categories', label: 'Categories', href: '/admin/categories', icon: FolderTree },
     { id: 'subscription', label: 'Subscription plans', href: '/admin/subscription', icon: CreditCard },
   ];

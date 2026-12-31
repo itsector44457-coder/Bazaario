@@ -36,6 +36,8 @@ router.get('/commission', adminController.getCommission);
 router.patch('/commission', adminController.updateCommission);
 router.get('/payouts', adminController.getPayouts);
 router.post('/payouts/process', adminController.processPayouts);
+router.get('/payments', adminController.getPayments);
+router.get('/payments/:paymentId', adminController.getPaymentDetail);
 
 // Storefront curation (Startup Popup, Deals of the Day, Made Local Showcase)
 router.get('/storefront/popup', storefrontController.adminGetPopup);
