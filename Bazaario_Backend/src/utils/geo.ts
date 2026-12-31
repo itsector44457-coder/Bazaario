@@ -137,7 +137,7 @@ export function resolveShopState(city?: string | null, pincode?: string | null):
 }
 
 /** Cheap SQL-side state from pincode prefix (label is refined in JS). */
-export const SHOP_PIN_STATE_SQL = (alias = 's') => {
+function renderPinStateSql(alias: string): string {
   const a = alias;
   const pin3 = `left(trim(COALESCE(${a}.pincode,'')),3)`;
   const pin2 = `left(trim(COALESCE(${a}.pincode,'')),2)`;
@@ -172,7 +172,16 @@ export const SHOP_PIN_STATE_SQL = (alias = 's') => {
     ${pinIn(['83', '84', '85'], 'Jharkhand')}
     ELSE 'Other'
   END)`;
-};
+}
+
+/**
+ * Pre-rendered pincode-state CASE for alias `s` (used by every listing
+ * query). MUST remain a plain string: services interpolate it directly
+ * into SQL template literals — a function here stringifies its source
+ * into the query and Postgres rejects it (production 500 regression).
+ */
+export const SHOP_PIN_STATE_SQL = renderPinStateSql('s');
+export const shopPinStateSql = renderPinStateSql;
 
 /** Haversine distance (km, 1 decimal) from shop coords to user coords. */
 export function shopDistanceSql(alias: string, latIdx: number, lngIdx: number): string {
@@ -227,12 +236,12 @@ export function applyGeoFilters(
       const si = values.length + 1;
       values.push(state);
       conditions.push(
-        `(lower(${alias}.city) = ANY($${ci}::text[]) OR (${SHOP_PIN_STATE_SQL(alias)}) = $${si})`
+        `(lower(${alias}.city) = ANY($${ci}::text[]) OR (${shopPinStateSql(alias)}) = $${si})`
       );
     } else {
       const si = values.length + 1;
       values.push(state);
-      conditions.push(`(${SHOP_PIN_STATE_SQL(alias)}) = $${si}`);
+      conditions.push(`(${shopPinStateSql(alias)}) = $${si}`);
     }
   }
 

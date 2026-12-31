@@ -113,9 +113,7 @@ export default function LocationSelector({
     setLocationError('');
 
     if (!navigator.geolocation) {
-      setLocationError(
-        'Your browser does not support location detection.'
-      );
+      setLocationError('Is browser me GPS support nahi hai. Neeche se apni city manual select karo.');
       return;
     }
 
@@ -179,15 +177,11 @@ export default function LocationSelector({
               pincode: address.postcode ? String(address.postcode) : null,
             });
           } else {
-            setLocationError(
-              'Location detected, but area name could not be identified.'
-            );
+            setLocationError('Location mil gayi, par area ka naam nahi mila. Apna area manual select karo.');
           }
         } catch {
           onResolvedLocation?.({ label: selectedLocation, lat: latitude, lng: longitude });
-          setLocationError(
-            'Coordinates detected, but address lookup failed. Please select your area manually.'
-          );
+          setLocationError('Location mil gayi, par address lookup fail ho gaya. Apna area manual select karo.');
         } finally {
           setIsDetecting(false);
         }
@@ -198,23 +192,17 @@ export default function LocationSelector({
         switch (error.code) {
           case error.PERMISSION_DENIED:
             setLocationError(
-              'Location permission denied. Please allow location access in your browser.'
+              'Location permission nahi mili. Browser ke address-bar me lock icon par click karke Location "Allow" karo — ya neeche se city manual select karo.'
             );
             break;
           case error.POSITION_UNAVAILABLE:
-            setLocationError(
-              'Your current location is unavailable. Please try again.'
-            );
+            setLocationError('Abhi location mil nahi rahi hai. Thodi der baad dobara try karo, ya city manual select karo.');
             break;
           case error.TIMEOUT:
-            setLocationError(
-              'Location request timed out. Please try again.'
-            );
+            setLocationError('Location dhundhne me zyada time lag gaya. Dobara try karo, ya city manual select karo.');
             break;
           default:
-            setLocationError(
-              'Unable to detect your location. Please select manually.'
-            );
+            setLocationError('Location detect nahi ho payi. Apni city manual select karo.');
         }
       },
       {
