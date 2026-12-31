@@ -123,6 +123,9 @@ for (const [city, states] of Object.entries(CITY_CANDIDATES)) {
   }
 }
 
+/** Every state/UT label in the city map (City-List PDF states + Chandigarh/Ladakh). */
+export const ALL_STATES: string[] = Object.keys(STATE_CITIES).sort();
+
 /**
  * Precise state for a shop: city candidates from the PDF map, disambiguated
  * by pincode prefix when the same town name exists in several states.
