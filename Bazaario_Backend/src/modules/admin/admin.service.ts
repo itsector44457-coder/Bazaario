@@ -12,7 +12,9 @@ import {
   sendPayoutProcessedEmail,
   sendProductModerationEmail,
   sendShopStatusEmail,
+  sendSellerConversionEmail,
 } from '../../services/email.service';
+import { revokeUserSessions } from '../auth/auth.service';
 import { createNotification } from '../notifications/notifications.service';
 import type { Request } from 'express';
 
@@ -866,6 +868,65 @@ export async function toggleBanUser(userId: string) {
   return res.rows[0];
 }
 
+
+/**
+ * Convert a Shopper account into a Seller account (admin-initiated).
+ * Role changes to 'seller', a temporary password is generated and emailed
+ * (same pattern as shop approval — password change is forced on first
+ * login), and all existing sessions are revoked. The seller then completes
+ * the standard shop registration form; approval follows the usual flow.
+ */
+export async function convertUserToSeller(userId: string) {
+  const res = await db.query(
+    'SELECT id, name, email, role, is_active FROM users WHERE id = $1',
+    [userId]
+  );
+  const user = res.rows[0] as
+    | { id: string; name: string; email: string; role: string; is_active: boolean }
+    | undefined;
+  if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+  if (user.role === 'seller') {
+    throw new AppError(409, 'ALREADY_SELLER', 'This user is already a seller');
+  }
+  if (user.role === 'admin') {
+    throw new AppError(400, 'CANNOT_CONVERT_ADMIN', 'Admin accounts cannot be converted');
+  }
+  if (!user.is_active) {
+    throw new AppError(400, 'USER_BLOCKED', 'This user is blocked. Unblock them first, then convert.');
+  }
+
+  const shopRes = await db.query('SELECT id FROM shops WHERE owner_id = $1 LIMIT 1', [userId]);
+  if (shopRes.rowCount) {
+    throw new AppError(409, 'SHOP_EXISTS', 'This user already owns a shop');
+  }
+
+  // Temporary password (same pattern as shop approval).
+  const rawTemp = crypto.randomBytes(8).toString('base64url').slice(0, 10);
+  const tempHash = await bcrypt.hash(rawTemp, 12);
+
+  const updated = await db.query(
+    `UPDATE users
+     SET role = 'seller', password_hash = $1, must_change_password = true
+     WHERE id = $2 AND role = 'shopper'
+     RETURNING id, name, email, role`,
+    [tempHash, userId]
+  );
+  if (!updated.rowCount) {
+    throw new AppError(409, 'ALREADY_SELLER', 'This user is already a seller');
+  }
+
+  await revokeUserSessions(userId);
+  await cacheDel('admin:dashboard:stats');
+
+  sendSellerConversionEmail({
+    to: user.email,
+    userName: user.name,
+    temporaryPassword: rawTemp,
+    loginEmail: user.email,
+  });
+
+  return updated.rows[0];
+}
 
 export async function getFlaggedProducts(query: Request['query']) {
   const { page, limit, offset } = parsePagination(query);

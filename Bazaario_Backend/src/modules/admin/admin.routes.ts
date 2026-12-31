@@ -21,6 +21,7 @@ router.post('/shops/:id/suspend', adminController.suspendShop);
 router.get('/users', adminController.getUsers);
 router.get('/users/:id', adminController.getUserDetail);
 router.patch('/users/:id/ban', adminController.banUser);
+router.post('/users/:id/convert-to-seller', adminController.convertUserToSeller);
 router.delete('/users/:id', adminController.deleteUser);
 router.get('/products/flagged', adminController.getFlaggedProducts);
 router.post('/products/:id/moderate', adminController.moderateProduct);

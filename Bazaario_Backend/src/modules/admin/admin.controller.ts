@@ -65,6 +65,10 @@ export async function banUser(req: Request, res: Response, next: NextFunction): 
   try { success(res, await adminService.toggleBanUser(req.params.id)); } catch (err) { next(err); }
 }
 
+export async function convertUserToSeller(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try { success(res, await adminService.convertUserToSeller(req.params.id)); } catch (err) { next(err); }
+}
+
 export async function deleteUser(req: Request, res: Response, next: NextFunction): Promise<void> {
   try { success(res, await adminService.deleteUser(req.params.id)); } catch (err) { next(err); }
 }

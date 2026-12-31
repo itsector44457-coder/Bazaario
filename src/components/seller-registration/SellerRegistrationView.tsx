@@ -210,7 +210,7 @@ export default function SellerRegistrationView() {
           queryClient.invalidateQueries({ queryKey: ['seller', 'settings'] }),
           queryClient.invalidateQueries({ queryKey: ['shops'] }),
         ]);
-        router.push('/seller-verification?submitted=1');
+        router.push('/seller/verification');
       } catch (err) {
         setSubmitError(err instanceof Error ? err.message : 'Unable to submit application. Please try again.');
       } finally {
@@ -260,8 +260,8 @@ export default function SellerRegistrationView() {
       const uploadsFailed = uploadResults.some(Boolean);
       router.push(
         uploadsFailed
-          ? '/seller-verification?submitted=1&documentsPending=1'
-          : '/seller-verification?submitted=1'
+          ? '/seller/verification'
+          : '/seller/verification'
       );
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to submit application. Please try again.');

@@ -131,6 +131,12 @@ export async function deleteUser(userId: string): Promise<{ deleted: boolean }> 
   return apiFetch(`/admin/users/${userId}`, { method: 'DELETE' });
 }
 
+export async function convertUserToSeller(
+  userId: string
+): Promise<{ id: string; name: string; email: string; role: string }> {
+  return apiFetch(`/admin/users/${userId}/convert-to-seller`, { method: 'POST' });
+}
+
 export async function getFlaggedProducts(params?: {
   all?: boolean;
   page?: number;
